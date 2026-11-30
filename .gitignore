@@ -63,9 +63,10 @@ local-reference/
 
 # Trailer masters and other large local media
 local-media/
-# The site's web trailer (Safari fallback, < 5 MB) is the one mp4 that ships
+# The site's web trailers (Safari fallbacks) are the mp4s that ship
 !site/public/media/sonora-trailer.mp4
 !site/public/media/sonora-trailer-demo.mp4
+!site/public/media/sonora-trailer-1.2.mp4
 
 # Vercel CLI link (project and org ids)
 .vercel/

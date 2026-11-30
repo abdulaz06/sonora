@@ -2,7 +2,7 @@
  * What each live section of the landing page shows. Words come from the app's
  * catalog (src/app/catalog.ts); media names are the app's `npm run media` files.
  */
-import type { StyleId } from '../../../src/styles/visual-style';
+import type { SHOWCASE_STYLES } from '../../../src/app/release';
 import type { Scene } from './stage';
 import { mediaFor } from '../../../src/app/catalog';
 
@@ -17,7 +17,7 @@ export const PREWARM_TIMEOUT_MS = 15000;
 /** Seconds rendered (hidden) before the canvas fades in over the poster. */
 export const HERO_WARM_S = 4;
 
-export const SCENES: Record<Exclude<StyleId, 'aura' | 'halo'>, StyleScenes> = {
+export const SCENES: Record<(typeof SHOWCASE_STYLES)[number], StyleScenes> = {
   ink: {
     groupLabel: 'look · view', initial: 1,
     options: [

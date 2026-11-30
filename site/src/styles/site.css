@@ -312,6 +312,9 @@ html:not(.static) .only-static { display: none !important; }
 .lb { position: fixed; inset: 0; z-index: 60; background: rgba(8, 8, 10, 0.94); display: none; align-items: center; justify-content: center; padding: var(--gutter); }
 .lb.is-open { display: flex; }
 .lb video { width: min(100%, calc((100vh - 140px) * 16 / 9)); height: auto; border: var(--line); background: #000; }
+.lb video[hidden] { display: none; }
+/* The 1.2 trailer is 9:16: as tall as the screen allows. */
+.lb video.tall { width: auto; height: min(calc(100dvh - 140px), calc((100vw - 2 * var(--gutter)) * 16 / 9)); aspect-ratio: 9 / 16; }
 .lb-close { position: absolute; top: 18px; right: var(--gutter); }
 
 /* ── First paint: sections far below the fold skip layout and paint until near ── */
@@ -322,3 +325,18 @@ html:not(.static) .only-static { display: none !important; }
   .rv { opacity: 0; transform: translateY(18px); transition: opacity 900ms var(--ease), transform 900ms var(--ease); }
   .rv.in { opacity: 1; transform: none; }
 }
+
+/* ── New in 1.2 (landing) ── */
+.new12 { padding: clamp(96px, 14vh, 160px) 0; border-top: var(--line); }
+/* With the 1.2 trailer: the heading beside a tall 9:16 card that opens it in the lightbox. */
+.new-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: clamp(32px, 5vw, 96px); align-items: end; margin-bottom: clamp(40px, 7vh, 80px); }
+.new-copy .lede { margin-top: 20px; }
+.new-actions { margin-top: 32px; }
+.trailer-card { display: block; position: relative; width: 100%; padding: 0; cursor: pointer; }
+.trailer-card img { width: 100%; height: auto; display: block; }
+.trailer-play { position: absolute; left: 14px; bottom: 14px; height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--b25); background: var(--n60); color: var(--bone); transition: border-color 140ms var(--ease); }
+.trailer-card:hover .trailer-play, .trailer-card:focus-visible .trailer-play { border-color: var(--bone); }
+.new12 .new-grid video { width: 100%; height: auto; }
+.new12 .new-grid { margin-top: 0; }
+.new-filters { display: grid; grid-template-columns: minmax(200px, 1fr) repeat(3, minmax(0, 1.2fr)); gap: clamp(12px, 1.4vw, 24px); align-items: start; margin-top: clamp(32px, 5vh, 56px); padding-top: clamp(24px, 4vh, 40px); border-top: var(--line); }
+@media (max-width: 900px) { .new12 .new-grid > .shot { grid-column: 1 / -1 !important; } .new-filters { grid-template-columns: 1fr; } .new-top { grid-template-columns: 1fr; } .new-trailer { max-width: 340px; } }

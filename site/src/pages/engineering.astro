@@ -4,6 +4,7 @@ import Base from '../layouts/Base.astro';
 import Footer from '../components/Footer.astro';
 import demo from '../generated/demo.json';
 import { GITHUB_URL } from '../../site.config.mjs';
+import { RELEASED_12 } from '../../../src/app/release';
 
 const title = 'how sonora works — the engineering story';
 const description = 'Turning sound into musical signals, one Rust crate compiled to native and WebAssembly, GPU fluids, particles and raymarched fractals, and the harness that checks every frame is in time.';
@@ -72,7 +73,7 @@ const toc = [
           <div><div class="v">60</div><p class="micro">analysis frames per second of audio</p></div>
           <div><div class="v">1</div><p class="micro">rust crate, native and webassembly</p></div>
           <div><div class="v">≥ 90%</div><p class="micro">of kicks visibly answered, every look</p></div>
-          <div><div class="v">1.2–3.1 ms</div><p class="micro">frame cost at 1080p, laptop gpu</p></div>
+          <div><div class="v">{RELEASED_12 ? '1.0–6.6 ms' : '1.2–3.1 ms'}</div><p class="micro">frame cost at 1080p, laptop gpu</p></div>
           <div><div class="v">0</div><p class="micro">bytes of audio leave the machine</p></div>
         </div>
       </div>
@@ -179,6 +180,21 @@ const toc = [
             <p>One GPU particle engine, its state in RGBA32F textures written with multiple render targets, drives three styles. <strong>Silk</strong> pulls up to millions of points into threads that accumulate additively into density; its Depth view lays the simulation on the camera’s ground plane and gives each particle a height. <strong>Wisp</strong> is three flame agents shedding smoke rings on the bass, over a lit ground or down an endless tunnel with its own chase camera. <strong>Warp</strong> streaks stars past at a speed that follows the song’s intensity, slows to 10% in breakdowns and jumps on drops.</p>
             <h3 class="h3">voyage</h3>
             <p>A raymarched Mandelbox (scale 2.9, chosen after measuring the free space inside candidate scales). A JavaScript copy of the distance estimator lays waypoints ahead of the camera so every point of the path keeps at least a quarter of the preferred clearance, and the camera rides a Catmull-Rom spline through them. The march runs at half resolution with a Halton jitter; a resolve pass reprojects the previous frame through the hit depth and clamps it to the current neighbourhood. Brightening is accepted immediately, so bass lands on the hit frame. The world never moves on beats; the camera does.</p>
+            {RELEASED_12 && <>
+              <h3 class="h3">glass (new in 1.2)</h3>
+              <p>Glass is raymarched refraction. Bubbles are spheres blended with a smooth minimum, so they merge and pinch apart; Fins and Slats are an endless ribbon of slats, each a rounded box turned a little further than the last, so a ray only ever tests a slat and its two neighbours. A ray that enters the glass refracts once per colour channel (indices 1.47, 1.50 and 1.535, so edges split into rainbows), is absorbed along its path through palette-tinted glass, and bounces inside up to twice on High. Light still inside after the last bounce leaves the way it is heading, so the glass never shows black pockets.</p>
+              <p>Each look shows the beat in its own material. The ribbon’s twist steps on every bar line and kicks flip the slats like dominoes; in Fins, waves of giant slats roll toward the camera, one crest each bar. Bubbles swell on the kick, and their drop is bullet time: the music carries on while the scene slows to 5% for four beats and a soap film swirls over them, its colours a thin-film interference phase run through the palette.</p>
+              <h3 class="h3">chrome (new in 1.2)</h3>
+              <p>Chrome is a planet system the camera weaves through: up to sixteen planets drawn at once, five of them colossi of 110–260 m. Each planet is a shell of chrome tubes, raymarched only where a ray crosses its bounding sphere, and blends into a smooth shell once a tube is smaller than a few pixels (no shimmer). Reflections are one exact bounce off the other planets as spheres. Planets join and leave the drawn set with fades and some hysteresis, so nothing pops in mid-song.</p>
+              <p>Every kick adds a ring to each planet, starting on the side facing the camera. A planet keeps six rings at once, replacing the faintest, and each runs its full course on its own time constant, so a fast kick pattern never cuts one short. Up close a ring is wider than the view and would light all of it at once, so its light is dimmed by how far its band overfills the frame, and chrome highlights roll off before the tonemap clips: on a dense track at Punchy that took the worst frame from 40% blown-out pixels to 3.6%.</p>
+              <h3 class="h3">echo (new in 1.2)</h3>
+              <p>Echo is a dancer driven by 24 dance clips from the CMU Graphics Lab Motion Capture Database, retimed so its steps land on the beat. Clips are joined by inertialization: at a hand-over the difference between the two poses becomes an offset that decays like a spring (at most 0.6 s, the momentum kept), so the body never jumps, and a new move starts on a bar line every 10–16 s (a slider). Glow draws the figure as light with an afterglow; Trace leaves coloured echoes on a pale ground; on a drop the echoes multiply and fan out.</p>
+              <p>Visor and Mask dress the dancer as a suited figure in a robot helmet: one rigid piece per bone, lit by a key light with a 2048² shadow map and soft 16-tap shadows, drawn with 4× MSAA into a float target and above the screen’s resolution on High. Cloth gathers into folds where a joint bends (inside the elbow, behind the knee), the wool has a twill and a fibre sheen, the jacket parts below its button to show the lining, and the visor’s LEDs sit 5 mm behind the glass, so they shift against it as the head turns.</p>
+              <h3 class="h3">silk helix (new in 1.2)</h3>
+              <p>Helix gathers Silk’s particles into a twisted column of threads ringed like a planet. The rings orbit, kicks send waves through them and pluck the strands, and sparks fly from the strands into the ring. Depth orbits the column (edge-on, above, below; the drop swoops round it); Flat looks straight down its axis, a turning mandala.</p>
+              <h3 class="h3">filters (new in 1.2)</h3>
+              <p>Filters are not styles: they run after the final composite, over any style, look and view. Glyph redraws the frame as characters from a bundled font atlas (IBM Plex Mono), picking each cell’s character from its brightness and edges, with hysteresis so a cell doesn’t flicker between two characters. Reeded glass refracts the frame through vertical, angled or radial flutes, like the ribbed glass in a shower door. Either costs 0.03–0.23 ms at 1080p. Styles can also have their own sliders now (Echo: Glow and Move changes), stored per style.</p>
+            </>}
             <div class="tbl-wrap"><table class="tbl">
               <thead><tr><th>style · look</th><th>technique</th><th>frame cost</th></tr></thead>
               <tbody>
@@ -187,6 +203,12 @@ const toc = [
                 <tr><td>wisp · flat / ground / tunnel</td><td>flame agents, smoke particles</td><td>1.35 / 1.47 / 1.24 ms</td></tr>
                 <tr><td>warp</td><td>GPU particle streaks</td><td>1.43 ms</td></tr>
                 <tr><td>voyage · void / city / ocean</td><td>raymarched Mandelbox, temporal upscale</td><td>2.98 / 3.13 / 3.03 ms</td></tr>
+                {RELEASED_12 && <>
+                  <tr><td>glass · bubbles / fins / slats</td><td>raymarched refraction, dispersion, absorption</td><td>3.9 / 3.1 / 4.2 ms</td></tr>
+                  <tr><td>glass · chrome</td><td>raymarched tube shells, one exact reflection bounce</td><td>4.1 ms</td></tr>
+                  <tr><td>echo · glow / visor / mask</td><td>retimed motion capture; light capsules / shadowed, MSAA figure</td><td>1.0 / 6.6 / 6.4 ms</td></tr>
+                  <tr><td>silk · helix · flat / depth</td><td>GPU particles on a twisted column</td><td>1.9 / 2.3 ms</td></tr>
+                </>}
               </tbody>
             </table></div>
             <p class="micro">Synced frame cost (GPU and CPU), 1080p, Medium quality, median of three interleaved rounds at the drop of the house test track, on a laptop AMD Radeon RX 7700S.</p>
@@ -209,6 +231,7 @@ const toc = [
               </tbody>
             </table></div>
             <p>Today Ink Glow sees 100% of kicks on both the house track and a real song, Marble 100 / 96%, Voyage 100%, Silk 91–96%. The same harness renders every thumbnail and loop in the app.</p>
+            {RELEASED_12 && <p>1.2 added a cold-compile check. The first time a style is chosen, its shaders compile on the graphics card, and Direct3D’s compiler inlines every function call and unrolls every loop whose bound is a constant. Glass had grown to 2.97 s before its first frame, because one noise octave or one light lookup written once was compiled dozens of times. With the loop bounds moved into uniforms (noise octaves, light lookups, the slat neighbours, the bounces) it compiles in 0.83 s, and its pictures are identical to the pixel.</p>}
           </section>
 
           <section id="ink">
@@ -257,7 +280,8 @@ const toc = [
               <li><strong>The analysis is heuristic.</strong> Hits are band transients, not separated instruments; a low-band hit usually is a kick but isn’t proven to be one. Builds and drops are rules with hysteresis tuned on electronic music. The dense test track’s first drop, which has no gap before it, isn’t flagged as a drop.</li>
               <li><strong>Capture is Windows-only.</strong> System audio comes from WASAPI loopback. In a browser the only ways in are a file, the microphone, or sharing a tab’s sound (Chrome and Edge).</li>
               <li><strong>The installer isn’t code-signed yet</strong>, so Windows SmartScreen asks before the first run.</li>
-              <li><strong>Known gate misses.</strong> Wisp Flat’s fine-detail share is 48–50% against the 45% bar. Silk’s drop inversion cut is a deliberate, flash-guarded one-frame change of 0.64–0.77.</li>
+              <li><strong>Known gate misses.</strong> Wisp Flat’s fine-detail share is 48–50% against the 45% bar. Silk’s drop inversion cut is a deliberate, flash-guarded one-frame change of 0.64–0.77.{RELEASED_12 && ' Aurora sits just under the colour floor in Glass’s refracting looks, and so does Neon in Fins.'}</li>
+              {RELEASED_12 && <li><strong>Echo’s suited looks are the heaviest style</strong>: 6.4–6.6 ms a frame at 1080p Medium, the rest of 1.2 at 1.0–4.2 ms.</li>}
             </ul>
             <p>The source, the decisions log and the harness are on <a class="link-arrow" href={GITHUB_URL}>GitHub</a>.</p>
           </section>

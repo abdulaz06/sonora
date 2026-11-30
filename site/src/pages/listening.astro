@@ -1,0 +1,73 @@
+---
+// How sonora listens, in one minute: the short, phone-first version of /how-it-listens, made to be shared. Six
+// cards, plain words, no script.
+import '../styles/site.css';
+import Base from '../layouts/Base.astro';
+import Footer from '../components/Footer.astro';
+
+const title = 'how sonora listens — in one minute';
+const description = 'sonora hears a song the way a DJ does: the ranges of the mix, every kick, snare and hat, the pulse, the energy, and the builds and drops, then turns them into motion on the same frame.';
+const cards: [string, string, string][] = [
+  ['ears', 'It listens like you do.', 'No file, no sheet music, no internet. sonora hears what your speakers play, as it plays, and never knows what comes next.'],
+  ['eq', 'It splits the mix like an EQ.', 'Seven ranges, from the sub-bass you feel to the air above the hats, each judged against its own recent level, so quiet hats count as much as a loud kick.'],
+  ['hits', 'It catches every hit.', 'A sudden jump in the lows is a kick, in the mids a snare or clap, in the highs a hat. Each one lands on the picture the moment it happens.'],
+  ['pulse', 'It locks onto the beat.', 'It finds the tempo from how regularly the hits repeat, then keeps its own steady pulse, like a drummer locked to the band, and counts along in fours.'],
+  ['shape', 'It follows the song’s shape.', 'Builds, drops, breakdowns, a new track. It waits for a clear sign before it calls one, so it never flip-flops.'],
+  ['picture', 'Every style plays along.', 'Ink blooms on the kick, Warp flies as fast as the song feels, a drop sets off each style’s big moment. All within a sixtieth of a second.'],
+];
+---
+<Base title={title} description={description} path="/listening" og="/og/engineering.jpg" ogAlt="sonora: how it listens, in one minute." page="other">
+  <style>
+    .ls { padding: clamp(104px, 14vh, 160px) 0 clamp(64px, 10vh, 120px); }
+    .ls .h1 { font-size: clamp(38px, 6vw, 84px); max-width: 11em; }
+    .ls .lede { margin-top: 20px; max-width: 30em; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 20px); margin-top: clamp(36px, 6vh, 64px); counter-reset: card; }
+    .card { border: var(--line); background: var(--n80, #0e0e11); padding: clamp(20px, 2vw, 28px); display: grid; gap: 14px; align-content: start; counter-increment: card; }
+    .card .n::before { content: '0' counter(card); }
+    .card .n { font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); color: var(--b62); }
+    .card .h3 { font-size: clamp(22px, 1.9vw, 30px); }
+    .card p { color: var(--b75); }
+    .pic { height: 64px; display: flex; align-items: end; gap: 6px; }
+    .pic i { display: block; background: var(--bone); flex: 1; }
+    .pic.eq i:nth-child(1) { height: 70%; } .pic.eq i:nth-child(2) { height: 100%; } .pic.eq i:nth-child(3) { height: 55%; } .pic.eq i:nth-child(4) { height: 40%; }
+    .pic.eq i:nth-child(5) { height: 48%; } .pic.eq i:nth-child(6) { height: 62%; } .pic.eq i:nth-child(7) { height: 30%; }
+    .pic.hits { align-items: center; gap: 10px; }
+    .pic.hits span { font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; border: var(--line); padding: 5px 10px; color: var(--b62); }
+    .pic.hits span:first-child { background: var(--bone); color: var(--night); border-color: var(--bone); }
+    .pic.pulse { align-items: center; gap: 12px; }
+    .pic.pulse b { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--b25); }
+    .pic.pulse b:first-child { background: var(--bone); border-color: var(--bone); width: 24px; height: 24px; }
+    .pic.shape { align-items: end; gap: 3px; }
+    .pic.shape i { flex: 1; }
+    .pic.ears, .pic.picture { align-items: center; }
+    .wave { width: 100%; height: 48px; }
+    .more { margin-top: clamp(32px, 5vh, 56px); display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; }
+    @media (max-width: 900px) { .cards { grid-template-columns: 1fr; } }
+  </style>
+  <main id="main" class="solid ls">
+    <div class="wrap">
+      <p class="kicker label"><span class="n">how it listens</span><span class="line"></span>in one minute</p>
+      <h1 class="h1">sonora hears a song the way a DJ does.</h1>
+      <p class="lede">Then it turns what it hears into motion, on the frame it happens. Six things it listens for:</p>
+      <div class="cards">
+        {cards.map(([id, h, p]) => (
+          <section class="card" aria-label={h}>
+            <span class="n"></span>
+            {id === 'eq' && <div class="pic eq" aria-hidden="true">{Array.from({ length: 7 }, () => <i />)}</div>}
+            {id === 'hits' && <div class="pic hits" aria-hidden="true"><span>kick</span><span>snare</span><span>hats</span></div>}
+            {id === 'pulse' && <div class="pic pulse" aria-hidden="true"><b /><b /><b /><b /></div>}
+            {id === 'shape' && <div class="pic shape" aria-hidden="true">{[18, 20, 22, 26, 32, 40, 50, 62, 76, 92, 100, 96, 98, 100, 97, 99, 60, 34, 28, 26].map((v) => <i style={`height:${v}%;opacity:${v > 90 ? 1 : 0.45}`} />)}</div>}
+            {(id === 'ears' || id === 'picture') && <div class={`pic ${id}`} aria-hidden="true"><svg class="wave" viewBox="0 0 200 48" preserveAspectRatio="none"><path d={id === 'ears' ? 'M0 24 C10 4 20 44 30 24 S50 4 60 24 S80 44 90 24 S110 2 120 24 S140 46 150 24 S170 8 180 24 S195 40 200 24' : 'M0 40 L20 40 L24 8 L28 40 L60 40 L64 14 L68 40 L100 40 L104 6 L108 40 L140 40 L144 12 L148 40 L180 40 L184 4 L188 40 L200 40'} fill="none" stroke="#ECE7DF" stroke-width="2" /></svg></div>}
+            <h2 class="h3">{h}</h2>
+            <p>{p}</p>
+          </section>
+        ))}
+      </div>
+      <div class="more">
+        <a class="btn btn--primary" href="/how-it-listens">watch it listen, in detail</a>
+        <a class="link-arrow" href="/live">try it with your music →</a>
+      </div>
+    </div>
+  </main>
+  <Footer />
+</Base>

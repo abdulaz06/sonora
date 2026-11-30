@@ -5,14 +5,35 @@ import Lockup from '../components/Lockup.astro';
 import Footer from '../components/Footer.astro';
 import DownloadBlock from '../components/DownloadBlock.astro';
 import Fallback from '../components/Fallback.astro';
-import { ART_STYLES, STYLE_INFO } from '../../../src/app/catalog';
+import { STYLE_INFO } from '../../../src/app/catalog';
+import { RELEASED_12, SHOWCASE_STYLES } from '../../../src/app/release';
+import { mediaFor } from '../../../src/app/catalog';
 import { PALETTES, paletteFromHue } from '../../../src/engine/color-engine';
 import { release, metaLabel } from '../lib/release';
 import { SCENES, PALETTE_SCENE, HUES } from '../lib/scenes';
 import demo from '../generated/demo.json';
 import { TRAILER } from '../../site.config.mjs';
 
-const hero = { href: '/media/hero-1920.webp', srcset: '/media/hero-960.webp 960w, /media/hero-1600.webp 1600w, /media/hero-1920.webp 1920w', sizes: '100vw' };
+const hero = { href: '/media/hero-1920.webp', srcset: '/media/hero-960.webp 960w, /media/hero-1600.webp 1600w, /media/hero-1920.webp 1920w, /media/hero-2880.webp 2880w', sizes: '100vw' };
+// App screens (site/scripts/app-shots.mjs): the 1.2 app's once it ships.
+const SHOTS = RELEASED_12 ? '/shots/1.2' : '/shots';
+const shotSet = (name: string, widths: number[]): string => widths.map((w) => `${SHOTS}/${name}-${w}.webp ${w}w`).join(', ');
+const SMALL_SHOT = '(max-width: 900px) 100vw, 34vw';
+// New in 1.2 (shown once RELEASED_12 flips): the 1.2 trailer, and moving previews from the app's own media.
+const preview = (name: string, label: string, sub: string, alt: string, span: number): { still: string; loop?: string; label: string; sub: string; alt: string; span: number } => {
+  const m = mediaFor(name);
+  return { still: m.still, loop: m.loop, label, sub, alt, span };
+};
+const NEW_PREVIEWS = [
+  preview('glass', 'glass · bubbles', 'swell on the kick; bullet time on the drop', 'Glass Bubbles: glass bubbles with a soap film in a starry void', 4),
+  preview('echo', 'echo · glow', 'a dancer of light, its steps on your beat', 'Echo Glow: a glowing dancer trailing echoes of itself', 4),
+  preview('silk-helix', 'silk · helix', 'a twisting column of threads', 'Silk Helix: threads of light twisting round a ringed column', 4),
+  preview('glass-chrome', 'glass · chrome', 'mirror-ball planets, rings on every kick', 'Glass Chrome: chrome planets covered in mirror tiles', 3),
+  preview('glass-fins', 'glass · fins', 'an endless ribbon of glass', 'Glass Fins: a ribbon of glass slats under the stars', 3),
+  preview('echo-visor', 'echo · visor', 'a sharp suit, a chrome helmet', 'Echo Visor: dancers in black suits and chrome helmets', 3),
+  preview('echo-mask', 'echo · mask', 'a full visor in a chrome frame', 'Echo Mask: dancers in black suits and black visor helmets', 3),
+];
+const FILTER_STILLS = [['none', 'no filter'], ['glyph', 'glyph'], ['reeded', 'reeded glass']].map(([n, label]) => ({ still: mediaFor(`explain-filter-${n}`).still, label, alt: `Ink Glow with ${label === 'no filter' ? 'no filter' : `the ${label} filter`}` }));
 const sections = (demo.sections as [string, number, number][]).filter(([n]) => n !== 'silence');
 const dur = demo.seconds;
 const palettes = PALETTES.map((p, i) => ({ i, name: p.name, core: p.preview, accent: p.previewAccent }));
@@ -106,6 +127,46 @@ const description = 'A visual instrument for whatever’s playing: a free Window
       </div>
     </section>
 
+    <!-- New in 1.2: the new styles, look and filters as moving previews (the five live sections stay as they are). -->
+    {RELEASED_12 && (
+    <section class="solid app new12" id="new" aria-labelledby="new-h">
+      <div class="wrap">
+        <!-- The 1.2 trailer (9:16, made for reels) beside the heading, playing in the lightbox. The original trailer stays on the hero's button. -->
+        <div class="new-top">
+          <div class="new-copy">
+            <p class="kicker label"><span class="n">1.2</span><span class="line"></span>new in 1.2</p>
+            <h2 class="h1" id="new-h">two new styles, a new look, and filters.</h2>
+            <p class="lede">Glass bends light through bubbles, an endless ribbon and a universe of mirror-ball planets. Echo puts a dancer on your beat, in light or in a sharp suit and helmet. Silk gets Helix, a twisting column of threads. And two filters, Glyph and Reeded glass, go over any style.</p>
+            <p class="new-actions"><button class="btn" type="button" data-trailer="1.2">Watch the 1.2 trailer</button></p>
+          </div>
+          <figure class="shot new-trailer rv">
+            <button class="frame trailer-card" type="button" data-trailer="1.2" aria-label="Play the sonora 1.2 trailer, 1 minute 55">
+              <img src="/media/sonora-trailer-1.2-poster.webp" width="720" height="1280" alt="" loading="lazy" decoding="async" />
+              <span class="trailer-play label">▶&#xFE0E; play · 1:55</span>
+            </button>
+            <figcaption><span class="label bone">the 1.2 trailer</span><span class="micro">9:16, made for reels</span></figcaption>
+          </figure>
+        </div>
+        <div class="shots new-grid">
+          {NEW_PREVIEWS.map((m) => (
+            <figure class="shot rv" style={`grid-column: span ${m.span}`}>
+              <div class="frame">{m.loop
+                ? <video class="make-video" muted loop playsinline preload="none" width="1024" height="576" poster={m.still} aria-label={m.alt}><source src={m.loop} type="video/webm" /></video>
+                : <img src={m.still} width="1920" height="1080" alt={m.alt} loading="lazy" decoding="async" />}</div>
+              <figcaption><span class="label bone">{m.label}</span><span class="micro">{m.sub}</span></figcaption>
+            </figure>
+          ))}
+        </div>
+        <div class="new-filters rv">
+          <div><p class="label bone">filters, not styles</p><p class="small" style="margin-top:8px">A filter goes over whatever is playing: any style, look or view. The same Ink scene, three ways.</p></div>
+          {FILTER_STILLS.map((f) => (
+            <figure class="shot"><div class="frame"><img src={f.still} width="960" height="540" alt={f.alt} loading="lazy" decoding="async" /></div><figcaption><span class="label bone">{f.label}</span></figcaption></figure>
+          ))}
+        </div>
+      </div>
+    </section>
+    )}
+
     <!-- 3 · The styles -->
     <section class="solid styles-intro" id="styles" aria-labelledby="styles-h">
       <div class="wrap">
@@ -113,7 +174,7 @@ const description = 'A visual instrument for whatever’s playing: a free Window
         <h2 class="h1" id="styles-h" style="max-width:12em">five ways to see it. each with its own looks.</h2>
       </div>
     </section>
-    {ART_STYLES.map((id, k) => {
+    {SHOWCASE_STYLES.map((id, k) => {
       const info = STYLE_INFO[id];
       const sc = SCENES[id];
       return (
@@ -206,23 +267,23 @@ const description = 'A visual instrument for whatever’s playing: a free Window
             <p class="kicker label"><span class="n">05</span><span class="line"></span>the app</p>
             <h2 class="h1" id="app-h">quiet around the loud part.</h2>
           </div>
-          <p class="lede">A home menu of moving thumbnails, settings that explain themselves, and the song that’s playing, from Spotify, a browser or any player that reports to Windows. Real screens from 1.0.1.</p>
+          <p class="lede">A home menu of moving thumbnails, settings that explain themselves, and the song that’s playing, from Spotify, a browser or any player that reports to Windows. Real screens from {RELEASED_12 ? '1.2' : '1.1'}.</p>
         </div>
         <div class="shots">
           <figure class="shot shot--a rv">
-            <div class="frame"><img src="/shots/menu-1600.webp" srcset="/shots/menu-960.webp 960w, /shots/menu-1600.webp 1600w, /shots/menu-2400.webp 2400w" sizes="(max-width: 1680px) 100vw, 1600px" width="1600" height="900" alt="The home menu: five styles with moving thumbnails, Continue, Set Mode and the audio source" loading="lazy" decoding="async" /></div>
+            <div class="frame"><img src={`${SHOTS}/menu-1600.webp`} srcset={shotSet('menu', [960, 1600, 2400, 3200])} sizes="(max-width: 1680px) 100vw, 1600px" width="1600" height="900" alt={`The home menu: ${RELEASED_12 ? 'seven' : 'five'} styles with moving thumbnails, Continue, Set Mode and the audio source`} loading="lazy" decoding="async" /></div>
             <figcaption><span class="label bone">home menu</span><span class="micro">hover a style to watch it move · enter to open</span></figcaption>
           </figure>
           <figure class="shot shot--b rv">
-            <div class="frame"><img src="/shots/detail-960.webp" width="960" height="540" alt="Style detail for Ink: looks and views side by side" loading="lazy" decoding="async" /></div>
+            <div class="frame"><img src={`${SHOTS}/detail-960.webp`} srcset={shotSet('detail', [960, 1600, 2400])} sizes={SMALL_SHOT} width="960" height="540" alt="Style detail for Ink: looks and views side by side" loading="lazy" decoding="async" /></div>
             <figcaption><span class="label bone">style detail</span><span class="micro">looks and views side by side</span></figcaption>
           </figure>
           <figure class="shot shot--c rv">
-            <div class="frame"><img src="/shots/info-960.webp" width="960" height="540" alt="Settings with an (i) card explaining a control with pictures" loading="lazy" decoding="async" /></div>
+            <div class="frame"><img src={`${SHOTS}/info-960.webp`} srcset={shotSet('info', [960, 1600, 2400])} sizes={SMALL_SHOT} width="960" height="540" alt="Settings with an (i) card explaining a control with pictures" loading="lazy" decoding="async" /></div>
             <figcaption><span class="label bone">settings · (i) cards</span><span class="micro">every control explained</span></figcaption>
           </figure>
           <figure class="shot shot--d rv">
-            <div class="frame"><img src="/shots/playing-960.webp" width="960" height="540" alt="The visual with the now playing title and the control bar" loading="lazy" decoding="async" /></div>
+            <div class="frame"><img src={`${SHOTS}/playing-960.webp`} srcset={shotSet('playing', [960, 1600, 2400])} sizes={SMALL_SHOT} width="960" height="540" alt="The visual with the now playing title and the control bar" loading="lazy" decoding="async" /></div>
             <figcaption><span class="label bone">now playing</span><span class="micro">song, artist, previous / play / next</span></figcaption>
           </figure>
         </div>
@@ -296,7 +357,7 @@ const description = 'A visual instrument for whatever’s playing: a free Window
         <div class="how-foot rv">
           <div><span class="micro">privacy</span><h3 class="h3">no audio leaves your machine.</h3><p class="small" style="margin-top:8px">Analysis runs on your computer. The only request the app makes is the update check.</p></div>
           <div><span class="micro">stack</span><div class="stack mono bone"><span>rust</span><span>wasm</span><span>typescript</span><span>webgl 2</span><span>tauri 2</span><span>wasapi</span></div><p class="small" style="margin-top:10px">Verified by a harness that renders every style on the GPU and checks beat sync, flicker and motion.</p></div>
-          <div><span class="micro">deep dive</span><h3 class="h3">the engineering story.</h3><p style="margin-top:14px"><a class="link-arrow mono" href="/engineering">read it <span aria-hidden="true">→</span></a></p></div>
+          <div><span class="micro">deep dive</span><h3 class="h3">the engineering story.</h3><p style="margin-top:14px"><a class="link-arrow mono" href="/engineering">read it <span aria-hidden="true">→</span></a></p><p style="margin-top:12px"><a class="link-arrow mono" href="/how-it-listens">how it listens, in plain words <span aria-hidden="true">→</span></a></p></div>
         </div>
       </div>
     </section>
@@ -308,10 +369,16 @@ const description = 'A visual instrument for whatever’s playing: a free Window
 
   <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="sonora trailer">
     <button class="btn lb-close" type="button" data-lb-close>Close</button>
-    <video id="lb-video" controls playsinline muted preload="none" poster={`/media/${TRAILER}-poster.webp`}>
+    <video id="lb-video" data-lb="main" controls playsinline muted preload="none" poster={`/media/${TRAILER}-poster.webp`} aria-label="The sonora trailer">
       <source src={`/media/${TRAILER}.webm`} type="video/webm" />
       <source src={`/media/${TRAILER}.mp4`} type="video/mp4" />
     </video>
+    {RELEASED_12 && (
+      <video class="tall" data-lb="1.2" controls playsinline muted preload="none" width="720" height="1280" poster="/media/sonora-trailer-1.2-poster.webp" aria-label="The sonora 1.2 trailer: Echo, Glass, Silk Helix and the filters" hidden>
+        <source src="/media/sonora-trailer-1.2.webm" type="video/webm" />
+        <source src="/media/sonora-trailer-1.2.mp4" type="video/mp4" />
+      </video>
+    )}
   </div>
 
   <script>

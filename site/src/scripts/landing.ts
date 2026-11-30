@@ -92,14 +92,20 @@ function setupNavClear(): void {
 }
 
 // ── Trailer lightbox ────────────────────────────────────────────
+// Two trailers share the lightbox: the original (data-trailer, the hero's button) and the 1.2 one in 9:16
+// (data-trailer="1.2", the new-in-1.2 section); the button picks which plays.
 function setupLightbox(): void {
   const lb = $('#lb');
-  const video = $<HTMLVideoElement>('#lb-video');
-  if (!lb || !video) return;
+  const videos = $$<HTMLVideoElement>('video[data-lb]', lb ?? document);
+  if (!lb || !videos.length) return;
   let opener: HTMLElement | null = null;
+  let video = videos[0];
   const close = (): void => { lb.classList.remove('is-open'); video.pause(); opener?.focus(); };
   $$('[data-trailer]').forEach((b) => b.addEventListener('click', () => {
     opener = b;
+    video = videos.find((v) => v.dataset.lb === (b.dataset.trailer || 'main')) ?? videos[0];
+    for (const v of videos) { v.hidden = v !== video; if (v !== video) v.pause(); }
+    lb.setAttribute('aria-label', video.getAttribute('aria-label') ?? 'sonora trailer');
     lb.classList.add('is-open');
     $<HTMLButtonElement>('[data-lb-close]', lb)?.focus();
     // Sound off by default: the trailer follows the page's sound toggle (its own controls can unmute).

@@ -1,0 +1,290 @@
+---
+// How sonora listens, in musicians' words (no engineering terms): the detailed version. On a desktop the demo
+// track plays beside the text with the real analysis lit up live (the "listening desk"); each chapter lights the
+// part of the desk it talks about. Phones get the same words with the desk as a still picture, and a link to the
+// one-minute version (/listening) to share.
+import '../styles/site.css';
+import Base from '../layouts/Base.astro';
+import Footer from '../components/Footer.astro';
+import demo from '../generated/demo.json';
+import { RELEASED_12 } from '../../../src/app/release';
+
+const title = 'how sonora listens — in plain words';
+const description = 'How sonora hears a song the way a DJ does: the ranges of the mix, every kick, snare and hat, the pulse, the energy, and the shape of the track (builds, drops, breakdowns), and how each of those moves the picture.';
+const dur = demo.seconds;
+const sections = (demo.sections as [string, number, number][]).filter(([n]) => n !== 'silence');
+const chapters = [
+  ['ears', 'it listens like you do'],
+  ['ranges', 'the mix, in ranges'],
+  ['hits', 'every hit'],
+  ['pulse', 'the pulse'],
+  ['energy', 'energy over time'],
+  ['shape', 'the shape of the song'],
+  ['picture', 'turning it into a picture'],
+  ['limits', 'what it can’t hear'],
+];
+---
+<Base title={title} description={description} path="/how-it-listens" og="/og/engineering.jpg" ogAlt="sonora: how it listens to a song, in plain words." page="other">
+  <style>
+    .hl-hero { padding: clamp(120px, 18vh, 200px) 0 clamp(36px, 6vh, 64px); border-bottom: var(--line); }
+    .hl-hero .h1 { max-width: 12em; font-size: clamp(40px, 5.2vw, 96px); }
+    .hl-hero .lede { margin-top: 26px; max-width: 38em; }
+    .hl-hero .short { margin-top: 22px; }
+    .hl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: clamp(32px, 5vw, 88px); padding: clamp(40px, 7vh, 88px) 0 clamp(80px, 12vh, 140px); }
+    .hl article section { padding: 0 0 clamp(56px, 9vh, 104px); scroll-margin-top: 96px; }
+    .hl article .label { margin-bottom: 14px; }
+    .hl article .h2 { margin-bottom: 22px; max-width: 16em; }
+    .hl article p { max-width: 36em; margin-bottom: 16px; color: var(--b75); }
+    .hl article p strong { color: var(--bone); font-weight: 500; }
+    .hl article ul { margin: 0 0 16px; padding-left: 1.1em; max-width: 36em; }
+    .hl article li { margin-bottom: 10px; color: var(--b75); }
+    .hl article li strong { color: var(--bone); font-weight: 500; }
+    .pull { border-left: 1px solid var(--b25); padding-left: 20px; color: var(--bone) !important; }
+
+    /* The listening desk: sticky beside the text. */
+    .desk { position: sticky; top: 88px; align-self: start; }
+    .desk .desk-stage { position: relative; aspect-ratio: 16 / 9; background: #000; border: var(--line); overflow: hidden; }
+    .desk canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .desk .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 600ms var(--ease); }
+    .desk.live .poster { opacity: 0; }
+    .desk .bar-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
+    .desk .play { display: inline-flex; gap: 10px; align-items: center; border: var(--line); padding: 8px 14px; color: var(--bone); font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; }
+    .desk .play:hover { border-color: var(--bone); }
+    .rows { border: var(--line); }
+    .row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 14px; padding: 12px 14px; border-bottom: var(--line); transition: background 200ms linear; }
+    .row:last-child { border-bottom: 0; }
+    .row .k { font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; color: var(--b62); }
+    .desk[data-focus] .row { opacity: 0.45; transition: opacity 300ms linear; }
+    .desk[data-focus="ears"] .row[data-for~="ears"], .desk[data-focus="ranges"] .row[data-for~="ranges"], .desk[data-focus="hits"] .row[data-for~="hits"],
+    .desk[data-focus="pulse"] .row[data-for~="pulse"], .desk[data-focus="energy"] .row[data-for~="energy"], .desk[data-focus="shape"] .row[data-for~="shape"],
+    .desk[data-focus="picture"] .row, .desk[data-focus="limits"] .row { opacity: 1; }
+    .desk[data-focus="ears"] .row[data-for~="ears"], .desk[data-focus="ranges"] .row[data-for~="ranges"], .desk[data-focus="hits"] .row[data-for~="hits"],
+    .desk[data-focus="pulse"] .row[data-for~="pulse"], .desk[data-focus="energy"] .row[data-for~="energy"], .desk[data-focus="shape"] .row[data-for~="shape"] { background: rgba(236, 231, 223, 0.04); }
+    .bands { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 46px; }
+    .bands i { display: block; background: var(--bone); height: 100%; transform-origin: bottom; transform: scaleY(0.04); }
+    .bands-k { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 6px; }
+    .bands-k span { font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--b50, var(--b62)); text-transform: uppercase; text-align: center; }
+    .lights { display: flex; gap: 8px; flex-wrap: wrap; }
+    .lights span { font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; color: var(--b62); border: var(--line); padding: 4px 9px; transition: color 60ms linear, background 60ms linear; }
+    .lights span.on { color: var(--night); background: var(--bone); border-color: var(--bone); }
+    .beats { display: flex; gap: 10px; align-items: center; }
+    .beats i { width: 14px; height: 14px; border: 1px solid var(--b25); border-radius: 50%; transition: background 60ms linear; }
+    .beats i.on { background: var(--bone); border-color: var(--bone); }
+    .beats .bpm { margin-left: auto; font-family: var(--f-mono); font-size: var(--t-label); color: var(--bone); letter-spacing: var(--track); }
+    .meter { height: 4px; background: var(--b12); position: relative; overflow: hidden; }
+    .meter i { position: absolute; inset: 0; background: var(--bone); transform-origin: left; transform: scaleX(0); }
+    .sect { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .sect .now { font-family: var(--f-display); font-weight: 600; font-size: 22px; color: var(--bone); letter-spacing: -0.02em; }
+    .sect .ev { font-family: var(--f-mono); font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; color: var(--b62); }
+    .sect .ev.on { color: var(--bone); }
+    .tl { position: relative; height: 26px; margin-top: 10px; border: var(--line); }
+    .tl .s { position: absolute; top: 0; bottom: 0; border-right: var(--line); }
+    .tl .s span { position: absolute; left: 4px; top: 6px; font-family: var(--f-mono); font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--b62); white-space: nowrap; overflow: hidden; max-width: calc(100% - 6px); }
+    .tl .head { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--bone); left: 0; }
+    .note { margin-top: 10px; }
+    @media (max-width: 980px) {
+      .hl { grid-template-columns: 1fr; }
+      .desk { position: static; order: -1; }
+    }
+  </style>
+
+  <main id="main" class="solid">
+    <header class="hl-hero">
+      <div class="wrap">
+        <p class="kicker label"><span class="n">how it listens</span><span class="line"></span>in plain words</p>
+        <h1 class="h1">how sonora hears a song, the way a DJ does.</h1>
+        <p class="lede">No sheet music, no file, no internet: sonora listens to what your speakers play, and sixty times a second it asks the questions you’d ask on a dancefloor. Where’s the kick? Where’s the one? Is this a build? Here comes the drop. This page plays a short track and shows you, live, what sonora hears in it.</p>
+        <p class="short micro"><a class="link-arrow" href="/listening">the one-minute version →</a></p>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div class="hl">
+        <article>
+          <section id="ears" data-chapter="ears">
+            <p class="label">01 · {chapters[0][1]}</p>
+            <h2 class="h2">it hears the room, not the file.</h2>
+            <p>sonora doesn’t open your songs or look anything up. It listens to the sound your computer is already playing (Spotify, YouTube, a DJ set, anything) the way a pair of ears would, and it never knows what comes next. Everything on this page happens live, as the music arrives.</p>
+            <p>That’s the hard part, and the fun part. A DJ reading a track for the first time has the same problem: no notes, only what comes out of the speakers. So sonora listens for the same things a DJ listens for.</p>
+          </section>
+
+          <section id="ranges" data-chapter="ranges">
+            <p class="label">02 · {chapters[1][1]}</p>
+            <h2 class="h2">first, the mix is split into ranges, like an EQ.</h2>
+            <p>A mixer’s EQ gives you lows, mids and highs. sonora uses seven ranges, from the sub-bass you feel to the air on top of the hats: <strong>sub, bass, low mids, mids, upper mids, highs and air</strong>. The bars on the desk are those seven ranges.</p>
+            <p>Each range is judged against its own recent loudness, not against the others. That matters: in a mastered track the bass is about a hundred times stronger than the hats, so a meter that only looked at volume would only ever see the kick. Judged on their own, the hats register as clearly as the kick, and a quiet acoustic song moves the picture as much as a loud club track.</p>
+          </section>
+
+          <section id="hits" data-chapter="hits">
+            <p class="label">03 · {chapters[2][1]}</p>
+            <h2 class="h2">then it listens for hits: kick, snare, hats.</h2>
+            <p>A hit is a sudden jump in one range. A jump in the lows is usually a kick, in the mids a snare or a clap, in the highs a hat or a shaker. The lights on the desk flash on each one, on the frame it happens.</p>
+            <p>It hears the finished mix, not the separate parts, so it’s making the same educated guess your ear makes: a thump in the low end is probably the kick. When a bass note and a kick land together it hears one big low hit, just like you would.</p>
+          </section>
+
+          <section id="pulse" data-chapter="pulse">
+            <p class="label">04 · {chapters[3][1]}</p>
+            <h2 class="h2">it finds the pulse and counts along.</h2>
+            <p>From how regularly the hits repeat, sonora works out the tempo, the way you tap your foot after a couple of bars. When a track could be read two ways (85 or 170 BPM?), it leans toward the range dance music usually sits in, around 120.</p>
+            <p>Then it keeps its own pulse going and nudges it toward the hits, the way a drummer stays locked to the band without flinching at every accent, instead of jumping to each new hit. That steady pulse is what lets the visuals land things on the beat, and on the bar: the dots on the desk count along in fours.</p>
+            <p class="pull">A half-time drop can read at half the tempo. That’s a fair reading: it’s what a half-time drop feels like.</p>
+          </section>
+
+          <section id="energy" data-chapter="energy">
+            <p class="label">05 · {chapters[4][1]}</p>
+            <h2 class="h2">it feels the energy on three timescales.</h2>
+            <p>A song moves at different speeds at once, so sonora keeps three kinds of feel apart:</p>
+            <ul>
+              <li><strong>The arc</strong>, over several seconds: how much is going on, the energy you’d sense across a phrase. It decides how big, how busy and how fast the picture is.</li>
+              <li><strong>The groove</strong>, over a beat or two: a held bass line or a dense pad. It keeps things moving without pulsing on every note.</li>
+              <li><strong>The accent</strong>, in an instant: each hit, gone in a tenth of a second.</li>
+            </ul>
+            <p>Keeping them apart is what stops a visual from twitching with the volume. The arc never jumps; the accents always do.</p>
+          </section>
+
+          <section id="shape" data-chapter="shape">
+            <p class="label">06 · {chapters[5][1]}</p>
+            <h2 class="h2">and it follows the shape of the song.</h2>
+            <p>On top of all that, sonora names the moments a crowd reacts to. The desk shows the section it thinks it’s in, and flashes when something happens:</p>
+            <ul>
+              <li><strong>Build:</strong> tension rising for a couple of seconds or more: the mids climbing with the highs, or the hats and risers going on without the bass.</li>
+              <li><strong>Drop:</strong> the kick and the bass coming back hard, all within a second. It only counts if something set it up (a build, a short silence inside the music, or a long stretch without kick), and once it calls a drop it won’t call another for ten seconds.</li>
+              <li><strong>Breakdown:</strong> the drums thin out and the energy settles.</li>
+              <li><strong>New track:</strong> a second and a half of silence and then sound, or your music player saying the song changed.</li>
+            </ul>
+            <p>Like a good DJ, it takes a moment to be sure before it calls something, and needs a clear sign before it changes its mind, so it never flip-flops between two readings.</p>
+          </section>
+
+          <section id="picture" data-chapter="picture">
+            <p class="label">07 · {chapters[6][1]}</p>
+            <h2 class="h2">every style decides what to do with what it hears.</h2>
+            <p>All of that is what the visuals hear. Each style gives the parts of the music a job:</p>
+            <ul>
+              <li><strong>Ink</strong> blooms colour where each kick lands and lets it drift with the melody.</li>
+              <li><strong>Silk</strong> sends a shockwave through its threads on the bass; on a drop it bursts into a starburst.</li>
+              <li><strong>Warp</strong> flies as fast as the song feels, slows right down in a breakdown, and jumps on the drop.</li>
+              <li><strong>Voyage</strong> flies through a fractal; in a calm moment it flies out for the view, and the drop dives back in.</li>
+              {RELEASED_12 && <li><strong>Echo</strong> dances on your beat with real dance moves, retimed so the steps land on it, and changes move on a bar line.</li>}
+              {RELEASED_12 && <li><strong>Glass</strong> twists its ribbon on every bar, flips its slats like dominoes on the kick, and rings its chrome planets on every hit.</li>}
+            </ul>
+            <p>It all happens on the frame of the hit: about a sixtieth of a second, quicker than a blink, so the picture feels like it’s playing along. A setting called Responsiveness goes from Smooth to Punchy and changes how hard things move, never how bright they flash, so nothing strobes. And if you like, the colours come from the album cover of what’s playing.</p>
+          </section>
+
+          <section id="limits" data-chapter="limits">
+            <p class="label">08 · {chapters[7][1]}</p>
+            <h2 class="h2">what it can’t hear (yet).</h2>
+            <ul>
+              <li><strong>No lyrics, chords or melody.</strong> It hears rhythm, energy and the shape of the track, not the notes or the words.</li>
+              <li><strong>No stems.</strong> It hears the finished mix, so a kick is a very good guess, not a certainty.</li>
+              <li><strong>No crystal ball.</strong> It reacts, it never predicts. It’s just fast enough that it reads as in time.</li>
+              <li><strong>Made for music with a pulse.</strong> The build and drop rules are tuned on electronic music; a slow ballad still moves the picture, it just won’t get drops.</li>
+            </ul>
+            <p>Want the engineering? It’s all written up on the <a class="link-arrow" href="/engineering">engineering page</a>. Want to see it with your own music? <a class="link-arrow" href="/live">Try it live</a>.</p>
+          </section>
+        </article>
+
+        <aside class="desk" id="desk" aria-label="What sonora hears in the demo track, live">
+          <div class="desk-stage">
+            <img class="poster" src="/media/hero-960.webp" srcset="/media/hero-960.webp 960w, /media/hero-1600.webp 1600w" sizes="440px" alt="" />
+            <canvas id="hl-canvas" aria-hidden="true"></canvas>
+          </div>
+          <div class="bar-top">
+            <button class="play" id="hl-sound" type="button" aria-pressed="false">▶ play with sound</button>
+            <span class="micro" id="hl-clock">0:00 / {Math.floor(dur / 60)}:{String(Math.floor(dur % 60)).padStart(2, '0')}</span>
+          </div>
+          <div class="rows">
+            <div class="row" data-for="ranges ears"><span class="k">ranges</span><div><div class="bands" id="hl-bands">{Array.from({ length: 7 }, () => <i />)}</div><div class="bands-k">{['sub', 'bass', 'low', 'mid', 'up', 'high', 'air'].map((n) => <span>{n}</span>)}</div></div></div>
+            <div class="row" data-for="hits"><span class="k">hits</span><div class="lights"><span data-hit="kick">kick</span><span data-hit="snare">snare</span><span data-hit="hats">hats</span></div></div>
+            <div class="row" data-for="pulse"><span class="k">pulse</span><div class="beats" id="hl-beats"><i /><i /><i /><i /><span class="bpm" id="hl-bpm">— bpm</span></div></div>
+            <div class="row" data-for="energy"><span class="k">energy</span><div><div class="meter" id="hl-arc"><i /></div><div class="meter" id="hl-groove" style="margin-top:6px"><i /></div></div></div>
+            <div class="row" data-for="shape"><span class="k">section</span><div><div class="sect"><span class="now" id="hl-section">intro</span><span><span class="ev" data-ev="build">build</span> · <span class="ev" data-ev="drop">drop</span> · <span class="ev" data-ev="breakdown">break</span></span></div>
+              <div class="tl" aria-hidden="true">{sections.map(([n, a, b]) => <div class="s" style={`left:${(a / dur) * 100}%;width:${((b - a) / dur) * 100}%`}><span>{n === 'breakdown' ? 'break' : n}</span></div>)}<div class="head" id="hl-head"></div></div></div></div>
+          </div>
+          <p class="micro note">the real analysis of the site’s demo track, live · the top meter is the arc, the lower one the groove</p>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <Footer />
+  <script>
+    import { DemoPlayer } from '../lib/demo-player';
+    import type { AudioFeatureFrame } from '../../../src/types/audio-frame';
+
+    const $ = <T extends HTMLElement>(s: string): T | null => document.querySelector<T>(s);
+    const desk = $('#desk');
+    const fmt = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+    // Each chapter in view lights its part of the desk.
+    const chapters = document.querySelectorAll<HTMLElement>('[data-chapter]');
+    if (desk && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) desk.dataset.focus = (e.target as HTMLElement).dataset.chapter; }), { rootMargin: '-40% 0px -50% 0px' });
+      chapters.forEach((c) => io.observe(c));
+    }
+
+    async function main(): Promise<void> {
+      if (!desk) return;
+      const player = await DemoPlayer.load('/demo/frames.bin');
+      const bands = Array.from(document.querySelectorAll<HTMLElement>('#hl-bands i'));
+      const hits = new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-hit]')).map((el) => [el.dataset.hit!, { el, until: 0 }]));
+      const evs = new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-ev]')).map((el) => [el.dataset.ev!, { el, until: 0 }]));
+      const dots = Array.from(document.querySelectorAll<HTMLElement>('#hl-beats i'));
+      const bpm = $('#hl-bpm'), section = $('#hl-section'), clock = $('#hl-clock'), head = $('#hl-head');
+      const arc = $('#hl-arc i'), groove = $('#hl-groove i');
+      const KEYS = ['sub_bass', 'bass', 'low_mid', 'mid', 'upper_mid', 'high', 'air'] as const;
+      let lastPhase = 0, beat = -1, lastUi = 0;
+      const now = (): number => performance.now() / 1000;
+      player.onFrame((f: AudioFeatureFrame, t: number) => {
+        const w = now();
+        // Each range: its sustained level, kicked up by its hits (the demo frames carry both, per range).
+        KEYS.forEach((k, i) => { bands[i].style.transform = `scaleY(${Math.max(0.04, Math.min(1, Math.max(f.presence[k], f.hits[k]))).toFixed(3)})`; });
+        const kick = Math.max(f.hits.sub_bass, f.hits.bass), snare = Math.max(f.hits.mid, f.hits.upper_mid), hat = Math.max(f.hits.high, f.hits.air);
+        for (const [id, v, on] of [['kick', kick, 0.5], ['snare', snare, 0.5], ['hats', hat, 0.45]] as const) {
+          const h = hits.get(id)!;
+          if (v > on) h.until = w + 0.12;
+          h.el.classList.toggle('on', w < h.until);
+        }
+        // Count beats in fours from where the pulse is (the phase wrapping marks a beat).
+        if (f.beat.confidence > 0.3 && f.beat.phase < lastPhase - 0.5) beat = (beat + 1) % 4;
+        lastPhase = f.beat.phase;
+        dots.forEach((d, i) => d.classList.toggle('on', f.beat.confidence > 0.3 && i === beat && f.beat.phase < 0.35));
+        if (arc) arc.style.transform = `scaleX(${Math.min(1, f.intensity).toFixed(3)})`;
+        if (groove) groove.style.transform = `scaleX(${Math.min(1, f.presence.bass).toFixed(3)})`;
+        for (const [, e] of evs) e.el.classList.toggle('on', w < e.until);
+        if (w - lastUi > 0.1) {
+          lastUi = w;
+          if (bpm) bpm.textContent = f.beat.confidence > 0.3 ? `${Math.round(f.beat.bpm)} bpm` : '— bpm';
+          if (section) section.textContent = player.events.state.section;
+          if (clock) clock.textContent = `${fmt(t)} / ${fmt(player.duration)}`;
+          if (head) head.style.left = `${(t / player.duration) * 100}%`;
+        }
+      });
+      player.onEvent((e) => { const x = evs.get(e.type); if (x) x.until = now() + 1.4; });
+
+      // The live visual on screens that can run it; else the frames still flow (the desk works without it).
+      const canvas = $<HTMLCanvasElement>('#hl-canvas');
+      const gl = canvas?.getContext('webgl2');
+      const big = matchMedia('(min-width: 981px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (canvas && gl && big) {
+        const mod = await import('../lib/stage');
+        await mod.preloadStyles(['ink']);
+        const stage = mod.createStage(canvas, player, 'medium');
+        stage.show({ style: 'ink', variant: 'glow', depth: true }, true);
+        stage.onReady(() => desk.classList.add('live'));
+        // Render only while the desk is on screen (the stage ticks the player itself).
+        new IntersectionObserver(([e]) => stage.setActive(e.isIntersecting)).observe(desk);
+      } else {
+        const tick = (): void => { player.tick(); requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+      }
+
+      const sound = $<HTMLButtonElement>('#hl-sound');
+      sound?.addEventListener('click', async () => {
+        const on = !player.sound;
+        await player.setSound(on, { webm: '/demo/demo.webm', m4a: '/demo/demo.m4a' });
+        sound.setAttribute('aria-pressed', String(on));
+        sound.textContent = on ? '❚❚ sound off' : '▶ play with sound';
+      });
+    }
+    void main().catch((e) => console.warn('how-it-listens:', e));
+  </script>
+</Base>

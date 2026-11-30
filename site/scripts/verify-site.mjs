@@ -123,7 +123,9 @@ if (checks.includes('download')) {
   await p.goto(`${BASE}/`);
   await wait(800);
   const built = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[data-dl]')].map((a) => a.href))]);
-  report('download: build-time link', built.length === 1 && /v1\.0\.1\/sonora_1\.0\.1_x64-setup\.exe$/.test(built[0]), built.join(', '));
+  // The latest release at build time (scripts/release.mjs): one link, its tag and installer name agreeing.
+  const builtVer = built.length === 1 ? /\/releases\/download\/v(\d+\.\d+\.\d+)\/sonora_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(built[0]) : null;
+  report('download: build-time link', !!builtVer && builtVer[1] === builtVer[2], built.join(', '));
   const ctx = await b.newContext();
   const q = await ctx.newPage();
   await q.route('https://api.github.com/repos/abdulaz06/sonora/releases/latest', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: 'v1.0.2', assets: [
@@ -135,7 +137,7 @@ if (checks.includes('download')) {
   const fresh = await q.evaluate(() => ({ hrefs: [...new Set([...document.querySelectorAll('a[data-dl]')].map((a) => a.href))], meta: document.querySelector('[data-dl-meta]')?.textContent, cached: sessionStorage.getItem('sonora.release.v1') }));
   report('download: newer tag picked up', fresh.hrefs.length === 1 && fresh.hrefs[0].endsWith('sonora_1.0.2_x64-setup.exe') && /v1\.0\.2/.test(fresh.meta ?? '') && !!fresh.cached, JSON.stringify({ href: fresh.hrefs[0], meta: fresh.meta }));
   const redirect = readFileSync(join(SITE, 'dist', 'download.html'), 'utf8');
-  report('download: /download redirect', redirect.includes('sonora_1.0.1_x64-setup.exe'), 'dist/download.html → installer (real 302 on Vercel)');
+  report('download: /download redirect', !!builtVer && redirect.includes(`sonora_${builtVer[1]}_x64-setup.exe`), `dist/download.html → the same installer (real 302 on Vercel)`);
   await b.close();
 }
 

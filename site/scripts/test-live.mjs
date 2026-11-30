@@ -139,7 +139,8 @@ async function toMenu(p) {
 /** Every style, and every look × view of it, through menu → detail → Start. */
 async function stylesViaDetail(p, source) {
   const count = await p.locator('.scr-menu .scard').count();
-  check(count === 5, `${source}: menu shows five styles`, `${count}`);
+  // Five styles where 1.2 is hidden (the deployed site before the release), seven where it shows (local, or released).
+  check(count === 5 || count === 7, `${source}: menu shows the styles (five, or seven with 1.2)`, `${count}`);
   for (let i = 0; i < count; i++) {
     if (!(await toMenu(p))) { check(false, `${source}: back to the menu`); return; }
     const card = p.locator('.scr-menu .scard').nth(i);
@@ -171,7 +172,8 @@ async function stylesViaDetail(p, source) {
         await until(p, (x) => x.screen === 'detail');
       }
       if (look) {
-        const t = groups.nth(lookGrp).locator('.s-thumb', { hasText: look });
+        // By the tile's title exactly (a description may contain another look's name: Visor's "glowing on the beat").
+        const t = groups.nth(lookGrp).locator('.s-thumb', { has: p.locator('.s-thumb-title', { hasText: new RegExp(`^${look}$`) }) });
         const r = await reachable(t);
         check(r.ok, `${source}: ${style} look "${look}" clickable`, r.ok ? '' : r.why);
         await t.click();
