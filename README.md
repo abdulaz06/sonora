@@ -28,6 +28,10 @@ Seven art styles, each with its own looks and views. Every frame below is a real
 
 Looks: Ink (Glow, Marble, Sumi), Silk (Silk, Helix), Wisp Depth (Ground, Tunnel), Voyage (Void, City, Ocean), Glass (Bubbles, Fins, Slats, Chrome), Echo (Glow, Trace, Visor, Mask). Views: **Depth** (a 3D camera that glides, banks on beats and lurches on drops) or **Flat** (a 2D canvas) for Ink, Silk and Wisp. Filters (Glyph, Reeded glass) go over any of them. Aura and Halo from v0.1 live under *Show classic styles*.
 
+## What’s new in 1.2.1
+
+- **Echo stays on its feet.** No floor moves or jumps, and moves never repeat back to back.
+
 ## What’s new in 1.2
 
 - **Glass.** Bubbles that swell on the kick and slow to bullet time on the drop under a soap film; Fins, an endless ribbon of glass under the stars; Slats, a ribbon of glass slats twisting with the bars; Chrome, a universe of mirror-ball planets you weave through, rings running across them on every kick.

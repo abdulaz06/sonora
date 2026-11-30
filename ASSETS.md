@@ -77,17 +77,24 @@ All SIL Open Font License 1.1; the licence text is next to each font.
 
 The four export fonts come from the Fontsource packages (latin subsets, woff2).
 
-## Echo motion data (`src/assets/echo/moves.bin`, 1.9 MB)
+## Echo motion data (`src/assets/echo/moves.bin`, 1.23 MB)
 
-Twenty-four dance clips from the **CMU Graphics Lab Motion Capture Database**
+Thirteen dance clips from the **CMU Graphics Lab Motion Capture Database**
 (https://mocap.cs.cmu.edu), converted by `scripts/echo/convert-cmu.py` into
 joint positions (27 joints, 30 fps, millimetres, 16-bit; at most 40 s each):
-subject 5 trials 2, 5, 6, 7, 11, 12, 13, 17, 18 (modern dance), subject 55
-trials 1 and 2 (whirl, lambada), subject 60 trials 2, 4, 8, 10 and subject 61
-trials 3, 7, 12 (salsa), subject 90 trials 28, 30, 31 (breakdance, Russian
-dance), subject 120 trial 5 (Mickey dance), subject 141 trial 12 (the twist),
-subject 143 trial 35 (Macarena). The raw ASF/AMC files stay in the git-ignored
-`local-media/cmu/`.
+subject 5 trials 2, 11, 12 (modern dance), subject 55 trials 1 and 2 (whirl,
+lambada), subject 60 trials 2, 4, 8, 10 and subject 61 trials 3, 7, 12
+(salsa), subject 141 trial 12 (the twist). The raw ASF/AMC files stay in the
+git-ignored `local-media/cmu/`.
+
+Standing dance only (1.2.1, D107): `scripts/echo/clean-moves.mjs` measures
+every clip (`measure-moves.mjs`: pelvis height against standing, ground
+contact, torso tilt, inverted, airborne) and removed the floor moves
+(breakdance 90_28, the Russian squat-kicks 90_30 and 90_31), the clips with
+leaps or jumps (5_5, 5_6, 5_7, 5_13, 5_17, 5_18) and the unused Mickey (120_05)
+and Macarena (143_35). Three clips keep only their standing stretch: salsa
+60_02 (0–20.97 s, before a deep squat), 60_08 (8.4–50.23 s, between two hops)
+and 60_10 (6.0–19.97 s, after a hop).
 
 Terms, quoted from the site (checked 2026-11-22): "This dataset of motions is
 free for all uses." "The motion capture data may be copied, modified, or

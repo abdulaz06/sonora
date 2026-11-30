@@ -15,6 +15,10 @@
  *      the limbs keep their momentum for a moment), slower for a bigger
  *      difference so it glides (most of a second for a big one, never a
  *      teleport); it turns with the dancer if the new move spins.
+ *   4. variety (1.2.1): never the same move twice in a row, and a move comes
+ *      back only after REPEAT_GAP others; of the equally good matches, the
+ *      least recently danced move wins.
+ * Every clip is standing dance: no floor moves, no jumps (D107).
  * Frames are sampled with a Catmull-Rom curve (the 30 fps capture plays at
  * 60 fps and above without a stair-step in its acceleration).
  * A gentle leash keeps the dancer near the centre over minutes.
@@ -50,11 +54,15 @@ export function parseMoves(buf: ArrayBuffer): Moves {
   return { joints: nJ, bones, clips };
 }
 
-/** Which moves suit which section (Macarena and Mickey are out: not elegant, D101). Any move can follow any other. */
+/**
+ * Which moves suit which section. Any move can follow any other. Echo only dances standing up (1.2.1, D107): the
+ * floor moves (breakdance, the Russian squat-kicks), the leaps and jumps, and moments of them in the other clips are
+ * gone from the move file (scripts/echo/clean-moves.mjs). The drive set is the most energetic standing moves.
+ */
 export const MOVE_SETS = {
-  calm: ['modern-arms', 'modern-jete', 'modern-high', 'modern-bend', 'modern-attitude', 'whirl'],
-  steady: ['salsa-a', 'salsa-c', 'salsa-d', 'salsa-e', 'salsa-f', 'salsa-g', 'lambada', 'modern-pirouette', 'modern-steps'],
-  drive: ['twist', 'russian-a', 'russian-b', 'breakdance', 'salsa-b', 'modern-leap', 'modern-tour', 'lambada'],
+  calm: ['modern-arms', 'modern-high', 'whirl', 'lambada', 'salsa-c'],
+  steady: ['salsa-a', 'salsa-c', 'salsa-d', 'salsa-e', 'salsa-f', 'salsa-g', 'lambada', 'modern-steps'],
+  drive: ['twist', 'modern-steps', 'salsa-g', 'salsa-f', 'salsa-b', 'whirl'],
 } as const;
 export type MoveSet = keyof typeof MOVE_SETS;
 
@@ -79,8 +87,11 @@ const LOOKAHEAD_BEATS = 4;
 export const CHANGE_LOOKAHEAD_BEATS = 8;
 /** Cost added per beat of waiting (so equal matches leave sooner). */
 const WAIT_COST = 0.01;
-/** Entries within this share of the best match are equally good (picked at random, for variety). */
+/** Entries within this share of the best match are equally good (of those, the least recently danced move is picked). */
 const MATCH_SLACK = 0.15;
+/** Anti-repeat (1.2.1): a move comes back only after this many other moves (fewer if the set is smaller), never twice in a row.
+ * Pose matching alone ping-ponged between two near-identical moves (the Russian squat-kicks matched only each other). */
+export const REPEAT_GAP = 3;
 /** Leash: past LEASH_R (m) from the centre, the dancer's placement drifts back at up to LEASH_V (m/s). */
 const LEASH_R = 0.35;
 const LEASH_V = 0.12;
@@ -189,6 +200,8 @@ export class Dance {
   onTransition: ((t: Transition) => void) | null = null;
   /** Clips the next loop may continue into (the current section's set). */
   set: number[] = [];
+  /** Moves danced, most recent last (the anti-repeat rule). */
+  readonly recent: number[] = [];
 
   constructor(moves: Moves, rand: () => number) {
     this.moves = moves;
@@ -221,8 +234,26 @@ export class Dance {
     this.tz = -(-rx * Math.sin(this.phi) + rz * Math.cos(this.phi));
     this.blendT = 99;
     this.plan = null;
+    this.recent.length = 0;
+    this.recent.push(ci);
     this.streamPose(this.out);
     this.prevOut.set(this.out);
+  }
+
+  /** The clips a change may go into: not this move, nor the last REPEAT_GAP danced (fewer when the set is small). */
+  private freshPool(clips: number[]): number[] {
+    const distinct = [...new Set(clips)];
+    if (distinct.length <= 1) return distinct;
+    const gap = Math.min(REPEAT_GAP, distinct.length - 1);
+    const blocked = new Set([this.clip, ...this.recent.slice(-gap)]);
+    const ok = distinct.filter((c) => !blocked.has(c));
+    return ok.length ? ok : distinct.filter((c) => c !== this.clip);
+  }
+
+  /** Moves danced since clip ci last was (Infinity: never). */
+  private ageOf(ci: number): number {
+    const i = this.recent.lastIndexOf(ci);
+    return i < 0 ? Infinity : this.recent.length - 1 - i;
   }
 
   /** Change move: into whichever of `clips` pairs best, on one of the next `lookahead` beats; `fresh`: a move other than this one. */
@@ -230,8 +261,8 @@ export class Dance {
     if (this.clip < 0) { this.start(clips[Math.floor(this.rand() * clips.length)] ?? 0); return; }
     this.beatSec = beatSec;
     const now = this.beatNow();
-    const pool = fresh && clips.some((c) => c !== this.clip) ? clips.filter((c) => c !== this.clip) : clips;
-    this.plan = this.makePlan(pool, now + 1, Math.min(now + lookahead, this.prep[this.clip].lastBeat), false);
+    void fresh;   // every change is fresh now (the anti-repeat rule in makePlan)
+    this.plan = this.makePlan(clips, now + 1, Math.min(now + lookahead, this.prep[this.clip].lastBeat), false);
   }
 
   /** A change is planned and hasn't happened yet. */
@@ -361,9 +392,10 @@ export class Dance {
     const exitPose = new Float32Array(S), exitVel = new Float32Array(S), pose = new Float32Array(S), vel = new Float32Array(S);
     const rateFrom = this.rateOf(from, this.beatSec);
     const cands: Plan[] = [];
+    const pool = this.freshPool(clips);
     for (let e = e0; e <= e1; e++) {
       this.canonAt(from, (cur.first + e * cur.period) * cur.fps, rateFrom, exitPose, exitVel);
-      for (const ci of clips) {
+      for (const ci of pool) {
         const c = this.moves.clips[ci], P = this.prep[ci], rate = this.rateOf(ci, this.beatSec);
         for (let k = 0; k <= P.lastBeat - RUNWAY_BEATS; k++) {
           if (ci === from && (loop ? k >= e - 1 : Math.abs(k - e) < 4)) continue;
@@ -385,7 +417,10 @@ export class Dance {
     }
     const best = Math.min(...cands.map((x) => x.cost));
     const good = cands.filter((x) => x.cost <= best * (1 + MATCH_SLACK) + 1e-6);
-    return good[Math.floor(this.rand() * good.length)];
+    // Of the equally good entries, the least recently danced move (then at random).
+    const oldest = Math.max(...good.map((x) => this.ageOf(x.ci)));
+    const lru = good.filter((x) => this.ageOf(x.ci) === oldest);
+    return lru[Math.floor(this.rand() * lru.length)];
   }
 
   /** World facing of the dancer as shown (from the hips, unwrapped near the stream's facing). */
@@ -426,6 +461,7 @@ export class Dance {
     this.blendTau = Math.min(BLEND_TAU_MAX, BLEND_TAU + BLEND_PER_M * far);
     this.offHeading = head;
     this.blendT = 0;
+    if (ci !== from) { this.recent.push(ci); if (this.recent.length > 32) this.recent.shift(); }
     this.onTransition?.({ from, to: ci, at: this.u, entry: f, cost });
   }
 }

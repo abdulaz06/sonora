@@ -10,13 +10,13 @@
 # Env: SONORA_HARNESS_PORT / SONORA_VITE_CACHE (own port), SEQ_ROOT (scratch for frames).
 set -u
 batch=${1:-filters}
-out=verify/gates-1.2
+out=${GATES_OUT:-verify/gates-1.2}
 mkdir -p "$out"
 here=$(cd "$(dirname "$0")" && pwd)
 seqroot=${SEQ_ROOT:-${TMPDIR:-/tmp}/sonora-12-seq}
 # style:look:view
 DEFAULTS="ink:glow:depth silk:silk:flat wisp:ground:flat warp:warp:flat voyage:void:flat glass:bubbles:flat echo:glow:flat"
-NEW="silk:helix:flat silk:helix:depth glass:bubbles:flat glass:fins:flat glass:slats:flat glass:chrome:flat echo:glow:flat echo:trace:flat echo:visor:flat echo:mask:flat"
+NEW=${NEW_COMBOS:-"silk:helix:flat silk:helix:depth glass:bubbles:flat glass:fins:flat glass:slats:flat glass:chrome:flat echo:glow:flat echo:trace:flat echo:visor:flat echo:mask:flat"}
 
 if [ "$batch" = filters ]; then
   log="$out/filters.log"; : > "$log"

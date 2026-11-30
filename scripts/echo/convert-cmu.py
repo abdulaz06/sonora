@@ -26,32 +26,24 @@ import numpy as np
 SCALE = (1.0 / 0.45) * 2.54 / 100.0          # ASF units → metres
 FPS_OUT = 30.0
 # Clips: file, source fps, start s, end s (the dance part), label.
+# 1.2.1 (D107): standing only. The floor moves (breakdance 90_28, Russian squat-kicks 90_30/31), the leaps and jumps
+# (05_05, 05_06, 05_07, 05_13, 05_17, 05_18) and the unused Mickey and Macarena are out; three clips keep only their
+# standing stretch (scripts/echo/clean-moves.mjs measured and cut the shipped file the same way).
 CLIPS = [
     ('05_02', 120, 0.0, None, 'modern-arms'),
-    ('05_06', 120, 0.0, None, 'modern-pirouette'),
-    ('05_13', 120, 0.0, None, 'modern-jete'),
-    ('60_02', 60, 0.0, None, 'salsa-a'),
-    ('60_08', 60, 0.0, None, 'salsa-b'),
+    ('60_02', 60, 0.0, 20.97, 'salsa-a'),          # 1.2.1: before its deep squat
+    ('60_08', 60, 8.4, 50.23, 'salsa-b'),          # 1.2.1: between its two hops
     ('55_02', 120, 0.0, None, 'lambada'),
     ('141_12', 120, 0.0, None, 'twist'),
     # 1.2 rework: a wider vocabulary (at most 40 s each).
-    ('05_05', 120, 0.0, 40.0, 'modern-tour'),
-    ('05_07', 120, 0.0, 40.0, 'modern-attitude'),
     ('05_11', 120, 0.0, 40.0, 'modern-steps'),
     ('05_12', 120, 0.0, 40.0, 'modern-high'),
-    ('05_17', 120, 0.0, 40.0, 'modern-leap'),
-    ('05_18', 120, 0.0, 40.0, 'modern-bend'),
     ('55_01', 120, 0.0, 40.0, 'whirl'),
     ('60_04', 60, 0.0, 40.0, 'salsa-c'),
-    ('60_10', 60, 0.0, 40.0, 'salsa-d'),
+    ('60_10', 60, 6.0, 19.97, 'salsa-d'),          # 1.2.1: after its hop
     ('61_03', 60, 0.0, 40.0, 'salsa-e'),
     ('61_07', 60, 0.0, 40.0, 'salsa-f'),
     ('61_12', 60, 0.0, 40.0, 'salsa-g'),
-    ('90_28', 120, 0.0, 40.0, 'breakdance'),
-    ('90_30', 120, 0.0, 40.0, 'russian-a'),
-    ('90_31', 120, 0.0, 40.0, 'russian-b'),
-    ('120_05', 120, 0.0, 40.0, 'mickey'),
-    ('143_35', 120, 0.0, 40.0, 'macarena'),
 ]
 JOINTS = ['root', 'lowerback', 'upperback', 'thorax', 'lowerneck', 'upperneck', 'head',
           'lclavicle', 'lhumerus', 'lradius', 'lwrist', 'lhand',
