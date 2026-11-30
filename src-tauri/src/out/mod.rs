@@ -198,7 +198,7 @@ pub fn pack(frames: &[Vec<u8>]) -> Vec<u8> {
 pub async fn aac_encode(state: tauri::State<'_, OutState>, request: Request<'_>) -> Result<Response, String> {
     let id = header(&request, "x-id")? as u32;
     let InvokeBody::Raw(bytes) = request.body() else { return Err("expected bytes".into()) };
-    let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let pcm: Vec<i16> = bytes.as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect();
     let mut encs = state.encoders.lock();
     let enc = encs.get_mut(&id).ok_or("unknown encoder")?;
     Ok(Response::new(pack(&enc.encode(&pcm)?)))

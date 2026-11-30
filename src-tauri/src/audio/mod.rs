@@ -340,7 +340,7 @@ mod fake {
             p += 8 + len + (len % 2);
         }
         let d = data.ok_or("no data chunk")?;
-        Ok((rate, ch, d.chunks_exact(2).map(|x| i16::from_le_bytes([x[0], x[1]]) as f32 / 32768.0).collect()))
+        Ok((rate, ch, d.as_chunks::<2>().0.iter().map(|&x| i16::from_le_bytes(x) as f32 / 32768.0).collect()))
     }
 
     pub fn run(app_handle: tauri::AppHandle, buffer: Arc<Mutex<AudioBuffer>>, path: &str) -> Result<(), String> {
