@@ -17,15 +17,29 @@
 
 ## Styles
 
-Five art styles, each with its own looks and views. Every frame below is a real render from the engine.
+Seven art styles, each with its own looks and views. Every frame below is a real render from the engine.
 
 | | | |
 |---|---|---|
 | <img src="src/assets/media/ink-glow-640.webp" alt="Ink Glow"><br>**Ink** · Glow — liquid ink that blooms on every kick | <img src="src/assets/media/ink-marble-640.webp" alt="Ink Marble"><br>**Ink** · Marble — two-tone marbling | <img src="src/assets/media/ink-sumi-640.webp" alt="Ink Sumi"><br>**Ink** · Sumi — black ink on bone paper |
 | <img src="src/assets/media/silk-640.webp" alt="Silk"><br>**Silk** — millions of points of light pulled into threads | <img src="src/assets/media/wisp-640.webp" alt="Wisp"><br>**Wisp** — three flames shedding smoke rings on the bass | <img src="src/assets/media/wisp-tunnel-640.webp" alt="Wisp Tunnel"><br>**Wisp** · Tunnel — chase the flames down an endless tunnel |
 | <img src="src/assets/media/warp-640.webp" alt="Warp"><br>**Warp** — hyperspace that follows the song’s pace | <img src="src/assets/media/voyage-640.webp" alt="Voyage"><br>**Voyage** — a flight through a 3D fractal | <img src="src/assets/media/voyage-city-640.webp" alt="Voyage City"><br>**Voyage** · City — a curved world wraps around it |
+| <img src="src/assets/media/glass-chrome-640.webp" alt="Glass Chrome"><br>**Glass** · Chrome — mirror-ball planets ringing on every kick | <img src="src/assets/media/echo-glow-640.webp" alt="Echo Glow"><br>**Echo** · Glow — a dancer of light on your beat | <img src="src/assets/media/silk-helix-depth-640.webp" alt="Silk Helix"><br>**Silk** · Helix — threads twisting round a ringed column |
 
-Looks: Ink (Glow, Marble, Sumi), Wisp Depth (Ground, Tunnel), Voyage (Void, City, Ocean). Views: **Depth** (a 3D camera that glides, banks on beats and lurches on drops) or **Flat** (a 2D canvas) for Ink, Silk and Wisp. Aura and Halo from v0.1 live under *Show classic styles*.
+Looks: Ink (Glow, Marble, Sumi), Silk (Silk, Helix), Wisp Depth (Ground, Tunnel), Voyage (Void, City, Ocean), Glass (Bubbles, Fins, Slats, Chrome), Echo (Glow, Trace, Visor, Mask). Views: **Depth** (a 3D camera that glides, banks on beats and lurches on drops) or **Flat** (a 2D canvas) for Ink, Silk and Wisp. Filters (Glyph, Reeded glass) go over any of them. Aura and Halo from v0.1 live under *Show classic styles*.
+
+## What’s new in 1.2
+
+- **Glass.** Bubbles that swell on the kick and slow to bullet time on the drop under a soap film; Fins, an endless ribbon of glass under the stars; Slats, a ribbon of glass slats twisting with the bars; Chrome, a universe of mirror-ball planets you weave through, rings running across them on every kick.
+- **Echo.** A dancer on your beat: real dance moves retimed so the steps land on it, trailing echoes that fan out on the drop. As light (Glow), as coloured echoes (Trace), or in a sharp suit and robot helmet (Visor, Mask). Its own sliders: Glow and Move changes.
+- **Silk · Helix.** Threads twisting into a column ringed like a planet; Depth circles it, Flat looks down it.
+- **Filters.** Glyph and Reeded glass go over any style (`G`).
+- **Sharper menus**: every thumbnail and preview re-rendered at full HD. And a plain-words page on [how sonora listens](https://sonoravisuals.com/how-it-listens).
+
+| | | |
+|---|---|---|
+| <img src="src/assets/media/glass-bubbles-640.webp" alt="Glass Bubbles"><br>**Glass** · Bubbles | <img src="src/assets/media/glass-chrome-640.webp" alt="Glass Chrome"><br>**Glass** · Chrome | <img src="src/assets/media/glass-fins-640.webp" alt="Glass Fins"><br>**Glass** · Fins |
+| <img src="src/assets/media/echo-glow-640.webp" alt="Echo Glow"><br>**Echo** · Glow | <img src="src/assets/media/echo-visor-640.webp" alt="Echo Visor"><br>**Echo** · Visor | <img src="src/assets/media/silk-helix-depth-640.webp" alt="Silk Helix Depth"><br>**Silk** · Helix |
 
 ## What’s new in 1.1
 
