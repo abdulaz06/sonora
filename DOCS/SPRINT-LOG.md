@@ -1,3 +1,36 @@
+# 1.2.1 / 1.2.2: attribution cleanup, Echo on its feet (1.2.1), Echo's dance expansion (1.2.2)
+
+> Resume rule: read this section and `git log`, continue from the first unchecked item. Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit. Fresh clone: `git config core.hooksPath .githooks`.
+
+**Summary:** (filled in at the 1.2.2 review stop)
+
+### Part 0: the attribution trailer, fixed for good, and the history cleaned (2026-11-30)
+- [x] Cause found: the 1.2.0 commits (four on 2026-11-29 and the CI fix) were made in the main checkout of the fresh clone made after the laptop move (~2026-11-24). The git-ignored local settings file that had attribution off (and the git-ignored working notes) stayed on the old laptop, and attribution was not set in the user settings, so the default (on) added the trailer. Not the deprecated key (no project settings file existed on this laptop) and not the old `sonora-12` worktree (it was only ever on the old laptop).
+- [x] Attribution off in the user settings (it was not there; now `commit: ""`, `pr: ""`, `sessionUrl: false`, and `includeCoAuthoredBy: false`) and in this checkout's git-ignored local settings
+- [x] Tracked `.githooks/commit-msg`: strips co-author lines naming the assistant or its company, session lines and "generated with" lines, refuses the commit if any remain (tested on a dirty and a clean message); `core.hooksPath .githooks` set here; README's build steps say to run it once per clone (the local working notes, git-ignored, say so too)
+- [x] CI job `commit-messages` fails if any commit message on the pushed branch carries such a line
+- [x] Affected commits (all branches and tags: 5, all on `main`), old → new: a8bacfa → 3ca0ea6 (release polish), 20d431e → ff18db9 (reel tooling), ddefa76 → 35d9781 (site), b89f0ed → 5e5196f (chore(release) 1.2.0), 7a38be8 → 589328f (fix(ci))
+- [x] Rewritten in a fresh mirror clone with `git filter-repo --refs 35041bc..main 35041bc..v1.2.0 --message-callback …` (the callback removes only those lines and returns every other message byte for byte). A whole-history run was tried first and thrown away: it also dropped GitHub's signature from "Update LICENSE" (2026-11-22, a web edit) and so re-hashed 61 commits. Proof: the 5 new commits have the identical trees, parents in the same chain, and the same author and committer names, emails and dates; the other 261 commits keep their hashes (the signed one keeps its signature); `v1.2.0` keeps its tagger, date and message and moved to 5e5196f; every other tag and `release-1.1` unchanged
+- [x] Release workflow disabled for the tag push, re-enabled after
+- [x] Pushed (`--force --all`, `--force --tags`). Mishap: pushing tags from the mirror clone (its remote still in mirror mode) also pruned branches: `release-1.1` was deleted on GitHub for under a minute and restored at the same commit (bfe20c3); GitHub refused to delete `main`. Nothing lost: every remote ref checked against the list taken before the rewrite
+- [x] Verified on GitHub: no co-author on any commit, contributors = abdulaz06 only; the v1.2.0 release keeps both installers, both `.sig` files and `latest.json` byte for byte (sizes and SHA-256 identical to the snapshot taken before), so updates keep working; the site's Download still gives the 1.2.0 installer
+- [x] Local: main checkout was clean; fetched and reset to `origin/main` (both local branches at 589328f, `v1.2.0` updated); no branch or tag holds an old commit; no other worktrees on this laptop (`sonora-12` and `sonora-media` were on the old one); `local-media/` untouched (140 files before and after)
+- Note for Abdul: GitHub may keep showing the old commits by direct link (e.g. `/commit/7a38be8`) and the old co-author on cached pages for a while, until its caches and garbage collection catch up; they are on no branch or tag. GitHub Support can run a garbage collection on request if they must go sooner.
+
+### Part 1: Echo stays on its feet → 1.2.1
+- [ ] Measure every clip (pelvis height vs standing, time below ~70%, knees/hands/hips near the floor, torso tilt > ~60°, head below hips, long deep squats; airborne phases for jumps); contact sheet; confirm the two floor moves Abdul saw, plus every jump (Abdul: "the jumping one, and any jumping ones")
+- [ ] Remove them all; the move picker, the drop formations and transitions reference none
+- [ ] Why the two repeated; least-recently-used picking, never the same move twice in a row, a move waits for several others
+- [ ] Echo's gates in every look (sync, flicker, motion, dt sweep, colour); 3-minute renders on two genres with no floor or jump moves; the full app gates unaffected
+- [ ] Release 1.2.1: version bump, note "echo: the dancers stay on their feet, and moves don't repeat back to back", tag v1.2.1, installers + signatures + `latest.json`, Download shows 1.2.1, release commit message checked
+
+### Part 2: Echo's dance expansion → 1.2.2 (stop for review)
+- [ ] Sources: CMU dance categories, plus any mocap source whose terms clearly allow bundling in a free app (recorded in `ASSETS.md`); solo performers only
+- [ ] Automatic filters: standing (Part 1), smoothness, little root drift, clean segments retimed to 2/4/8 beats; ~40+ moves tagged by vibe (contemporary, grooves, ballet-like, Latin/swing) and energy
+- [ ] Music decides the vibe and energy; drops pick the biggest standing moves; formations still work
+- [ ] Motion graph: best pose/velocity match per pair, 0.3–0.6 s blends with root alignment and foot locking, on beat/phrase boundaries; every transition tested (foot slide, ground penetration, pose jump); every move keeps several good exits
+- [ ] Review page `verify/review-1.2.2/index.html` (a clip per vibe, 3-minute runs on calm, groovy and upbeat tracks, a transitions reel, the move list with sources and licences, gate numbers); summary at the top of this section; stop
+
 # 1.2 styles — Stage, Cymatics, Glass, Cover, Memory, Echo; Glyph and Reeded glass filters; Silk Helix
 
 > Resume rule: read this section and `git log`, continue from the first unchecked item. Never redo checked work.
@@ -5,7 +38,7 @@
 > New styles stay off the website until the release (hidden on the site build; the app and the dev page show them).
 > 2026-11-28: work moved to a new laptop (fresh clone of `main`, no worktree). The old machine's `verify/` (review pages, gate logs, proto clips) and `local-media/` are gone; `verify/proto-1.2/` was re-rendered from `35041bc` (`REVIEW_OUT=verify/proto-1.2 REVIEW_CLIP=40,40 node scripts/review-12.mjs render …`, then `node scripts/proto-page.mjs`; contact sheets need Pillow).
 
-## Polish, gates, HD media and the 1.2 trailer (2026-11-29, resume here)
+## Polish, gates, HD media and the 1.2 trailer (2026-11-29)
 Abdul signed off review 6: polish and gate; HD pictures for the menus and everywhere they're used (the landing page); a trailer of the new modes for Instagram (16:9, final 4K60) on "I've Been In Love" (Jungle, Channel Tres; local-media only), about 60 s from the first two minutes, Echo dancing on the drop near the start as three looks stacked in a 9:16 panel, album colours, overlays as before plus a "new in sonora 1.2" title, low-quality drafts first to choose a direction (D104).
 
 Plan

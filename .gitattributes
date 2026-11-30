@@ -1,0 +1,2 @@
+# Shell hooks keep LF line endings on every platform (sh cannot run CRLF scripts).
+.githooks/* text eol=lf

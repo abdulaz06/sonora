@@ -130,6 +130,7 @@ Download the installer from [Releases](https://github.com/abdulaz06/sonora/relea
 Windows, with Node.js 20+, stable Rust (MSVC) plus `rustup target add wasm32-unknown-unknown`, `cargo install wasm-pack`, the Microsoft C++ Build Tools and WebView2 ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)).
 
 ```bash
+git config core.hooksPath .githooks   # once per clone: the repository's commit-msg hook
 npm install
 npm run tauri dev                 # desktop app with real system audio
 npm run dev:web                   # renderer in the browser, http://localhost:5173/web.html

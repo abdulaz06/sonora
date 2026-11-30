@@ -10,6 +10,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Commit messages carry no tool-added attribution lines (the same rule as .githooks/commit-msg).
+  commit-messages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No attribution lines in any commit message
+        run: |
+          pattern='^[[:space:]]*co-authored-by:.*(claude|anthropic)|^[[:space:]]*claude-session:|generated with|noreply@anthropic\.com'
+          bad=$(git log --format='%H' -i -E --grep="$pattern" HEAD)
+          if [ -n "$bad" ]; then
+            for c in $bad; do echo "::error::commit $c carries an attribution line"; git log -1 --format='%h %s' "$c"; done
+            exit 1
+          fi
+          echo "no attribution lines in $(git rev-list --count HEAD) commits"
+
   check:
     runs-on: windows-latest
     steps:
