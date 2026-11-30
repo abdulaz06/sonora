@@ -11,9 +11,9 @@ import type { QualityPreset } from '../engine/quality';
 import { setDefaultFilter, type FilterSettings } from '../engine/filters/filters';
 import { setCoverArt } from '../engine/cover-art';
 import type { Renderer } from '../engine/renderer';
-import { defaultStylePrefs, type PersistedSettings, type StylePrefs } from '../ipc/settings';
+import { defaultStylePrefs, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
 import { getStyle, presetsFor } from '../styles/registry';
-import type { LightMode, StyleId } from '../styles/visual-style';
+import { optionValue, STYLE_OPTIONS, type LightMode, type StyleId } from '../styles/visual-style';
 import { toggleDebugOverlay, updateDebugOverlay } from '../ui/debug-overlay';
 import type { AudioFeatureFrame } from '../types/audio-frame';
 import { createAlbumColours, type AlbumState } from './album-colours';
@@ -57,6 +57,10 @@ export interface Controller {
   /** Colours from the album art (on: the cover drives; off: the chosen palette). */
   setAlbumColours(on: boolean): void;
   setGlow(g: number): void;
+  /** One of the active style's own settings (STYLE_OPTIONS). */
+  setStyleOption(key: string, value: number): void;
+  /** Its value now (stored, else the default). */
+  styleOption(key: string): number;
   setBlackout(on: boolean): void;
   isBlackout(): boolean;
   setFrozen(on: boolean): void;
@@ -69,6 +73,10 @@ export interface Controller {
   /** Filter over every style (Glyph, Reeded glass) and its options; global. */
   setFilter(f: Partial<FilterSettings>): void;
   cycleCameraPreset(): void;
+  /** Fly the Depth camera to a different preset, picked at random (Auto camera). */
+  shuffleCameraPreset(): void;
+  /** When the Depth camera changes preset by itself. */
+  setCameraAuto(m: CameraAuto): void;
   toggleDebug(): void;
   /** Enable mouse camera control on the canvas (only while the visual shows). */
   setCanvasInput(on: boolean): void;
@@ -102,7 +110,7 @@ export function initController(opts: ControllerOptions): Controller {
   const lightFor = (id: StyleId): LightMode => settings.lightModes[id] ?? 'auto';
 
   // ── Per-style preferences ──
-  const prefsOf = (id: StyleId): StylePrefs => (settings.styles[id] ??= defaultStylePrefs());
+  const prefsOf = (id: StyleId): StylePrefs => (settings.styles[id] ??= defaultStylePrefs(id));
   // Album colours follow now playing (the cover drives the palette while on).
   const album = createAlbumColours(renderer.colorEngine, () => settings.albumColours);
   nowPlaying.subscribe((m) => album.feed(m));
@@ -127,6 +135,9 @@ export function initController(opts: ControllerOptions): Controller {
     renderer.colorEngine.setAutoDrift(settings.autoDrift);
     renderer.colorEngine.setDriftPeriod(settings.driftPeriod);
   }
+  /** Every option of a style with its value (stored, else the default). */
+  const optionValuesOf = (id: StyleId): Record<string, number> =>
+    Object.fromEntries((STYLE_OPTIONS[id] ?? []).map((o) => [o.key, optionValue(o, prefsOf(id).options)]));
   /** Load a style's own settings into the engine and the mirrored fields. */
   function applyPrefs(id: StyleId): void {
     const p = prefsOf(id);
@@ -140,6 +151,7 @@ export function initController(opts: ControllerOptions): Controller {
     settings.glow = p.glow;
     applyColours();
     renderer.setGlow(settings.glow);
+    renderer.setStyleOptions(id, optionValuesOf(id));
     renderer.setResponsiveness(settings.responsiveness);
     renderer.camera.setView(settings.camera);
     renderer.camera.setFlatZoom(settings.flatZoom);
@@ -261,6 +273,18 @@ export function initController(opts: ControllerOptions): Controller {
       prefsOf(settings.mode).glow = g;
       changed();
     },
+    setStyleOption(key: string, value: number): void {
+      const id = settings.mode;
+      const o = (STYLE_OPTIONS[id] ?? []).find((x) => x.key === key);
+      if (!o || !Number.isFinite(value)) return;
+      (prefsOf(id).options ??= {})[key] = Math.max(o.min, Math.min(o.max, value));
+      renderer.setStyleOptions(id, optionValuesOf(id));
+      changed();
+    },
+    styleOption(key: string): number {
+      const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === key);
+      return o ? optionValue(o, prefsOf(settings.mode).options) : 0;
+    },
     setBlackout(on: boolean): void { blackout = on; renderer.setBlackout(on); changed(); },
     isBlackout: () => blackout,
     setFrozen(on: boolean): void { renderer.setFrozen(on); changed(); },
@@ -284,13 +308,25 @@ export function initController(opts: ControllerOptions): Controller {
     cycleCameraPreset(): void {
       if (!depthActive()) return;
       const list = presetsFor(settings.mode);
-      const i = list.findIndex((p) => Math.abs(p.view.height - settings.camera.height) < 0.03
-        && Math.abs(p.view.tilt - settings.camera.tilt) < 0.03 && Math.abs(p.view.curve - settings.camera.curve) < 0.03);
-      api.setCamera({ ...list[(i + 1) % list.length].view });
+      api.setCamera({ ...list[(presetIndex(list) + 1) % list.length].view });
     },
+    shuffleCameraPreset(): void {
+      if (!depthActive()) return;
+      const list = presetsFor(settings.mode);
+      const cur = presetIndex(list);
+      const others = list.filter((_, i) => i !== cur);
+      api.setCamera({ ...others[Math.floor(Math.random() * others.length)].view });
+    },
+    setCameraAuto(m: CameraAuto): void { settings.cameraAuto = m; changed(); },
     toggleDebug: toggleDebugOverlay,
     setCanvasInput(on: boolean): void { canvasInput = on; },
   };
+
+  /** Index of the preset the camera is on (-1: a custom view). */
+  function presetIndex(list: { view: CameraView }[]): number {
+    return list.findIndex((p) => Math.abs(p.view.height - settings.camera.height) < 0.03
+      && Math.abs(p.view.tilt - settings.camera.tilt) < 0.03 && Math.abs(p.view.curve - settings.camera.curve) < 0.03);
+  }
 
   // ── Mouse camera control on the canvas ──
   // Depth: drag to turn/tilt, wheel for height. Flat: drag to pan, wheel to zoom.

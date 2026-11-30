@@ -20,7 +20,7 @@ import type { FilterId, FluteAngle, GlyphSize } from '../../engine/filters/filte
 import { SHOW_12 } from '../../app/release';
 import { fpsCapChoices, fpsLabel, SET_MODE_INTERVALS, type Corner } from '../../ipc/settings';
 import { getStyle, presetsFor } from '../../styles/registry';
-import { variantSupportsLight, type LightMode } from '../../styles/visual-style';
+import { optionScale, optionsFor, optionText, variantSupportsLight, type LightMode } from '../../styles/visual-style';
 import {
   button, infoButton, keyList, meter, segmented, select, sheet, slider, thumb, toggle, type InfoContent,
 } from '../ds/components';
@@ -231,6 +231,12 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
       variantSupportsLight(d, look) ? row('Background', INFO.light(), s.lightModes[id] ?? 'auto',
         segmented((['auto', 'dark', 'light'] as LightMode[]).map((m) => ({ value: m, label: m })), s.lightModes[id] ?? 'auto', (v) => ctl.setLightMode(v), 'Background').el) : null,
       id === 'aura' ? row('Rings', INFO.rings(), String(s.ringCount), slider({ min: 2, max: 10, value: s.ringCount, onInput: (v) => ctl.setRingCount(v) }).el) : null,
+      ...optionsFor(id, look).map((o) => {
+        const k = optionScale(o);
+        return row(o.label, () => ({ title: o.label.toLowerCase(), scope: forStyle, body: [o.info] }), optionText(o, ctl.styleOption(o.key)),
+          slider({ min: Math.round(o.min * k), max: Math.round(o.max * k), step: Math.max(1, Math.round(o.step * k)), value: Math.round(ctl.styleOption(o.key) * k), tick: Math.round(o.default * k),
+            ends: o.ends, ariaLabel: o.label, onInput: (v) => ctl.setStyleOption(o.key, v / k), onReset: () => ctl.setStyleOption(o.key, o.default) }).el);
+      }),
       row('Show classic styles', INFO.classic(), null, toggle('', s.showClassic, (v) => ctl.setShowClassic(v)).el, true));
     if (!visual.querySelector('.st-row:not(.inline)')) visual.insertBefore(h('p', { class: 'st-note', style: { marginTop: '0', marginBottom: '14px' } }, `${info.label} has one look and one view.`), visual.children[1]);
 

@@ -14,8 +14,9 @@ import { openLink, PING_MS, PREVIEW_CHANNEL, wallMs, type PreviewMsg, type Remot
 import type { MonitorInfo } from '../app/platform';
 import { audioStatus, nowPlaying, type MediaInfo } from '../app/stores';
 import { PALETTES, swatchCss } from '../engine/color-engine';
-import { GLOW_MAX, GLOW_MIN, SET_MODE_INTERVALS } from '../ipc/settings';
+import { GLOW_MAX, GLOW_MIN, SET_MODE_INTERVALS, type CameraAuto } from '../ipc/settings';
 import { getStyle, presetsFor } from '../styles/registry';
+import { optionScale, optionsFor, optionText } from '../styles/visual-style';
 import { button, icon, infoButton, meter, segmented, select, slider, thumb, toggle } from '../ui/ds/components';
 import { h } from '../ui/ds/dom';
 import { createSettings } from '../ui/screens/settings';
@@ -58,9 +59,10 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
   const pSet = h('section', { class: 'ctl-panel ctl-set' });
   const pStyle = h('section', { class: 'ctl-panel ctl-style' });
   const pColour = h('section', { class: 'ctl-panel ctl-colour' });
+  const pCamera = h('section', { class: 'ctl-panel ctl-camera' });
   const pFeel = h('section', { class: 'ctl-panel ctl-feel' });
-  // Two columns on wide screens; one (Set Mode, style, colour, feel) on laptops.
-  const right = h('div', { class: 'ctl-right' }, h('div', { class: 'ctl-col' }, pSet, pFeel), h('div', { class: 'ctl-col' }, pStyle, pColour));
+  // Two columns on wide screens; one (Set Mode, style, camera, colour, feel) on laptops.
+  const right = h('div', { class: 'ctl-right' }, h('div', { class: 'ctl-col' }, pSet, pCamera, pFeel), h('div', { class: 'ctl-col' }, pStyle, pColour));
   let showInclude = sessionStorage.getItem('ctl-include') === '1';
   const main = h('main', { class: 'ctl-main' }, left, right);
   document.body.append(head, main);
@@ -227,21 +229,49 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
       row('colour drift', toggle('', s.autoDrift, (v) => ctl.setAutoDrift(v)).el, s.albumColours && st.album.status === 'cover' ? h('span', { class: 's-micro ctl-note' }, 'paused while the cover chooses') : null));
   }
 
-  function renderFeel(): void {
+  /** Camera: a tile per preset (the camera flies there), next / surprise, and Auto camera (it moves by itself with the music). */
+  function renderCamera(): void {
     const id = s.mode;
     const depthOn = ctl.depthActive();
     const presets = presetsFor(id);
     const P = 0.03;
     const active = presets.find((p) => Math.abs(p.view.height - s.camera.height) < P && Math.abs(p.view.tilt - s.camera.tilt) < P && Math.abs(p.view.curve - s.camera.curve) < P);
     const ownCamera = id === 'wisp' && depthOn && ctl.variantFor(id) === 'tunnel';
+    const live = depthOn && !ownCamera;
+    const tiles = h('div', { class: `ctl-cams${live ? '' : ' is-off'}` });
+    for (const p of presets) {
+      const t = thumb({ media: mediaFor(`explain-cam-${p.id}`), title: p.label, selected: live && active?.id === p.id, hoverPlay: false, onClick: () => { if (live) ctl.setCamera({ ...p.view }); } });
+      t.el.title = p.hint;
+      if (!live) t.el.setAttribute('disabled', '');
+      tiles.append(t.el);
+    }
+    const autoLabel: Record<CameraAuto, string> = { off: 'off', song: 'each song', drop: 'each drop' };
+    const autoTitle: Record<CameraAuto, string> = { off: 'The camera stays where you put it', song: 'A new song flies the camera to another preset', drop: 'Each drop (and each new song) flies the camera to another preset' };
+    pCamera.replaceChildren(
+      panelHead('camera', h('span', { class: 's-micro' }, live ? `C next · for ${STYLE_INFO[id].label.toLowerCase()}` : ownCamera ? 'the tunnel flies its own camera' : 'depth view only')),
+      tiles,
+      h('div', { class: 'ctl-btns' },
+        button('Next', { size: 'sm', title: 'The next preset (C)', onClick: () => ctl.cycleCameraPreset() }),
+        button('Surprise me', { size: 'sm', title: 'Another preset, at random', onClick: () => ctl.shuffleCameraPreset() })),
+      row('auto camera', segmented((['off', 'song', 'drop'] as CameraAuto[]).map((m) => ({ value: m, label: autoLabel[m], title: autoTitle[m] })), s.cameraAuto, (v) => ctl.setCameraAuto(v), 'Auto camera').el,
+        infoButton({ title: 'auto camera', scope: 'every style with a Depth view', body: ['The camera moves to another preset by itself: with each new song, or on each drop too. It flies there smoothly, never a cut. Pick a preset or press C any time; Auto carries on from there.'] })));
+    if (!live) for (const b of pCamera.querySelectorAll<HTMLButtonElement>('.ctl-btns .s-btn')) b.disabled = true;
+  }
+
+  function renderFeel(): void {
+    const id = s.mode;
     pFeel.replaceChildren(
       panelHead('feel', h('span', { class: 's-micro' }, `for ${STYLE_INFO[id].label.toLowerCase()}`)),
       row('responsiveness', slider({ min: 0, max: 100, value: Math.round(s.responsiveness * 100), tick: 60, ends: ['smooth', 'punchy'], ariaLabel: 'Responsiveness', onInput: (v) => ctl.setResponsiveness(v / 100) }).el),
       row('glow', slider({ min: Math.round(GLOW_MIN * 100), max: Math.round(GLOW_MAX * 100), value: Math.round(s.glow * 100), tick: 100, ends: ['less', 'more'], ariaLabel: 'Glow', onInput: (v) => ctl.setGlow(Math.abs(v - 100) <= 3 ? 1 : v / 100), onReset: () => ctl.setGlow(1) }).el,
         infoButton({ title: 'glow', scope: `for ${STYLE_INFO[id].label.toLowerCase()}`, body: ['How much light blooms around the brightest parts. The middle is the style as designed; brightness on hits stays within the same safe limits.'] })),
-      depthOn && !ownCamera
-        ? row('camera', segmented(presets.map((p) => ({ value: p.id, label: p.label, title: p.hint })), active?.id ?? '', (v) => { const p = presets.find((x) => x.id === v); if (p) ctl.setCamera({ ...p.view }); }, 'Camera preset').el)
-        : row('camera', h('span', { class: 's-micro ctl-note' }, ownCamera ? 'the tunnel flies its own camera' : 'depth view only')));
+      // The style's own settings (D102).
+      ...optionsFor(id, ctl.variantFor(id)).map((o) => {
+        const k = optionScale(o);
+        return row(o.label.toLowerCase(), slider({ min: Math.round(o.min * k), max: Math.round(o.max * k), step: Math.max(1, Math.round(o.step * k)), value: Math.round(ctl.styleOption(o.key) * k), tick: Math.round(o.default * k),
+          ends: o.ends, ariaLabel: o.label, onInput: (v) => ctl.setStyleOption(o.key, v / k), onReset: () => ctl.setStyleOption(o.key, o.default) }).el,
+          infoButton({ title: o.label.toLowerCase(), scope: `for ${STYLE_INFO[id].label.toLowerCase()} · ${optionText(o, ctl.styleOption(o.key))}`, body: [o.info] }));
+      }));
   }
 
   async function renderOutput(st: RemoteState): Promise<void> {
@@ -263,7 +293,7 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
       renderActions(st);
       return;
     }
-    renderActions(st); renderNp(nowPlaying.get(), st); renderSet(st); renderStyle(); renderColour(st); renderFeel(); void renderOutput(st);
+    renderActions(st); renderNp(nowPlaying.get(), st); renderSet(st); renderStyle(); renderColour(st); renderCamera(); renderFeel(); void renderOutput(st);
   };
   state.subscribe(render);
   ctl.album.subscribe(render, false);

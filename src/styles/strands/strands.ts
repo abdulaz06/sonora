@@ -155,16 +155,39 @@ const HX_DEPTH_LAG = 0.8;
 const HX_SPIN = [0.35, 1.7, 0.9, 2.4];
 /** Builds tighten the twist by this share at full build progress. */
 const HX_BUILD_TWIST = 0.6;
-/** Drop unwind decay (s); third strand fade (s); plucks: threshold, cooldown (s), life (s). */
-const HX_BURST_TAU = 0.32;
+/** Drop unwind: rises from rest over HX_BURST_RISE (s), eases back over HX_BURST_TAU (s) (D101: no cut). */
+const HX_BURST_RISE = 0.7;
+const HX_BURST_TAU = 1.5;
+/** The camera and twist follow builds over HX_BUILD_UP (s) and let go over HX_BUILD_DOWN (s): a drop never snaps the view. */
+const HX_BUILD_UP = 0.8;
+const HX_BUILD_DOWN = 2.6;
+/** Drop swoop: the orbit speeds up over HX_SWOOP_RISE (s) and settles over HX_SWOOP_TAU (s). */
+const HX_SWOOP_RISE = 0.9;
+const HX_SWOOP_TAU = 1.8;
+/** Kicks: the column breathes this much (elegant: the sparks and rings carry the hit); sparks share of the particles. */
+const HX3_BREATH = 0.035;
+const HX3_SPARKS = 0.07;
+/** Plucks never come closer than this share of a beat (fast songs pluck on the beat, not on every hit). */
+const HX_PLUCK_BEAT = 0.9;
 /** Accumulation decay per frame at 60 fps (shorter trails than Silk: crisp threads while it spins). */
 const HX_DECAY = 0.72;
 const HX_THIRD_TAU = 0.7;
-const HX_PLUCK = [0.5, 0.16, 1.4];
+const HX_PLUCK = [0.5, 0.16, 1.8];
 /** Thread gain relative to Silk (the threads crowd onto the strands). */
 const HX_GAIN = 0.32;
-/** Helix 3D: column half-height and radius, ring band (× radius), ring tilt; particle shares (threads, rings). */
-const HX3_LEN = 1.0;
+/** Helix 3D: the column's half-height (it runs on past the frame: no visible ends, review 4), the half-height that
+ * frames the view (plucks, the beat pulse and the twist are laid out on it), and the particle budget for the longer column. */
+const HX3_LEN = 3.0;
+const HX3_VIS = 1.0;
+const HX3_COUNT = 1.9;
+/** Sparks: they leave the strand on each pluck and fly out to join the ring (HX3_SPARK_FLY s), orbit with it and fade over
+ * HX3_SPARK_LIFE (s); this many plucks' worth are kept. */
+const HX3_SPARK_FLY = 0.9;
+const HX3_SPARK_LIFE = 4.5;
+const HX3_SPARK_SRC = 8;
+/** Drops: a second ring swings in across the first (a gyroscope) over HX3_RING2_TAU (s). */
+const HX3_RING2_TAU = 1.6;
+/** Column radius, ring band (× radius), ring tilt; particle shares (threads, rings). */
 const HX3_RADIUS: [number, number] = [0.16, 0.24];
 const HX3_RING: [number, number] = [2.4, 5.2];
 const HX3_TILT = 0.38;
@@ -187,6 +210,8 @@ interface Pluck { s: number; age: number; str: number }
 interface Shock { x: number; y: number; r: number; s: number; age: number }
 interface Agent { x: number; y: number; heading: number; speed: number; turn: number; glow: number }
 interface Ring { x: number; y: number; age: number; s: number; h: number }
+
+const smooth01 = (x: number): number => x * x * (3 - 2 * x);
 
 export function createSilkStyle(deps: StyleDeps): VisualStyle { return createStrandsStyle(deps, 'silk'); }
 export function createWispStyle(deps: StyleDeps): VisualStyle { return createStrandsStyle(deps, 'wisp'); }
@@ -246,8 +271,10 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
   const plucks: Pluck[] = [];
   let hxOrigin: [number, number] | null = null;
   let hx3Prog: Program | null = null;
-  let hxAz = rng() * 6.28, hxElT = rng() * 6.28, hxSwoop = 0, hxRing = 0, hxTurn = 0;
+  let hxAz = rng() * 6.28, hxElT = rng() * 6.28, hxSwoop = 0, hxSwoopT = 99, hxRing = 0, hxTurn = 0, hxBuild = 0;
   const hxWaves: { r: number; age: number; str: number }[] = [];
+  const hxSparks: { s: number; age: number; str: number; phi: number }[] = [];
+  let hxRing2 = 0;
   let hxHc = 0.2, hxKick = 0;
   const tunnel = kind === 'wisp' ? new Tunnel(deps.seed) : null;
   let tunnelProg: Program | null = null;
@@ -324,7 +351,6 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
     hx3Prog ??= makeProgram(gl, inc(helixVert), inc(renderFrag), `${def}
 #define HELIX3D 1`);
     const glowK = clamp01(ctx.intensityGlow);
-    const build = ctx.eventState.buildProgress;
     const aspect = ctx.width / ctx.height;
     const R = HX3_RADIUS[0] + (HX3_RADIUS[1] - HX3_RADIUS[0]) * glowK;
     // Camera.
@@ -333,21 +359,25 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
     let fov: number;
     if (depth) {
       // Builds rise toward a view from above and come closer; the drop swoops round.
-      const el = HX3_EL[0] + (HX3_EL[1] - HX3_EL[0]) * (0.5 + 0.5 * Math.sin(hxElT)) + 0.6 * build;
-      const dist = HX3_DIST * (1 - 0.25 * build) * (1 - 0.1 * cam.lurchAmount) * (aspect < 1 ? 1.5 : 1);
+      const el = HX3_EL[0] + (HX3_EL[1] - HX3_EL[0]) * (0.5 + 0.5 * Math.sin(hxElT)) + 0.6 * hxBuild;
+      const dist = HX3_DIST * (1 - 0.25 * hxBuild) * (1 + 0.12 * hxSwoop) * (aspect < 1 ? 1.5 : 1);
       eye = [Math.sin(hxAz) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(hxAz) * Math.cos(el) * dist];
       lookAt(view, eye, [0, 0.05 * Math.sin(time * 0.2), 0], [Math.sin(cam.roll) * Math.cos(hxAz), Math.cos(cam.roll), -Math.sin(cam.roll) * Math.sin(hxAz)]);
       fov = 46 * Math.PI / 180 + (cam.fov - 52 * Math.PI / 180) * 0.7;
     } else {
-      eye = [0, HX3_TOP * (aspect < 1 ? 1.4 : 1) * (1 - 0.08 * cam.lurchAmount), 0];
+      eye = [0, HX3_TOP * (aspect < 1 ? 1.4 : 1) * (1 + 0.1 * hxSwoop - 0.12 * hxBuild), 0];
       lookAt(view, eye, [0, 0, 0], [Math.sin(hxTurn + cam.roll), 0, -Math.cos(hxTurn + cam.roll)]);
       fov = 62 * Math.PI / 180 + (cam.fov - 52 * Math.PI / 180) * 0.7;
     }
     perspective(proj, fov, aspect, 0.05, 60);
     multiply(vp, proj, view);
-    const count = Math.floor(side * side * cfg.count);
+    const count = Math.floor(side * side * cfg.count * (depth ? HX3_COUNT : 1));
+    const sparks = Math.floor(count * HX3_SPARKS);
     const pl: number[] = [];
-    for (let i = 0; i < 4; i++) { const q = plucks[i]; pl.push(q ? q.s * HX3_LEN : 0, q ? q.age : 9, q ? q.str : 0, 0); }
+    for (let i = 0; i < 4; i++) { const q = plucks[i]; pl.push(q ? q.s * HX3_VIS : 0, q ? q.age : 9, q ? q.str : 0, 0); }
+    const sp: number[] = [];
+    for (let i = 0; i < HX3_SPARK_SRC; i++) { const q = hxSparks[i]; sp.push(q ? q.s * HX3_VIS : 0, q ? q.age : 99, q ? q.str : 0, q ? q.phi : 0); }
+    const beatPh = ctx.beatPhase, beatK = clamp01(ctx.beatConfidence * 1.5) * (0.4 + 0.6 * ctx.fadeInOut);
     const wv: number[] = [];
     for (let i = 0; i < 4; i++) { const w = hxWaves[i]; wv.push(w ? w.r * R : 0, w ? w.age : 9, w ? w.str : 0, 0); }
 
@@ -364,11 +394,13 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
       u_view_proj: vp, u_cam_pos: eye, u_time: time, u_point: cfg.point * Math.max(1, ctx.height / 1080),
       u_gain: cfg.gain * HX_GAIN * (0.6 + 0.8 * ctx.fadeInOut),
       u_thread_count: Math.floor(count * HX3_SHARE[0]), u_ring_count: Math.floor(count * HX3_SHARE[1]),
-      u_len: depth ? HX3_LEN : HX3_FLAT_LEN, u_radius: R, u_twist: (HX_DEPTH_TURNS * 2 * Math.PI) / (2 * HX3_LEN) * (1 + HX_BUILD_TWIST * build),
-      u_phase: hxPhase, u_third: hxThird, u_burst: hxBurst, u_flow: HX3_LEN * (0.06 + 0.2 * speedEnv),
+      u_len: depth ? HX3_LEN : HX3_FLAT_LEN, u_vis: depth ? HX3_VIS : HX3_FLAT_LEN, u_radius: R, u_twist: (HX_DEPTH_TURNS * 2 * Math.PI) / (2 * HX3_VIS) * (1 + HX_BUILD_TWIST * hxBuild),
+      u_spark_start: count - sparks, u_breath: HX3_BREATH, u_sparks: sp, u_spark_fly: HX3_SPARK_FLY, u_spark_life: HX3_SPARK_LIFE,
+      u_beat: [beatPh, beatK], u_ring2: hxRing2,
+      u_phase: hxPhase, u_third: hxThird, u_burst: hxBurst, u_flow: HX3_VIS * (0.06 + 0.2 * speedEnv),
       u_pluck: pl, u_pluck_count: 4, u_kick: hxKick,
       u_ring_r: [HX3_RING[0] * R, HX3_RING[1] * R], u_ring_tilt: HX3_TILT * (depth ? 1 : 0.35), u_ring_phase: hxRing,
-      u_waves: wv, u_wave_count: 4, u_fog: [6, 14],
+      u_waves: wv, u_wave_count: 4, u_fog: depth ? [5, 11] : [6, 14],
     });
     gl.bindVertexArray(emptyVAO);
     gl.drawArrays(gl.POINTS, 0, count);
@@ -478,7 +510,7 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
     onEvent(e: SonoraEvent, ctx: StyleContext): void {
       if (kind === 'silk' && helixOn()) {
         // Helix: the drop unwinds it into a burst (it re-forms as the burst eases).
-        if (e.type === 'drop') { hxBurstT = 0; hxSwoop = 1; }
+        if (e.type === 'drop') { hxBurstT = 0; hxSwoopT = 0; }
       } else if (kind === 'silk') {
         if (e.type === 'drop') { cut(ctx, CUT_BEATS_DROP); burst = 1; formT = 0; formRot = rng() * Math.PI; }
         else if (e.type === 'bigHit' && rng() < CUT_HIT_CHANCE) cut(ctx, CUT_BEATS_HIT);
@@ -508,7 +540,10 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
         const es = ctx.eventState;
         // Unwind envelope: rises over ~0.3 s from the drop, then eases back (threads streak outward and return).
         hxBurstT += dt;
-        hxBurst = hxBurstT < 4 ? (hxBurstT / HX_BURST_TAU) * Math.exp(1 - hxBurstT / HX_BURST_TAU) : 0;
+        hxBurst = hxBurstT < HX_BURST_RISE ? smooth01(hxBurstT / HX_BURST_RISE) : Math.exp(-(hxBurstT - HX_BURST_RISE) / HX_BURST_TAU);
+        hxSwoopT += dt;
+        hxSwoop = hxSwoopT < HX_SWOOP_RISE ? smooth01(hxSwoopT / HX_SWOOP_RISE) : Math.exp(-(hxSwoopT - HX_SWOOP_RISE) / HX_SWOOP_TAU);
+        hxBuild += (build - hxBuild) * (1 - Math.exp(-dt / (build > hxBuild ? HX_BUILD_UP : HX_BUILD_DOWN)));
         hxPhase += dt * (HX_SPIN[0] + HX_SPIN[1] * ctx.intensitySmoothed + HX_SPIN[2] * build + HX_SPIN[3] * hxBurst) * (0.35 + 0.65 * fade);
         const third = es.section === 'drop' && es.sinceDrop < 20 ? 1 : 0;
         hxThird += (third - hxThird) * (1 - Math.exp(-dt / HX_THIRD_TAU));
@@ -516,17 +551,21 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
         hxPluckCd -= dt;
         if (ctx.bassHits > HX_PLUCK[0] && hxPluckCd <= 0 && fade > 0.1) {
           plucks.push({ s: (rng() - 0.5) * 1.2, age: 0, str: ctx.bassHits });
+          hxSparks.push({ s: plucks[plucks.length - 1].s, age: 0, str: ctx.bassHits, phi: rng() * 6.28 });
+          if (hxSparks.length > HX3_SPARK_SRC) hxSparks.shift();
           hxWaves.push({ r: HX3_RING[0], age: 0, str: ctx.bassHits });
           if (plucks.length > 4) plucks.shift();
-          hxPluckCd = HX_PLUCK[1];
+          hxPluckCd = Math.max(HX_PLUCK[1], HX_PLUCK_BEAT * beatSeconds(ctx));
         }
         for (const q of plucks) q.age += dt;
+        for (const q of hxSparks) q.age += dt;
+        while (hxSparks.length && hxSparks[0].age > HX3_SPARK_LIFE) hxSparks.shift();
+        hxRing2 += ((es.section === 'drop' ? 1 : 0) - hxRing2) * (1 - Math.exp(-dt / HX3_RING2_TAU));
         while (plucks.length && plucks[0].age > HX_PLUCK[2]) plucks.shift();
         // 3D: the rings orbit, kicks send a wave out through them, the camera orbits (the drop swoops).
         hxRing += dt * (HX3_RING_SPEED[0] + (HX3_RING_SPEED[1] - HX3_RING_SPEED[0]) * ctx.intensitySmoothed) * (0.35 + 0.65 * fade);
         for (const w of hxWaves) { w.age += dt; w.r += dt * HX3_WAVE_SPEED * HX3_RING[0]; }
         while (hxWaves.length > 4 || (hxWaves.length && hxWaves[0].age > HX3_WAVE_LIFE)) hxWaves.shift();
-        hxSwoop *= Math.exp(-dt / 1.4);
         hxAz += dt * (HX3_ORBIT[0] + (HX3_ORBIT[1] - HX3_ORBIT[0]) * ctx.intensitySmoothed + HX3_SWOOP * hxSwoop) * (0.4 + 0.6 * fade);
         hxElT += dt * (0.09 + 0.12 * ctx.intensitySmoothed);
         hxTurn += dt * (0.05 + 0.15 * ctx.intensitySmoothed + 1.5 * hxSwoop);

@@ -25,7 +25,7 @@ body.ctl { display: flex; flex-direction: column; color: var(--b70); }
 .ctl-left { display: flex; flex-direction: column; gap: 0; border-right: 1px solid var(--b12); min-height: 0; overflow-y: auto; }
 .ctl-right { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--b25) transparent; display: flex; flex-direction: column; }
 .ctl-col { display: contents; }
-.ctl-set { order: 1; } .ctl-style { order: 2; } .ctl-colour { order: 3; } .ctl-feel { order: 4; }
+.ctl-set { order: 1; } .ctl-style { order: 2; } .ctl-camera { order: 3; } .ctl-colour { order: 4; } .ctl-feel { order: 5; }
 @media (min-width: 1600px) {
   .ctl-right { flex-direction: row; align-items: stretch; }
   .ctl-col { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
@@ -85,6 +85,10 @@ body.ctl { display: flex; flex-direction: column; color: var(--b70); }
 .ctl-pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; max-width: 760px; }
 .ctl-pals .s-thumb { gap: 6px; }
 .ctl-pals .s-thumb .s-thumb-title { font-size: 9.5px; letter-spacing: 0.1em; }
+.ctl-cams { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; max-width: 760px; }
+.ctl-cams .s-thumb { gap: 7px; }
+.ctl-cams.is-off .s-thumb .s-media { opacity: 0.3; }
+.ctl-cams.is-off .s-thumb { cursor: default; }
 
 /* The one-time question on a second display. */
 .ctl-offer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8, 8, 10, 0.82); }

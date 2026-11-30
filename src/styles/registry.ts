@@ -1,10 +1,10 @@
-import { CAMERA_PRESETS, type CameraPreset } from '../engine/camera';
+import { CAMERA_PRESETS, presetView, type CameraPreset } from '../engine/camera';
 /**
  * Style registry — the single list of every style Sonora ships. Add a new
  * style by writing its module and appending a descriptor here.
  */
 
-import { SHOW_12, SHOW_13, STYLES_13 } from '../app/release';
+import { ART_STYLES } from '../app/release';
 import { STYLE_VARIANTS, type StyleCategory, type StyleDeps, type StyleDescriptor, type StyleId, type VisualStyle } from './visual-style';
 
 // Styles (their code and shaders) load on demand: the web page fetches only
@@ -17,17 +17,12 @@ const LOADERS: Record<StyleId, () => Promise<Factory>> = {
   wisp: () => import('./strands/strands').then((m) => m.createWispStyle),
   warp: () => import('./strands/strands').then((m) => m.createWarpStyle),
   voyage: () => import('./voyage/voyage').then((m) => m.createVoyageStyle),
-  stage: () => import('./stage/stage').then((m) => m.createStageStyle),
-  cymatics: () => import('./cymatics/cymatics').then((m) => m.createCymaticsStyle),
   glass: () => import('./glass/glass').then((m) => m.createGlassStyle),
-  cover: () => import('./cover/cover').then((m) => m.createCoverStyle),
   echo: () => import('./echo/echo').then((m) => m.createEchoStyle),
   aura: () => import('./classic/aura').then((m) => m.createAuraStyle),
   halo: () => import('./classic/halo-spectrum').then((m) => m.createHaloStyle),
 };
 const factories: Partial<Record<StyleId, Factory>> = {};
-/** 1.2 styles: hidden from pickers on the deployed website until the release (release.ts). */
-const UNRELEASED_12: StyleId[] = ['stage', 'cymatics', 'glass', 'cover', 'echo'];
 const loading: Partial<Record<StyleId, Promise<Factory>>> = {};
 
 /** Load a style's code (once). */
@@ -63,8 +58,6 @@ export const STYLES: StyleDescriptor[] = [
     id: 'silk', label: 'Silk', category: 'art',
     variants: STYLE_VARIANTS.silk, defaultVariant: 'silk',
     supportsLight: true, supportsDepth: true, defaultDepth: false,
-    // Silk's threads reach well past the frame: its Planet looks from higher up.
-    cameraPresets: { planet: { height: 0.9, tilt: 0.73, curve: 1 } },
     create: lazy('silk'),
   },
   {
@@ -86,31 +79,11 @@ export const STYLES: StyleDescriptor[] = [
     create: lazy('voyage'),
   },
   {
-    id: 'stage', label: 'Stage', category: 'art',
-    variants: STYLE_VARIANTS.stage, defaultVariant: 'club',
-    supportsLight: false, supportsDepth: false, defaultDepth: false,
-    create: lazy('stage'),
-  },
-  {
-    id: 'cymatics', label: 'Cymatics', category: 'art',
-    glyphKick: 1,
-    variants: STYLE_VARIANTS.cymatics, defaultVariant: 'stone',
-    supportsLight: false, supportsDepth: false, defaultDepth: false,
-    create: lazy('cymatics'),
-  },
-  {
     id: 'glass', label: 'Glass', category: 'art',
     glyphKick: 1,
     variants: STYLE_VARIANTS.glass, defaultVariant: 'bubbles',
     supportsLight: false, supportsDepth: false, defaultDepth: false,
     create: lazy('glass'),
-  },
-  {
-    id: 'cover', label: 'Cover', category: 'art',
-    glyphKick: 1,
-    variants: STYLE_VARIANTS.cover, defaultVariant: 'cover',
-    supportsLight: true, supportsDepth: false, defaultDepth: false,
-    create: lazy('cover'),
   },
   {
     id: 'echo', label: 'Echo', category: 'art',
@@ -144,11 +117,11 @@ export function isStyleId(v: unknown): v is StyleId {
 
 /** Styles visible in pickers (classic hidden unless enabled). */
 export function visibleStyles(showClassic: boolean, category?: StyleCategory): StyleDescriptor[] {
-  return STYLES.filter((s) => (showClassic || s.category !== 'classic') && (!category || s.category === category) && (SHOW_12 || !UNRELEASED_12.includes(s.id)) && (SHOW_13 || !(STYLES_13 as readonly StyleId[]).includes(s.id)));
+  return STYLES.filter((s) => (!category || s.category === category) &&
+    (s.category === 'classic' ? showClassic : ART_STYLES.includes(s.id)));
 }
 
-/** Camera presets for a style (its own views where it has them). */
+/** Camera presets for a style (its own views where it has them: camera.ts STYLE_CAMERA_VIEWS). */
 export function presetsFor(id: StyleId): CameraPreset[] {
-  const own = getStyle(id).cameraPresets ?? {};
-  return CAMERA_PRESETS.map((p) => ({ ...p, view: { ...(own[p.id] ?? p.view) } }));
+  return CAMERA_PRESETS.map((p) => ({ ...p, view: presetView(id, p.id)! }));
 }

@@ -137,124 +137,84 @@
    "_note": "1.1 (D89): realistic materials, the palette in the light. Calibrated on the 1.1 renders (all nine palettes: light off <= 8%, light chroma >= 0.095, L 0.44-0.48, L95 <= 0.70)."
   },
   "silk-helix-flat": {
-   "chroma_min": 0.0744,
+   "chroma_min": 0.0829,
    "grey_max": 0.1,
-   "off_max": 0.1,
+   "off_max": 0.232,
    "olive_max": 0.05,
-   "sep_min": 16.1,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+   "sep_min": 21.8,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
   },
   "silk-helix-depth": {
-   "chroma_min": 0.0774,
+   "chroma_min": 0.1006,
    "grey_max": 0.1,
-   "off_max": 0.1,
+   "off_max": 0.194,
    "olive_max": 0.05,
-   "sep_min": 17.0,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+   "sep_min": 16.7,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
   },
-  "stage-club": {
-   "chroma_min": 0.0731,
-   "grey_max": 0.174,
-   "off_max": 0.204,
-   "olive_max": 0.177,
-   "sep_min": 15.5,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+  "glass-bubbles": {
+   "chroma_min": 0.1012,
+   "grey_max": 0.108,
+   "off_max": 0.107,
+   "olive_max": 0.05,
+   "sep_min": 9.7,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet (Neon left out: refracting glass)."
   },
-  "stage-arena": {
-   "chroma_min": 0.0776,
-   "grey_max": 0.147,
-   "off_max": 0.142,
-   "olive_max": 0.261,
-   "sep_min": 14.6,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "stage-cathedral": {
-   "chroma_min": 0.0733,
-   "grey_max": 0.19,
-   "off_max": 0.218,
-   "olive_max": 0.21,
-   "sep_min": 14.2,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "cymatics-stone": {
-   "chroma_min": 0.0602,
+  "glass-fins": {
+   "chroma_min": 0.0907,
    "grey_max": 0.113,
    "off_max": 0.101,
    "olive_max": 0.05,
-   "sep_min": 11.3,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "cymatics-sand": {
-   "chroma_min": 0.0446,
-   "grey_max": 0.142,
-   "off_max": 0.1,
-   "olive_max": 0.05,
-   "sep_min": 10.2,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "cymatics-liquid": {
-   "chroma_min": 0.0715,
-   "grey_max": 0.105,
-   "off_max": 0.1,
-   "olive_max": 0.05,
-   "sep_min": 14.6,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "glass-bubbles": {
-   "chroma_min": 0.0709,
-   "grey_max": 0.115,
-   "off_max": 0.386,
-   "olive_max": 0.05,
-   "sep_min": 13.6,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "glass-fins": {
-   "chroma_min": 0.0652,
-   "grey_max": 0.154,
-   "off_max": 0.392,
-   "olive_max": 0.053,
-   "sep_min": 8.4,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+   "sep_min": 8.8,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet (Neon left out: refracting glass)."
   },
   "glass-chrome": {
-   "chroma_min": 0.0742,
-   "grey_max": 0.102,
-   "off_max": 0.106,
-   "olive_max": 0.051,
-   "sep_min": 18.1,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "cover-light": {
-   "chroma_min": 0.0573,
-   "grey_max": 0.524,
-   "off_max": 0.123,
-   "olive_max": 0.05,
-   "sep_min": 27.3,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "cover-dark": {
-   "chroma_min": 0.0974,
-   "grey_max": 0.103,
-   "off_max": 0.218,
-   "olive_max": 0.05,
-   "sep_min": 14.6,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+   "chroma_min": 0.0843,
+   "grey_max": 0.158,
+   "off_max": 0.327,
+   "olive_max": 0.07,
+   "sep_min": 16.3,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
   },
   "echo-glow": {
-   "chroma_min": 0.0771,
-   "grey_max": 0.109,
-   "off_max": 0.148,
-   "olive_max": 0.05,
-   "sep_min": 24.7,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
-  },
-  "echo-trace": {
-   "chroma_min": 0.0445,
-   "grey_max": 0.672,
-   "off_max": 0.17,
+   "chroma_min": 0.0828,
+   "grey_max": 0.101,
+   "off_max": 0.206,
    "olive_max": 0.05,
    "sep_min": 19.6,
-   "_note": "1.2: calibrated on the new12 matrix (Ocean, Neon, Crimson, Violet), as the 1.0 combos."
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
+  },
+  "echo-trace": {
+   "chroma_min": 0.0286,
+   "grey_max": 0.8,
+   "off_max": 0.279,
+   "olive_max": 0.05,
+   "sep_min": 16.1,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
+  },
+  "glass-slats": {
+   "chroma_min": 0.0998,
+   "grey_max": 0.104,
+   "off_max": 0.1,
+   "olive_max": 0.05,
+   "sep_min": 8.7,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet (Neon left out: refracting glass)."
+  },
+  "echo-visor": {
+   "chroma_min": 0.0539,
+   "grey_max": 0.311,
+   "off_max": 0.164,
+   "olive_max": 0.05,
+   "sep_min": 22.5,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
+  },
+  "echo-mask": {
+   "chroma_min": 0.0419,
+   "grey_max": 0.502,
+   "off_max": 0.161,
+   "olive_max": 0.052,
+   "sep_min": 20.6,
+   "_note": "1.2 polish (D104): re-calibrated on the polish-12 matrix (looks changed by design in reviews 3-6), Ocean, Neon, Crimson, Violet."
   }
  },
  "expo_tol": {

@@ -55,7 +55,7 @@ interface Prefs {
   aspect: Aspect; res: Res; fps: 30 | 60; quality: 'standard' | 'best'; corner: Corner; outro: boolean; length: number;
 }
 const DEFAULTS: Prefs = {
-  format: 'song', combo: 'ink-glow-depth', palette: 0, camera: 'glide', combo2: 'voyage-void', palette2: 0,
+  format: 'song', combo: 'ink-glow-depth', palette: 0, camera: 'planet', combo2: 'voyage-void', palette2: 0,
   showcase: 'palettes', tour: { combos: ['silk-depth', 'ink-glow-depth', 'wisp-tunnel', 'warp', 'voyage-void'], every: 2 },
   title: 'reel', titleIn: 0, titleOut: 4, nowPlaying: false,
   aspect: '16:9', res: '1080', fps: 60, quality: 'standard', corner: 'br', outro: true, length: 30,

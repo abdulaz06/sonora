@@ -29,6 +29,7 @@ const cfg = {
   responsiveness: process.env.SEQ_RESP !== undefined ? Number(process.env.SEQ_RESP) : undefined,
   debug: process.env.SEQ_DEBUG ? JSON.parse(process.env.SEQ_DEBUG) : undefined,
   light: process.env.SEQ_LIGHT || undefined,
+  options: process.env.SEQ_OPTS ? JSON.parse(process.env.SEQ_OPTS) : undefined,
 };
 
 const server = spawn('npx', ['vite', '--port', String(process.env.SONORA_HARNESS_PORT || 5199), '--strictPort'], { shell: true, stdio: 'ignore', env: { ...process.env, SONORA_VITE_CACHE: process.env.SONORA_VITE_CACHE || 'node_modules/.vite-verify' } });

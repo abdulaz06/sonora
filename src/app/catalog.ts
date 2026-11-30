@@ -10,23 +10,30 @@
 
 import type { MediaSrc } from '../ui/ds/components';
 import type { StyleId } from '../styles/visual-style';
-import { SHOW_12, SHOW_13, STYLES_13 } from './release';
+import { ART_STYLES, SHOW_12 } from './release';
+export { ART_STYLES, NEW_STYLES_12 } from './release';
 
 const FILES = import.meta.glob('../assets/media/*.{webp,webm}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const url = (file: string): string | undefined => FILES[`../assets/media/${file}`];
 
-/** Still (1280 + 640) and loop for a media name; falls back to `fallback`'s files. */
+/** Shipped still widths, largest first (HD stills are 1920; (i) card pictures 960; palette swatches 480). */
+const WIDTHS = [1920, 1280, 960, 640, 480];
+const SMALL_WIDTHS = [640, 480];
+/** Still (HD + small, with their widths for srcset) and loop for a media name; falls back to `fallback`'s files. */
 export function mediaFor(name: string, fallback?: string): MediaSrc {
-  const still = url(`${name}-1280.webp`) ?? url(`${name}-640.webp`) ?? url(`${name}-480.webp`);
-  if (!still && fallback && fallback !== name) return mediaFor(fallback);
+  const big = WIDTHS.find((w) => url(`${name}-${w}.webp`));
+  if (!big && fallback && fallback !== name) return mediaFor(fallback);
+  const small = SMALL_WIDTHS.find((w) => url(`${name}-${w}.webp`)) ?? big;
   return {
-    still: still ?? '',
-    stillSmall: url(`${name}-640.webp`) ?? url(`${name}-480.webp`) ?? still ?? '',
+    still: big ? url(`${name}-${big}.webp`)! : '',
+    stillW: big,
+    stillSmall: small ? url(`${name}-${small}.webp`)! : '',
+    stillSmallW: small,
     loop: url(`${name}.webm`),
     alt: '',
   };
 }
-export const hasMedia = (name: string): boolean => !!(url(`${name}-1280.webp`) ?? url(`${name}-640.webp`) ?? url(`${name}-480.webp`));
+export const hasMedia = (name: string): boolean => WIDTHS.some((w) => url(`${name}-${w}.webp`));
 
 export interface LookInfo { id: string; label: string; line: string; media: string; /** Only in the Depth view (Wisp). */ depthOnly?: boolean }
 export interface ViewInfo { depth: string; flat: string }
@@ -66,7 +73,7 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
     suits: 'house, techno, clean electronic',
     looks: SHOW_12 ? [
       { id: 'silk', label: 'Silk', line: 'Threads flowing on currents.', media: 'silk' },
-      { id: 'helix', label: 'Helix', line: 'Threads of light twisting into a double helix; drops unwind it.', media: 'silk-helix' },
+      { id: 'helix', label: 'Helix', line: 'Threads of light twisting into a column ringed like a planet; kicks send waves round the rings.', media: 'silk-helix' },
     ] : [],
     views: { depth: 'The threads float as sheets above a ground you glide over.', flat: 'Threads flowing across a flat black canvas.' },
   },
@@ -100,55 +107,29 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
       { id: 'ocean', label: 'Ocean', line: 'A world-sized ocean with huge swells.', media: 'voyage-ocean' },
     ],
   },
-  stage: {
-    id: 'stage', label: 'Stage',
-    line: 'A concert light show: moving beams, lasers and haze, run like a lighting operator would.',
-    more: 'A few beams breathe in the quiet, converge and sweep faster through a build, and the whole rig fires on the drop. Breakdowns fall to a curtain of light with one white searchlight.',
-    suits: 'EDM, techno, anything that drops',
-    looks: [
-      { id: 'club', label: 'Club', line: 'A low club ceiling packed with lasers.', media: 'stage-club' },
-      { id: 'arena', label: 'Arena', line: 'A huge arena with long beams.', media: 'stage-arena' },
-      { id: 'cathedral', label: 'Cathedral', line: 'A tall nave: a curtain of light and a single searchlight.', media: 'stage-cathedral' },
-    ],
-  },
-  cymatics: {
-    id: 'cymatics', label: 'Cymatics',
-    line: 'Sand on a vibrating plate settling into the patterns of the sound, carved like stone.',
-    more: 'The music picks the plate’s note: sand gathers on the still lines and forms mirrored reliefs, jumps on every kick, and leaps into a new, intricate pattern on the drop.',
-    suits: 'ambient, cinematic, deep house',
-    looks: [
-      { id: 'stone', label: 'Stone', line: 'A carved grey relief under a raking light.', media: 'cymatics-stone' },
-      { id: 'sand', label: 'Sand', line: 'Warm sand grains on the plate.', media: 'cymatics-sand' },
-      { id: 'liquid', label: 'Liquid', line: 'Standing waves on water, with caustic light on the sand below.', media: 'cymatics-liquid' },
-    ],
-  },
   glass: {
     id: 'glass', label: 'Glass',
-    line: 'Glass and chrome forms turning in a studio, bending the light into rainbows.',
-    more: 'Blobs of glass merge and split with the bass, every kick ripples their surface, and the drop sets them in a new arrangement. Glints sparkle on the hi-hats.',
+    line: 'Glass and chrome, bending the light into rainbows: bubbles, a ribbon you fly beside, worlds of chrome.',
+    more: 'Glass bubbles drift and swell on every kick, an endless ribbon of glass slats swells and shrinks as you fly alongside it, and huge chrome planets collide on the beat. Nothing ever jumps: the drop sends everything outward and it drifts back.',
     suits: 'downtempo, R&B, polished pop',
     heavy: true,
     looks: [
-      { id: 'bubbles', label: 'Bubbles', line: 'Glass blobs that merge and split.', media: 'glass-bubbles' },
-      { id: 'fins', label: 'Fins', line: 'A twisting ribbon of coloured glass slats.', media: 'glass-fins' },
-      { id: 'chrome', label: 'Chrome', line: 'A field of mirror tubes riding a wave.', media: 'glass-chrome' },
+      { id: 'bubbles', label: 'Bubbles', line: 'Glass bubbles that swell on the kick; bullet time on the drop.', media: 'glass-bubbles' },
+      { id: 'fins', label: 'Fins', line: 'An endless ribbon of glass you fly beside, swelling like a dream, under the stars.', media: 'glass-fins' },
+      { id: 'slats', label: 'Slats', line: 'Glass slats twisting with the bars, flipping on the kick.', media: 'glass-slats' },
+      { id: 'chrome', label: 'Chrome', line: 'Mirror-ball planets you weave through, ringing on every kick.', media: 'glass-chrome' },
     ],
-  },
-  cover: {
-    id: 'cover', label: 'Cover',
-    line: 'The album art of what’s playing becomes the visual, swept into orbits of itself.',
-    more: 'Copies of the cover sweep around it on the beat, slice into strips through a build and fall into a tunnel of covers on the drop. Each new song flips in tile by tile. With no cover, it paints its own artwork from your palette.',
-    suits: 'any album you love',
-    looks: [],
   },
   echo: {
     id: 'echo', label: 'Echo',
-    line: 'A dancer made of light, its steps on your beat, trailing echoes of itself.',
+    line: 'A dancer on your beat, made of light or in a suit and robot helmet, trailing echoes of itself.',
     more: 'Real dance moves, retimed so the steps land on the beat. Echoes of the last moments follow the dancer; on the drop they multiply and fan out around it.',
     suits: 'dance, pop, R&B',
     looks: [
       { id: 'glow', label: 'Glow', line: 'Light on black.', media: 'echo-glow' },
       { id: 'trace', label: 'Trace', line: 'Red and violet echoes on a bright ground.', media: 'echo-trace' },
+      { id: 'visor', label: 'Visor', line: 'A sharp black suit, a chrome helmet with a visor band, glowing on the beat.', media: 'echo-visor' },
+      { id: 'mask', label: 'Mask', line: 'A sharp black suit, a full black visor in a chrome frame, glowing on the beat.', media: 'echo-mask' },
     ],
   },
   aura: {
@@ -161,9 +142,6 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
   },
 };
 
-/** 1.2 styles (hidden on the deployed website until the release, see release.ts). */
-export const NEW_STYLES_12: StyleId[] = ['stage', 'cymatics', 'glass', 'cover', 'echo'].filter((s) => SHOW_13 || !(STYLES_13 as readonly string[]).includes(s)) as StyleId[];
-export const ART_STYLES: StyleId[] = ['ink', 'silk', 'wisp', 'warp', 'voyage', ...(SHOW_12 ? NEW_STYLES_12 : [])];
 export const CLASSIC_STYLES: StyleId[] = ['aura', 'halo'];
 
 /** Media name for what's on screen for a style / look / view. */
@@ -200,18 +178,14 @@ export function describe(style: StyleId, look: string, depth: boolean, hasDepth:
 export interface Piece { id: string; style: StyleId; look: string; label: string; views: ('depth' | 'flat')[]; energy: number; media: string }
 /** 1.2 pieces (calm 0 → driving 1). */
 const PIECES_12: Piece[] = [
-  { id: 'stage:club', style: 'stage', look: 'club', label: 'Stage · Club', views: ['flat'], energy: 0.9, media: 'stage-club' },
-  { id: 'stage:arena', style: 'stage', look: 'arena', label: 'Stage · Arena', views: ['flat'], energy: 0.8, media: 'stage-arena' },
-  { id: 'stage:cathedral', style: 'stage', look: 'cathedral', label: 'Stage · Cathedral', views: ['flat'], energy: 0.5, media: 'stage-cathedral' },
-  { id: 'cymatics:stone', style: 'cymatics', look: 'stone', label: 'Cymatics · Stone', views: ['flat'], energy: 0.3, media: 'cymatics-stone' },
-  { id: 'cymatics:sand', style: 'cymatics', look: 'sand', label: 'Cymatics · Sand', views: ['flat'], energy: 0.35, media: 'cymatics-sand' },
-  { id: 'cymatics:liquid', style: 'cymatics', look: 'liquid', label: 'Cymatics · Liquid', views: ['flat'], energy: 0.25, media: 'cymatics-liquid' },
   { id: 'glass:bubbles', style: 'glass', look: 'bubbles', label: 'Glass · Bubbles', views: ['flat'], energy: 0.4, media: 'glass-bubbles' },
   { id: 'glass:fins', style: 'glass', look: 'fins', label: 'Glass · Fins', views: ['flat'], energy: 0.55, media: 'glass-fins' },
+  { id: 'glass:slats', style: 'glass', look: 'slats', label: 'Glass · Slats', views: ['flat'], energy: 0.5, media: 'glass-slats' },
   { id: 'glass:chrome', style: 'glass', look: 'chrome', label: 'Glass · Chrome', views: ['flat'], energy: 0.6, media: 'glass-chrome' },
-  { id: 'cover', style: 'cover', look: 'cover', label: 'Cover', views: ['flat'], energy: 0.5, media: 'cover' },
   { id: 'echo:glow', style: 'echo', look: 'glow', label: 'Echo · Glow', views: ['flat'], energy: 0.6, media: 'echo-glow' },
   { id: 'echo:trace', style: 'echo', look: 'trace', label: 'Echo · Trace', views: ['flat'], energy: 0.45, media: 'echo-trace' },
+  { id: 'echo:visor', style: 'echo', look: 'visor', label: 'Echo · Visor', views: ['flat'], energy: 0.6, media: 'echo-visor' },
+  { id: 'echo:mask', style: 'echo', look: 'mask', label: 'Echo · Mask', views: ['flat'], energy: 0.6, media: 'echo-mask' },
 ];
 export const PIECES: Piece[] = [
   { id: 'ink:glow', style: 'ink', look: 'glow', label: 'Ink · Glow', views: ['depth', 'flat'], energy: 0.45, media: 'ink-glow' },
@@ -226,7 +200,7 @@ export const PIECES: Piece[] = [
   { id: 'voyage:void', style: 'voyage', look: 'void', label: 'Voyage · Void', views: ['flat'], energy: 0.55, media: 'voyage-void' },
   { id: 'voyage:city', style: 'voyage', look: 'city', label: 'Voyage · City', views: ['flat'], energy: 0.5, media: 'voyage-city' },
   { id: 'voyage:ocean', style: 'voyage', look: 'ocean', label: 'Voyage · Ocean', views: ['flat'], energy: 0.45, media: 'voyage-ocean' },
-  ...(SHOW_12 ? PIECES_12.filter((p) => SHOW_13 || !(STYLES_13 as readonly StyleId[]).includes(p.style)) : []),
+  ...PIECES_12.filter((p) => ART_STYLES.includes(p.style)),
 ];
 
 export const SHORTCUTS: [string[], string][] = [

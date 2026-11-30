@@ -32,6 +32,8 @@ const TRANSITION_SPEED = 0.35;
 export const ALBUM_FADE_S = 2.5;
 /** Brand bone, the base for paper backgrounds (OKLCH of the old HSL 36/0.22/0.9). */
 const BONE: OKLCH = [0.9285, 0.0103, 78.28];
+/** Monochrome album palettes keep at most this much of a grey cover's tint (OKLCH chroma). */
+const MONO_TINT_MAX = 0.025;
 /** Hue-dependent lightness: how far a colour moves toward its hue's gamut
  * cusp (yellow and cyan are brightest at full chroma, blue darkest), and the
  * limits, so a turned or custom palette never goes olive or dull. */
@@ -430,6 +432,39 @@ export function paletteFromCover(c: CoverHues, name = 'Album'): Palette {
   const highlight: OKLCH = [hl, Math.min(0.13, maxChroma(hl, hh) * 0.95), wrapHue(hh)];
   const lift = smooth(COVER_FLOOR_HUES[0], COVER_FLOOR_HUES[1], h) * (1 - smooth(COVER_FLOOR_HUES[2], COVER_FLOOR_HUES[3], h));
   return pal(name, [0.14 + COVER_FLOOR_L * lift, 0.02 + COVER_FLOOR_C * lift, h], primary, secondary, accent, highlight);
+}
+
+/**
+ * A black-and-white or grey cover's palette: exactly what the cover has, greys
+ * from near-black to white (D101). A faint tint in the greys (a warm or cool
+ * print) is kept, never pushed into a colour.
+ */
+export function paletteMono(tintHue: number | null, tintC: number, name = 'Album'): Palette {
+  const h = tintHue ?? 0;
+  const c = (k: number): number => (tintHue === null ? 0 : Math.min(MONO_TINT_MAX, tintC * k));
+  return pal(name, [0.11, c(0.6), h], [0.8, c(1), h], [0.6, c(1), h], [0.95, c(0.5), h], [0.985, c(0.25), h], [0.95, c(0.3), h]);
+}
+
+/**
+ * Dark and moody (a mostly dark cover, D101), by `m` 0..1: deeper ground and
+ * shades, the colour concentrated in the accent and highlights so a black cover
+ * with a red logo still reads clearly red. Yellows darken less (a dark yellow
+ * reads olive).
+ */
+export function moodyPalette(p: Palette, m: number, accentHue?: number): Palette {
+  if (m <= 0) return p;
+  const k = (h: number): number => (h > 60 && h < 115 ? 0.3 : 1) * m;
+  const fit = (l: number, c: number, h: number, share = 0.95): OKLCH => [l, Math.min(c, maxChroma(l, h) * share), h];
+  const bg = fit(p.bg[0] + (0.085 - p.bg[0]) * m, Math.max(p.bg[1], 0.035 * m), p.bg[2]);
+  const primary = fit(p.primary[0] - 0.07 * k(p.primary[2]), p.primary[1], p.primary[2]);
+  const secondary = fit(p.secondary[0] - 0.14 * k(p.secondary[2]), p.secondary[1] * (1 - 0.15 * m), p.secondary[2]);
+  // The accent carries the cover's colour at full strength (its own accent, else the primary's hue).
+  const ah = accentHue !== undefined ? accentHue : p.accent[2] + angDiff(p.primary[2], p.accent[2]) * m;
+  const al = Math.max(0.6, p.accent[0] - 0.02 * m);
+  const accent = fit(al, maxChroma(al, wrapHue(ah)), wrapHue(ah));
+  const hl = p.highlight[0] - 0.06 * m;
+  const highlight = fit(hl, p.highlight[1] + 0.05 * m, p.highlight[2]);
+  return pal(p.name, bg, primary, secondary, accent, highlight, p.paper, p.driftWindow);
 }
 
 /** Through the bands like a still custom pick, but the olive band splits at

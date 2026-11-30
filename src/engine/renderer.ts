@@ -169,6 +169,8 @@ export interface Renderer {
   setDepth(on: boolean): void;
   getDepth(): boolean;
   setRingCount(n: number): void;
+  /** A style's own settings (STYLE_OPTIONS values by key; all of them, defaults included). */
+  setStyleOptions(id: string, o: Record<string, number>): void;
   /** Glow (bloom) multiplier; 1 = the style as designed. */
   setGlow(g: number): void;
   /** Fade the picture to black (and back); analysis and events keep running. */
@@ -266,6 +268,8 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
   let lightMode: LightMode = 'auto';
   let depth = descriptor.defaultDepth;
   let ringCount: number | null = null;
+  /** Each style's own settings (D102), applied when it's made and on change. */
+  const styleOptions: Partial<Record<string, Record<string, number>>> = {};
 
   // A style whose code hasn't arrived yet (web page: styles load on demand) draws
   // nothing until it does, then fades in.
@@ -275,6 +279,7 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     const s = d.create({ gl, canvas, quadVAO, quality: quality.params, seed, loadAssets: options.loadAssets !== false });
     s.setVariant?.(variant);
     if (ringCount !== null) s.setRingCount?.(ringCount);
+    for (const [k, v] of Object.entries(styleOptions[d.id] ?? {})) s.setOption?.(k, v);
     return s;
   };
   let style = makeStyle(descriptor);
@@ -653,6 +658,10 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     setRingCount(n: number): void {
       ringCount = n;
       style.setRingCount?.(n);
+    },
+    setStyleOptions(id: string, o: Record<string, number>): void {
+      styleOptions[id] = { ...o };
+      if (style.id === id) for (const [k, v] of Object.entries(o)) style.setOption?.(k, v);
     },
     setGlow(g: number): void { glow = Number.isFinite(g) ? Math.max(0, g) : 1; },
     setBlackout(on: boolean): void { blackout = on; },

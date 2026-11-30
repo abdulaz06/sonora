@@ -23,22 +23,18 @@ const STILL_916 = 52;
 export const ITEMS = [
   ['silk-helix-flat', 'Silk · Helix · Flat', 'silk', 'helix', 'flat', 'auto', '', 'Silk Helix'],
   ['silk-helix-depth', 'Silk · Helix · Depth', 'silk', 'helix', 'depth', 'auto', '', 'Silk Helix'],
-  ['stage-club', 'Stage · Club', 'stage', 'club', 'flat', 'auto', '', 'Stage'],
-  ['stage-arena', 'Stage · Arena', 'stage', 'arena', 'flat', 'auto', '', 'Stage'],
-  ['stage-cathedral', 'Stage · Cathedral', 'stage', 'cathedral', 'flat', 'auto', '', 'Stage'],
-  ['cymatics-stone', 'Cymatics · Stone', 'cymatics', 'stone', 'flat', 'auto', '', 'Cymatics'],
-  ['cymatics-sand', 'Cymatics · Sand', 'cymatics', 'sand', 'flat', 'auto', '', 'Cymatics'],
-  ['cymatics-liquid', 'Cymatics · Liquid', 'cymatics', 'liquid', 'flat', 'auto', '', 'Cymatics'],
   ['glass-bubbles', 'Glass · Bubbles', 'glass', 'bubbles', 'flat', 'auto', '', 'Glass'],
   ['glass-fins', 'Glass · Fins', 'glass', 'fins', 'flat', 'auto', '', 'Glass'],
+  ['glass-slats', 'Glass · Slats (the original Fins)', 'glass', 'slats', 'flat', 'auto', '', 'Glass'],
   ['glass-chrome', 'Glass · Chrome', 'glass', 'chrome', 'flat', 'auto', '', 'Glass'],
-  ['cover-light', 'Cover · paper ground (generated artwork)', 'cover', 'cover', 'flat', 'auto', '', 'Cover'],
-  ['cover-dark', 'Cover · dark ground (generated artwork)', 'cover', 'cover', 'flat', 'dark', '', 'Cover'],
-  ['cover-art', 'Cover · with a cover (synthetic test cover)', 'cover', 'cover', 'flat', 'auto', '', 'Cover', 'busy-02.jpg'],
+  ['voyage-void', 'Voyage · Void (wide shot)', 'voyage', 'void', 'flat', 'auto', '', 'Voyage'],
+  ['voyage-city', 'Voyage · City (wide shot)', 'voyage', 'city', 'flat', 'auto', '', 'Voyage'],
+  ['voyage-ocean', 'Voyage · Ocean (wide shot)', 'voyage', 'ocean', 'flat', 'auto', '', 'Voyage'],
   ['echo-glow', 'Echo · Glow', 'echo', 'glow', 'flat', 'auto', '', 'Echo'],
   ['echo-trace', 'Echo · Trace', 'echo', 'trace', 'flat', 'auto', '', 'Echo'],
+  ['echo-visor', 'Echo · Visor', 'echo', 'visor', 'flat', 'auto', '', 'Echo'],
+  ['echo-mask', 'Echo · Mask', 'echo', 'mask', 'flat', 'auto', '', 'Echo'],
   ['glyph-ink', 'Glyph filter · over Ink Glow', 'ink', 'glow', 'depth', 'auto', 'glyph', 'Filters'],
-  ['glyph-stage', 'Glyph filter (large) · over Stage Arena', 'stage', 'arena', 'flat', 'auto', 'glyph:large', 'Filters'],
   ['reeded-silk', 'Reeded glass · vertical · over Silk', 'silk', 'silk', 'flat', 'auto', 'reeded', 'Filters'],
   ['reeded-glass', 'Reeded glass · radial · over Glass Bubbles', 'glass', 'bubbles', 'flat', 'auto', 'reeded:radial', 'Filters'],
 ];
@@ -127,7 +123,7 @@ function gateRows(it) {
     rows.push(...pick(dt, `DT ${style} ${look}`).map((l) => ['dt sweep', l.replace(/^DT \S+ \S+ \S+ /, '')]));
     rows.push(...cost.filter((l) => l.includes(` ${style}:${look}:${view} `)).map((l) => ['cost', l.replace(/^COST /, '')]));
     rows.push(...comp.filter((l) => l.includes(` ${style}:${look}:${view}:`)).map((l) => ['compile', l.replace(/^COMPILE /, '')]));
-    const cid = id === 'cover-art' ? 'cover-light' : id;
+    const cid = id;
     rows.push(...col.filter((l) => l.startsWith(`${cid} `)).map((l) => ['colour', l.slice(cid.length + 1)]));
   }
   return rows;
@@ -141,7 +137,7 @@ function html() {
   const summary = read(join(OUT, 'summary.html'));
   const sizes = [
     ['Echo moves', sizeOf(join(ROOT, 'src/assets/echo/moves.bin'))],
-    ['New thumbnails, loops, (i) pictures', readdirSync(join(ROOT, 'src/assets/media')).filter((f) => /^(stage|cymatics|glass|cover|echo|silk-helix|explain-filter|pal-(stage|cymatics|glass|cover|echo))/.test(f)).reduce((a, f) => a + sizeOf(join(ROOT, 'src/assets/media', f)), 0)],
+    ['New thumbnails, loops, (i) pictures', readdirSync(join(ROOT, 'src/assets/media')).filter((f) => /^(glass|echo|silk-helix|explain-filter|pal-(glass|echo))/.test(f)).reduce((a, f) => a + sizeOf(join(ROOT, 'src/assets/media', f)), 0)],
   ];
   const groups = [...new Set(ITEMS.map((x) => x[7]))];
   const body = groups.map((g) => `<h2>${g}</h2>` + ITEMS.filter((x) => x[7] === g).map((it) => {

@@ -2,7 +2,7 @@
 // synced: step + GPU finish), at the house-124 drop, per quality. Runs each combo
 // ROUNDS times interleaved and reports the median, so a busy moment on a shared
 // GPU doesn't decide the number.
-//   node scripts/cost.mjs silk:silk:flat stage:club:flat ... [--q low,medium] [--rounds 3] [--filter glyph]
+//   node scripts/cost.mjs silk:silk:flat ... [--q low,medium] [--rounds 3] [--filter glyph]
 //   combo = style:look:view[:filter]
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';

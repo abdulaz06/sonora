@@ -1,7 +1,7 @@
 // First-use cost (shader compile + link + resources) per style / look, cold:
 // a fresh browser per combo (no program cache), timing the first rendered
 // frame after the style is chosen, minus a warm frame.
-//   node scripts/compile-time.mjs stage:club:flat glass:bubbles:flat ...
+//   node scripts/compile-time.mjs glass:bubbles:flat ...
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 const combos = process.argv.slice(2).filter((a) => a.includes(':'));

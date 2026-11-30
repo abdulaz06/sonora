@@ -100,14 +100,33 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: CameraPreset[] = [
+  { id: 'planet', label: 'Planet', hint: 'High up, looking down at the surface curving away like a planet', view: { height: 0.6, tilt: 0.75, curve: 1 } },
   { id: 'glide', label: 'Glide', hint: 'Low over the surface, looking ahead', view: { height: 0.22, tilt: 0.18, curve: 0 } },
   { id: 'horizon', label: 'Horizon', hint: 'Skimming the surface toward a curved horizon', view: { height: 0.04, tilt: 0.04, curve: 0.25 } },
-  { id: 'planet', label: 'Planet', hint: 'High up, looking down at the surface curving away like a planet', view: { height: 0.6, tilt: 0.75, curve: 1 } },
   { id: 'valley', label: 'Valley', hint: 'The surface rises around you like a bowl', view: { height: 0.3, tilt: 0.2, curve: -0.7 } },
   { id: 'overhead', label: 'Overhead', hint: 'Looking straight down from above', view: { height: 0.55, tilt: 1, curve: 0 } },
 ];
 
-export const DEFAULT_CAMERA_VIEW: CameraView = { ...CAMERA_PRESETS[0].view };
+/** Per-style views for presets, where a style frames differently (Silk's threads reach well past the frame: its Planet looks from higher up). */
+export const STYLE_CAMERA_VIEWS: Partial<Record<string, Partial<Record<string, CameraView>>>> = {
+  silk: { planet: { height: 0.9, tilt: 0.73, curve: 1 } },
+};
+/** The preset every Depth view starts in (Ink, Silk, Wisp Ground: D101). */
+export const DEFAULT_CAMERA_PRESET = 'planet';
+/** A preset's view for a style (its own view where it has one). */
+export function presetView(style: string | undefined, id: string): CameraView | null {
+  const p = CAMERA_PRESETS.find((x) => x.id === id);
+  if (!p) return null;
+  return { ...((style && STYLE_CAMERA_VIEWS[style]?.[id]) || p.view) };
+}
+/** The view a style's Depth camera starts in. */
+export function defaultCameraView(style?: string): CameraView {
+  return presetView(style, DEFAULT_CAMERA_PRESET)!;
+}
+/** The fixed views of the old default (Glide), for the settings migration. */
+export const GLIDE_VIEW: CameraView = { ...CAMERA_PRESETS.find((p) => p.id === 'glide')!.view };
+
+export const DEFAULT_CAMERA_VIEW: CameraView = defaultCameraView();
 
 export interface CameraInput {
   dt: number;

@@ -7,7 +7,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 
-import { DEFAULT_CAMERA_VIEW, FLAT_ZOOM_MAX, FLAT_ZOOM_MIN, type CameraView } from '../engine/camera';
+import { DEFAULT_CAMERA_VIEW, defaultCameraView, FLAT_ZOOM_MAX, FLAT_ZOOM_MIN, GLIDE_VIEW, type CameraView } from '../engine/camera';
 import { DEFAULT_DRIFT_PERIOD_S, MAX_DRIFT_PERIOD_S, MIN_DRIFT_PERIOD_S, PALETTES, paletteIndexByName } from '../engine/color-engine';
 import type { QualityPreset } from '../engine/quality';
 import { DEFAULT_FILTER, FLUTE_NAMED, type FilterSettings } from '../engine/filters/filters';
@@ -15,7 +15,7 @@ import { DEFAULT_STYLE, isStyleId, STYLES } from '../styles/registry';
 import type { LightMode, StyleId } from '../styles/visual-style';
 
 /** Bump when a default changes in a way saved settings must not override. */
-export const SETTINGS_VERSION = 9;
+export const SETTINGS_VERSION = 10;
 
 /** The palette list before v8, in index order (saves stored the index). */
 const PALETTES_V7 = ['Ocean', 'Aurora', 'Ember', 'Neon', 'Crimson', 'Gold', 'Violet',
@@ -50,6 +50,8 @@ export interface StylePrefs {
   flatZoom: number;
   /** Glow (bloom) amount, 1 = the style as designed (v9). */
   glow: number;
+  /** The style's own settings (STYLE_OPTIONS, by key; absent = default). */
+  options: Record<string, number>;
 }
 
 /** Glow range offered (bloom multiplier). */
@@ -166,7 +168,12 @@ export interface PersistedSettings {
   // ── 1.2 (no version bump: a missing field takes the default) ──
   /** Filter over every style: none, Glyph or Reeded glass, and their options. */
   filter: FilterSettings;
+  /** The Depth camera moves to another preset by itself: never, with each new song, or on each drop (and new song). */
+  cameraAuto: CameraAuto;
 }
+
+export type CameraAuto = 'off' | 'song' | 'drop';
+export const CAMERA_AUTO: readonly CameraAuto[] = ['off', 'song', 'drop'];
 
 /** Fixed frame-rate caps offered on every display (and 90, kept for older saves). */
 export const COMMON_FPS_CAPS = [30, 60, 120, 144] as const;
@@ -232,7 +239,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   driftPeriod: DEFAULT_DRIFT_PERIOD_S,
   lightModes: {},
   depth: {},
-  camera: { ...DEFAULT_CAMERA_VIEW },
+  camera: defaultCameraView(DEFAULT_STYLE),
   flatZoom: 1,
   styles: {},
   matchColours: false,
@@ -260,6 +267,7 @@ export const DEFAULT_SETTINGS: PersistedSettings = {
   glow: 1,
   controllerOffered: false,
   filter: { ...DEFAULT_FILTER },
+  cameraAuto: 'off',
 };
 
 /** Load saved settings from disk; returns DEFAULT_SETTINGS if none exist. */
@@ -442,7 +450,7 @@ export function mergeWithDefaults(raw: unknown): PersistedSettings {
     const p = rs?.[id];
     // v5: before per-style settings, every style shared one set: start each
     // style from it so nobody loses their choices.
-    styles[id] = parseStylePrefs(p, stylePrefsOf(out), version);
+    styles[id] = parseStylePrefs(p, { ...stylePrefsOf(out), camera: defaultCameraView(id) }, version);
   }
   out.styles = styles;
 
@@ -487,7 +495,15 @@ export function mergeWithDefaults(raw: unknown): PersistedSettings {
     if (typeof r.albumIntro === 'boolean') out.albumIntro = r.albumIntro;
   }
   if (typeof r.controllerOffered === 'boolean') out.controllerOffered = r.controllerOffered;
+  // ── v10 ──
+  // Depth views start in Planet (D101): a camera still on the old default (Glide) moves to Planet once.
+  if (version < 10) {
+    const isGlide = (c: CameraView): boolean => Math.abs(c.height - GLIDE_VIEW.height) < 0.01 && Math.abs(c.tilt - GLIDE_VIEW.tilt) < 0.01 && Math.abs(c.curve - GLIDE_VIEW.curve) < 0.01;
+    for (const [id, p] of Object.entries(out.styles)) if (p && isGlide(p.camera)) p.camera = defaultCameraView(id);
+    if (isGlide(out.camera)) out.camera = defaultCameraView(out.mode);
+  }
   out.filter = parseFilter(r.filter);
+  out.cameraAuto = (CAMERA_AUTO as readonly unknown[]).includes(r.cameraAuto) ? r.cameraAuto as CameraAuto : 'off';
   out.glow = out.styles[out.mode]?.glow ?? 1;
   return out;
 }
@@ -518,17 +534,17 @@ function clamp(v: number, lo: number, hi: number): number {
 export function stylePrefsOf(s: PersistedSettings): StylePrefs {
   return {
     paletteIndex: s.paletteIndex, customHue: s.customHue, autoDrift: s.autoDrift, driftPeriod: s.driftPeriod,
-    responsiveness: s.responsiveness, camera: { ...s.camera }, flatZoom: s.flatZoom, glow: s.glow,
+    responsiveness: s.responsiveness, camera: { ...s.camera }, flatZoom: s.flatZoom, glow: s.glow, options: {},
   };
 }
 
-/** Defaults for a style nobody has configured yet. */
-export function defaultStylePrefs(): StylePrefs {
-  return stylePrefsOf(DEFAULT_SETTINGS);
+/** Defaults for a style nobody has configured yet (its Depth camera starts in Planet). */
+export function defaultStylePrefs(style?: string): StylePrefs {
+  return { ...stylePrefsOf(DEFAULT_SETTINGS), camera: defaultCameraView(style) };
 }
 
 function parseStylePrefs(raw: unknown, fallback: StylePrefs, version: number): StylePrefs {
-  if (!raw || typeof raw !== 'object') return { ...fallback, camera: { ...fallback.camera } };
+  if (!raw || typeof raw !== 'object') return { ...fallback, camera: { ...fallback.camera }, options: { ...fallback.options } };
   const p = raw as Record<string, unknown>;
   const num = (v: unknown, lo: number, hi: number, d: number): number =>
     (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
@@ -546,5 +562,13 @@ function parseStylePrefs(raw: unknown, fallback: StylePrefs, version: number): S
     },
     flatZoom: num(p.flatZoom, FLAT_ZOOM_MIN, FLAT_ZOOM_MAX, fallback.flatZoom),
     glow: num(p.glow, GLOW_MIN, GLOW_MAX, 1),
+    options: parseOptions(p.options),
   };
+}
+
+function parseOptions(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (typeof v === 'number' && Number.isFinite(v) && k.length <= 32) out[k] = v;
+  return out;
 }

@@ -7,8 +7,9 @@
  * which crossfades to it over ~2.5 s, in step with the now-playing toast. The
  * cover never leaves the device.
  *
- * Falls back to the user's chosen palette when there is no cover, for ads, and
- * for grey or black-and-white covers. A new track from the same album changes
+ * Falls back to the user's chosen palette when there is no cover and for ads;
+ * a black-and-white cover gives a monochrome palette, a dark one a dark, moody
+ * palette (D101). A new track from the same album changes
  * nothing. A cover that disappears for a moment (between tracks) keeps its
  * colours for GRACE_MS before the fallback.
  */
@@ -31,7 +32,7 @@ export type AlbumStatus =
   | 'none'
   /** An advert. */
   | 'ad'
-  /** A grey or black-and-white cover. */
+  /** The cover couldn't be read (a black-and-white cover is a monochrome palette, D101). */
   | 'grey';
 
 export interface AlbumState {
@@ -87,7 +88,7 @@ export async function coverPixels(src: string): Promise<{ data: Uint8ClampedArra
   }
 }
 
-/** Extract a cover's palette in the browser (null: grey or unreadable). */
+/** Extract a cover's palette in the browser (null: unreadable; a grey cover is monochrome). */
 export async function paletteFromArt(src: string): Promise<Palette | null> {
   const px = await coverPixels(src);
   return px ? extractAlbum(px.data, px.width, px.height).palette : null;

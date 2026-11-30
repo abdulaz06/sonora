@@ -2,19 +2,25 @@
  * Album-art colours: the palette from the cover of what's playing.
  *
  * The cover is downscaled (the caller draws it at COVER_SIZE²), its pixels are
- * clustered in OKLab (k-means, deterministic start), and the clusters are
- * ranked by area × chroma with near-black, near-white and grey left out. The
- * dominant vivid colour becomes the primary; an analogous cover colour the
- * secondary; the most distinct second vivid hue the accent. The hues then go
- * through the same OKLCH rules as the presets and custom hue
- * (paletteFromCover: matched lightness, full chroma, olive / cyan bands), so
- * an album palette is never muddy, grey or blown out. A grey or black-and-white
- * cover gives null: the user's own palette stays.
+ * clustered in OKLab (k-means, deterministic start; the centre of the cover
+ * counts more than its edges, where the subject usually is), and the clusters
+ * are ranked with near-black, near-white and grey left out. Ranking follows
+ * Material's colour scoring (the one Android picks wallpaper colours with):
+ * a hue family's share of the cover (clusters of one hue merged, so an object
+ * in light and shadow counts once) against its chroma relative to a moderate
+ * target, so a big coloured area beats a tiny neon logo. The dominant vivid
+ * colour becomes the primary; an analogous cover colour the secondary; the most
+ * distinct second vivid hue the accent. The hues then go through the same OKLCH
+ * rules as the presets and custom hue (paletteFromCover: matched lightness,
+ * full chroma, olive / cyan bands), so an album palette is never muddy.
+ * A black-and-white or grey cover gives a monochrome palette (its greys, a faint
+ * tint kept); a mostly dark cover gives a dark, moody palette whose colour stays
+ * strong in the accent and highlights (D101).
  *
  * Pure (no DOM): the app and the tests feed it RGBA pixels.
  */
 
-import { paletteFromCover, type CoverHues, type Palette } from './color-engine';
+import { moodyPalette, paletteFromCover, paletteMono, type CoverHues, type Palette } from './color-engine';
 import { oklabToOklch, srgbToOklab, type OKLab, type OKLCH } from './oklch';
 
 // ── Tuning ──────────────────────────────────────────────────────
@@ -41,6 +47,19 @@ const HUE_MERGE = 16;
 const TINT_MEAN_C = 0.028;
 /** The accent must score at least this share of the primary's score. */
 const ACCENT_MIN_SCORE = 0.08;
+/** Scoring (Material's, in OKLCH terms): points per share of the cover, the chroma target, and points per unit
+ * of chroma below / above it. */
+const SCORE_SHARE = 70;
+const SCORE_C_TARGET = 0.11;
+const SCORE_C_BELOW = 44;
+const SCORE_C_ABOVE = 131;
+/** Centre weighting: a pixel at the corner counts this much less than one at the centre. */
+const EDGE_DOWN = 0.45;
+/** Dark mood: share of near-black pixels (L below DARK_MOOD_L) where it starts and where it's full. */
+const DARK_MOOD_L = 0.24;
+const DARK_MOOD: [number, number] = [0.45, 0.85];
+/** A grey cover's tint is kept from this mean chroma (below: pure greys). */
+const MONO_TINT_C = 0.008;
 
 export interface CoverColour {
   /** OKLCH of the cluster mean. */
@@ -59,27 +78,36 @@ export interface AlbumExtraction {
   /** Vivid hue groups, best score first. */
   vivid: CoverColour[];
   kind: 'vivid' | 'tinted' | 'grey';
+  /** How dark and moody the palette is (0..1: the share of near-black in the cover). */
+  mood: number;
   /** The cover hues used (null for a grey cover). */
   hues: CoverHues | null;
   palette: Palette | null;
 }
 
-/** Cluster and rank a cover's colours, and build its palette (null palette
- * when the cover is grey / black-and-white). `rgba` is width × height × 4. */
+/** Cluster and rank a cover's colours, and build its palette (null only when
+ * there's no usable image). `rgba` is width × height × 4. */
 export function extractAlbum(rgba: ArrayLike<number>, width: number, height: number): AlbumExtraction {
   const labs: OKLab[] = [];
+  const wts: number[] = [];
+  let total = 0, dark = 0;
   for (let i = 0; i < width * height; i++) {
     if (rgba[i * 4 + 3] < 128) continue;
-    labs.push(srgbToOklab([rgba[i * 4] / 255, rgba[i * 4 + 1] / 255, rgba[i * 4 + 2] / 255]));
+    const l = srgbToOklab([rgba[i * 4] / 255, rgba[i * 4 + 1] / 255, rgba[i * 4 + 2] / 255]);
+    const x = ((i % width) + 0.5) / width * 2 - 1, y = (Math.floor(i / width) + 0.5) / height * 2 - 1;
+    const w = 1 - EDGE_DOWN * Math.min(1, (x * x + y * y) / 2);
+    labs.push(l); wts.push(w); total += w;
+    if (l[0] < DARK_MOOD_L) dark += w;
   }
-  if (labs.length < 16) return { colours: [], vivid: [], kind: 'grey', hues: null, palette: null };
-  const clusters = kmeans(labs, K, ITERS);
+  if (labs.length < 16) return { colours: [], vivid: [], kind: 'grey', mood: 0, hues: null, palette: null };
+  const mood = smooth(DARK_MOOD[0], DARK_MOOD[1], dark / total);
+  const clusters = kmeans(labs, wts, K, ITERS);
   const colours: CoverColour[] = clusters
     .filter((c) => c.n > 0)
     .map((c) => {
       const lch = oklabToOklch(c.mean);
-      const share = c.n / labs.length;
-      return { lch, share, score: share * lch[1], neutral: isNeutral(lch) };
+      const share = c.n / total;
+      return { lch, share, score: scoreOf(share, lch[1]), neutral: isNeutral(lch) };
     })
     .sort((a, b) => b.share - a.share);
 
@@ -89,21 +117,32 @@ export function extractAlbum(rgba: ArrayLike<number>, width: number, height: num
 
   if (vivid.length) {
     const hues = pickHues(vivid);
-    return { colours, vivid, kind: 'vivid', hues, palette: paletteFromCover(hues) };
+    return { colours, vivid, kind: 'vivid', mood, hues, palette: moodyPalette(paletteFromCover(hues), mood, hues.accent) };
   }
-  // No vivid colour: a tinted cover keeps its hue, a grey one gives nothing.
-  let a = 0, b = 0, w = 0;
-  for (const l of labs) {
-    if (l[0] < DARK_L * 0.6 || l[0] > 0.97) continue;
-    a += l[1]; b += l[2]; w++;
-  }
+  // No vivid colour: a tinted cover keeps its hue; a grey one is monochrome (with any faint tint it has).
+  let a = 0, b = 0, w = 0, n = 0;
+  labs.forEach((l, i) => {
+    if (l[0] < DARK_L * 0.6 || l[0] > 0.97) return;
+    a += l[1] * wts[i]; b += l[2] * wts[i]; w += wts[i]; n++;
+  });
   const mean = w ? Math.hypot(a / w, b / w) : 0;
-  if (w >= labs.length * 0.2 && mean >= TINT_MEAN_C) {
-    const hue = ((Math.atan2(b / w, a / w) * 180) / Math.PI + 360) % 360;
+  const hue = w ? ((Math.atan2(b / w, a / w) * 180) / Math.PI + 360) % 360 : 0;
+  if (n >= labs.length * 0.2 && mean >= TINT_MEAN_C) {
     const hues: CoverHues = { primary: hue };
-    return { colours, vivid, kind: 'tinted', hues, palette: paletteFromCover(hues) };
+    return { colours, vivid, kind: 'tinted', mood, hues, palette: moodyPalette(paletteFromCover(hues), mood) };
   }
-  return { colours, vivid, kind: 'grey', hues: null, palette: null };
+  return { colours, vivid, kind: 'grey', mood, hues: null, palette: paletteMono(mean >= MONO_TINT_C ? hue : null, mean) };
+}
+
+/** Material's score in OKLCH terms: the share of the cover against chroma relative to a moderate target. */
+function scoreOf(share: number, chroma: number): number {
+  const s = SCORE_SHARE * share + (chroma - SCORE_C_TARGET) * (chroma < SCORE_C_TARGET ? SCORE_C_BELOW : SCORE_C_ABOVE);
+  return Math.max(1e-3, s);
+}
+
+function smooth(a: number, b: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
 function isNeutral([l, c]: OKLCH): boolean {
@@ -140,16 +179,16 @@ function mergeHues(list: CoverColour[]): CoverColour[] {
     // Hue follows the stronger member; lightness and chroma are averaged by area.
     g.lch = [(g.lch[0] * g.share + c.lch[0] * c.share) / s, (g.lch[1] * g.share + c.lch[1] * c.share) / s, g.lch[2]];
     g.share = s;
-    g.score = s * g.lch[1];
+    g.score = scoreOf(s, g.lch[1]);
   }
   return groups;
 }
 
 interface Cluster { mean: OKLab; n: number }
 
-/** k-means in OKLab, started deterministically (farthest-point from the mean
- * pixel), so the same cover always gives the same palette. */
-function kmeans(px: OKLab[], k: number, iters: number): Cluster[] {
+/** k-means in OKLab (pixels weighted), started deterministically (farthest-point
+ * from the mean pixel), so the same cover always gives the same palette. */
+function kmeans(px: OKLab[], wt: number[], k: number, iters: number): Cluster[] {
   const n = px.length;
   const cents: OKLab[] = [];
   let m: OKLab = [0, 0, 0];
@@ -182,8 +221,8 @@ function kmeans(px: OKLab[], k: number, iters: number): Cluster[] {
       }
       if (assign[i] !== best) moved++;
       assign[i] = best;
-      const s = sums[best];
-      s[0] += px[i][0]; s[1] += px[i][1]; s[2] += px[i][2]; s[3]++;
+      const s = sums[best], w = wt[i];
+      s[0] += px[i][0] * w; s[1] += px[i][1] * w; s[2] += px[i][2] * w; s[3] += w;
     }
     for (let c = 0; c < cents.length; c++) if (sums[c][3]) cents[c] = [sums[c][0] / sums[c][3], sums[c][1] / sums[c][3], sums[c][2] / sums[c][3]];
     if (it > 0 && moved === 0) break;

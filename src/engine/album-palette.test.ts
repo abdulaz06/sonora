@@ -29,13 +29,39 @@ describe('album palette: extraction', () => {
     }
   });
 
-  it('grey and black-and-white covers give no palette (the user’s palette stays)', () => {
-    expect(extractAlbum(cover(() => [0.5, 0.5, 0.5]), N, N).palette).toBeNull();
-    expect(extractAlbum(cover((x) => (x < 0.5 ? [0.02, 0.02, 0.02] : [0.96, 0.96, 0.96])), N, N).palette).toBeNull();
+  it('grey and black-and-white covers give a monochrome palette: exactly their greys (D101)', () => {
+    const mono = (r: ReturnType<typeof extractAlbum>): void => {
+      expect(r.kind).toBe('grey');
+      expect(r.palette).not.toBeNull();
+      const p = r.palette!;
+      for (const c of [p.bg, p.primary, p.secondary, p.accent, p.highlight]) expect(c[1], `${c}`).toBeLessThanOrEqual(0.026);
+      expect(p.bg[0]).toBeLessThan(0.2);
+      expect(p.highlight[0]).toBeGreaterThan(0.9);
+    };
+    mono(extractAlbum(cover(() => [0.5, 0.5, 0.5]), N, N));
+    const bw = extractAlbum(cover((x) => (x < 0.5 ? [0.02, 0.02, 0.02] : [0.96, 0.96, 0.96])), N, N);
+    mono(bw);
+    expect(bw.palette!.primary[1]).toBe(0);   // pure black and white: no tint at all
     // A photo-like grey gradient with noise.
-    const noisy = extractAlbum(cover((x, y) => { const v = 0.15 + 0.7 * x * y + 0.05 * Math.sin(x * 91 + y * 37); return [v, v * 1.01, v * 0.99]; }), N, N);
-    expect(noisy.palette).toBeNull();
-    expect(noisy.kind).toBe('grey');
+    mono(extractAlbum(cover((x, y) => { const v = 0.15 + 0.7 * x * y + 0.05 * Math.sin(x * 91 + y * 37); return [v, v * 1.01, v * 0.99]; }), N, N));
+  });
+
+  it('a mostly black cover with a red logo is dark and moody, and still clearly red (D101)', () => {
+    const r = extractAlbum(cover((x, y) => (Math.hypot(x - 0.5, y - 0.6) < 0.2 ? lch(0.55, 0.21, 27) : [0.02, 0.02, 0.025])), N, N);
+    expect(r.mood).toBeGreaterThan(0.8);
+    const p = r.palette!;
+    expect(near(p.primary[2], 27, 8)).toBe(true);
+    expect(p.primary[1]).toBeGreaterThan(0.15);
+    expect(near(p.accent[2], 27, 10), `accent ${p.accent}`).toBe(true);
+    expect(p.accent[1]).toBeGreaterThan(0.16);
+    expect(p.bg[0]).toBeLessThan(0.1);
+    // A bright cover of the same red is not moody.
+    expect(extractAlbum(cover(() => lch(0.6, 0.2, 27)), N, N).mood).toBe(0);
+  });
+
+  it('a big coloured area beats a tiny neon logo (Material-style scoring)', () => {
+    const r = extractAlbum(cover((x, y) => (Math.hypot(x - 0.8, y - 0.2) < 0.09 ? lch(0.65, 0.27, 330) : lch(0.55, 0.09, 230))), N, N);
+    expect(near(r.hues!.primary, 230, 6), `primary ${r.hues!.primary}`).toBe(true);
   });
 
   it('near-black and near-white backgrounds are ignored when the cover has colour', () => {

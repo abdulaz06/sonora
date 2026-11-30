@@ -45,7 +45,7 @@ export function albumInfo(web: boolean): InfoContent {
     body: [
       'sonora paints with the colours of the cover of what’s playing. When the track changes, the new album’s colours fade in over a couple of seconds; the next song from the same album keeps them.',
       web ? 'In the browser it reads the artwork inside the audio file you play (mp3, m4a, flac).' : 'It reads the cover your music app reports to Windows (Spotify, browsers, most players).',
-      'No cover, an advert, or a black-and-white cover: your own palette stays. Picking a palette by hand turns album colours off; the Album tile turns them back on. Colour drift pauses while a cover chooses the colours.',
+      'The colours come from the cover itself: a black-and-white cover turns the visual black and white, a dark cover keeps it dark with its colour in the highlights. No cover or an advert: your own palette stays. Picking a palette by hand turns album colours off; the Album tile turns them back on. Colour drift pauses while a cover chooses the colours.',
       'The cover never leaves your computer: it is read and analysed on this device only.',
     ],
     media: [{ src: mediaFor('explain-album-cover'), caption: 'the cover' }, { src: mediaFor('explain-album'), caption: 'its colours' }],

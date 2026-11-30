@@ -41,7 +41,14 @@ try {
   // Menu → detail → visual → menu.
   await page.goto(`${base}?fresh=1&onboarded=1&nolaunch=1&demo=1`);
   await page.waitForSelector('.scr-menu:not([hidden])');
-  check('eleven style cards', (await page.locator('.scard').count()) === 11);
+  // This suite runs the dev server, which exposes every registered art style.
+  const registered = await page.evaluate(async () => {
+    const { STYLES } = await import('/src/styles/registry.ts');
+    return STYLES.filter((style) => style.category === 'art').map((style) => style.label.toLowerCase());
+  });
+  const cards = await page.locator('.scard .name').allTextContents();
+  check('one named card per registered art style in order',
+    registered.length > 0 && new Set(cards).size === cards.length && JSON.stringify(cards) === JSON.stringify(registered));
   await page.click('.scard:nth-child(2)');
   await page.waitForSelector('.scr-detail:not([hidden])');
   check('detail opens for silk', (await page.textContent('.scr-detail .nm')) === 'silk');

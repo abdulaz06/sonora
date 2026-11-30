@@ -72,7 +72,12 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
     }
   };
   platform.setTraySetMode?.(s.setMode.on);
-  renderer.onEvent((e) => setMode.onEvent(e));
+  renderer.onEvent((e) => {
+    setMode.onEvent(e);
+    // Auto camera: a new song (and, set to drops, each drop) flies the Depth camera to another preset.
+    const auto = s.cameraAuto;
+    if ((auto === 'song' && e.type === 'trackChange') || (auto === 'drop' && (e.type === 'trackChange' || e.type === 'drop'))) ctl.shuffleCameraPreset();
+  });
   ctl.onLevel((level, frame) => { feedLevel(level); setMode.onFrame(frame); });
 
   // Real track changes from the media session tell the event layer (the

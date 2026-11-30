@@ -7,8 +7,8 @@
    "look": "circle",
    "view": null,
    "stills": {
-    "640": "aura-640.webp",
-    "1280": "aura-1280.webp"
+    "1920": "aura-1920.webp",
+    "640": "aura-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -28,14 +28,14 @@
    "look": "glow",
    "view": null,
    "stills": {
-    "1280": "echo-1280.webp",
+    "1920": "echo-1920.webp",
     "640": "echo-640.webp"
    },
    "loop": "echo.webm",
    "loopSeconds": 3,
    "source": {
     "track": "house-124",
-    "time": 53,
+    "time": 51,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -49,14 +49,35 @@
    "look": "glow",
    "view": null,
    "stills": {
-    "1280": "echo-glow-1280.webp",
+    "1920": "echo-glow-1920.webp",
     "640": "echo-glow-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
    "source": {
     "track": "house-124",
-    "time": 53,
+    "time": 62,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "echo-mask": {
+   "kind": "look",
+   "style": "echo",
+   "look": "mask",
+   "view": null,
+   "stills": {
+    "1920": "echo-mask-1920.webp",
+    "640": "echo-mask-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 62,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -70,7 +91,7 @@
    "look": "trace",
    "view": null,
    "stills": {
-    "1280": "echo-trace-1280.webp",
+    "1920": "echo-trace-1920.webp",
     "640": "echo-trace-640.webp"
    },
    "loop": null,
@@ -78,6 +99,27 @@
    "source": {
     "track": "house-124",
     "time": 53,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "echo-visor": {
+   "kind": "look",
+   "style": "echo",
+   "look": "visor",
+   "view": null,
+   "stills": {
+    "1920": "echo-visor-1920.webp",
+    "640": "echo-visor-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 30,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -125,6 +167,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-cam-glide-960.webp",
     "640": "explain-cam-glide-640.webp"
    },
    "loop": null,
@@ -145,6 +188,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-cam-horizon-960.webp",
     "640": "explain-cam-horizon-640.webp"
    },
    "loop": null,
@@ -165,6 +209,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-cam-overhead-960.webp",
     "640": "explain-cam-overhead-640.webp"
    },
    "loop": null,
@@ -185,6 +230,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-cam-planet-960.webp",
     "640": "explain-cam-planet-640.webp"
    },
    "loop": null,
@@ -205,6 +251,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-cam-valley-960.webp",
     "640": "explain-cam-valley-640.webp"
    },
    "loop": null,
@@ -225,6 +272,7 @@
    "look": "glow",
    "view": "flat",
    "stills": {
+    "960": "explain-drift-off-960.webp",
     "640": "explain-drift-off-640.webp"
    },
    "loop": null,
@@ -245,6 +293,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-filter-glyph-960.webp",
     "640": "explain-filter-glyph-640.webp"
    },
    "loop": null,
@@ -265,6 +314,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-filter-none-960.webp",
     "640": "explain-filter-none-640.webp"
    },
    "loop": null,
@@ -285,6 +335,7 @@
    "look": "glow",
    "view": "depth",
    "stills": {
+    "960": "explain-filter-reeded-960.webp",
     "640": "explain-filter-reeded-640.webp"
    },
    "loop": null,
@@ -305,6 +356,7 @@
    "look": "sumi",
    "view": "flat",
    "stills": {
+    "960": "explain-light-dark-960.webp",
     "640": "explain-light-dark-640.webp"
    },
    "loop": null,
@@ -325,6 +377,7 @@
    "look": "sumi",
    "view": "flat",
    "stills": {
+    "960": "explain-light-light-960.webp",
     "640": "explain-light-light-640.webp"
    },
    "loop": null,
@@ -345,6 +398,7 @@
    "look": "void",
    "view": null,
    "stills": {
+    "960": "explain-quality-high-960.webp",
     "640": "explain-quality-high-640.webp"
    },
    "loop": null,
@@ -365,6 +419,7 @@
    "look": "void",
    "view": null,
    "stills": {
+    "960": "explain-quality-low-960.webp",
     "640": "explain-quality-low-640.webp"
    },
    "loop": null,
@@ -385,6 +440,7 @@
    "look": "silk",
    "view": "flat",
    "stills": {
+    "960": "explain-resp-punchy-960.webp",
     "640": "explain-resp-punchy-640.webp"
    },
    "loop": "explain-resp-punchy.webm",
@@ -405,6 +461,7 @@
    "look": "silk",
    "view": "flat",
    "stills": {
+    "960": "explain-resp-smooth-960.webp",
     "640": "explain-resp-smooth-640.webp"
    },
    "loop": "explain-resp-smooth.webm",
@@ -425,14 +482,14 @@
    "look": "bubbles",
    "view": null,
    "stills": {
-    "1280": "glass-1280.webp",
+    "1920": "glass-1920.webp",
     "640": "glass-640.webp"
    },
    "loop": "glass.webm",
    "loopSeconds": 3,
    "source": {
     "track": "house-124",
-    "time": 51,
+    "time": 53,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -446,7 +503,7 @@
    "look": "bubbles",
    "view": null,
    "stills": {
-    "1280": "glass-bubbles-1280.webp",
+    "1920": "glass-bubbles-1920.webp",
     "640": "glass-bubbles-640.webp"
    },
    "loop": null,
@@ -467,14 +524,14 @@
    "look": "chrome",
    "view": null,
    "stills": {
-    "1280": "glass-chrome-1280.webp",
+    "1920": "glass-chrome-1920.webp",
     "640": "glass-chrome-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
    "source": {
     "track": "house-124",
-    "time": 56,
+    "time": 51,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -488,8 +545,29 @@
    "look": "fins",
    "view": null,
    "stills": {
-    "1280": "glass-fins-1280.webp",
+    "1920": "glass-fins-1920.webp",
     "640": "glass-fins-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 44,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "glass-slats": {
+   "kind": "look",
+   "style": "glass",
+   "look": "slats",
+   "view": null,
+   "stills": {
+    "1920": "glass-slats-1920.webp",
+    "640": "glass-slats-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -509,8 +587,8 @@
    "look": "soft",
    "view": null,
    "stills": {
-    "640": "halo-640.webp",
-    "1280": "halo-1280.webp"
+    "1920": "halo-1920.webp",
+    "640": "halo-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -530,8 +608,8 @@
    "look": "glow",
    "view": "depth",
    "stills": {
-    "640": "ink-640.webp",
-    "1280": "ink-1280.webp"
+    "1920": "ink-1920.webp",
+    "640": "ink-640.webp"
    },
    "loop": "ink.webm",
    "loopSeconds": 4,
@@ -551,8 +629,8 @@
    "look": "glow",
    "view": "depth",
    "stills": {
-    "640": "ink-glow-640.webp",
-    "1280": "ink-glow-1280.webp"
+    "1920": "ink-glow-1920.webp",
+    "640": "ink-glow-640.webp"
    },
    "loop": "ink-glow.webm",
    "loopSeconds": 4,
@@ -572,8 +650,8 @@
    "look": "marble",
    "view": "depth",
    "stills": {
-    "640": "ink-marble-640.webp",
-    "1280": "ink-marble-1280.webp"
+    "1920": "ink-marble-1920.webp",
+    "640": "ink-marble-640.webp"
    },
    "loop": "ink-marble.webm",
    "loopSeconds": 4,
@@ -593,8 +671,8 @@
    "look": "sumi",
    "view": "depth",
    "stills": {
-    "640": "ink-sumi-640.webp",
-    "1280": "ink-sumi-1280.webp"
+    "1920": "ink-sumi-1920.webp",
+    "640": "ink-sumi-640.webp"
    },
    "loop": "ink-sumi.webm",
    "loopSeconds": 4,
@@ -614,8 +692,8 @@
    "look": "glow",
    "view": "depth",
    "stills": {
-    "640": "ink-view-depth-640.webp",
-    "1280": "ink-view-depth-1280.webp"
+    "1920": "ink-view-depth-1920.webp",
+    "640": "ink-view-depth-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -635,8 +713,8 @@
    "look": "glow",
    "view": "flat",
    "stills": {
-    "640": "ink-view-flat-640.webp",
-    "1280": "ink-view-flat-1280.webp"
+    "1920": "ink-view-flat-1920.webp",
+    "640": "ink-view-flat-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -1916,14 +1994,14 @@
    "look": "silk",
    "view": "flat",
    "stills": {
-    "640": "silk-640.webp",
-    "1280": "silk-1280.webp"
+    "1920": "silk-1920.webp",
+    "640": "silk-640.webp"
    },
    "loop": "silk.webm",
    "loopSeconds": 4,
    "source": {
     "track": "house-124",
-    "time": 47.5,
+    "time": 51,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -1937,14 +2015,14 @@
    "look": "helix",
    "view": "flat",
    "stills": {
-    "1280": "silk-helix-1280.webp",
+    "1920": "silk-helix-1920.webp",
     "640": "silk-helix-640.webp"
    },
    "loop": "silk-helix.webm",
    "loopSeconds": 3,
    "source": {
     "track": "house-124",
-    "time": 48,
+    "time": 56,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -1958,14 +2036,14 @@
    "look": "helix",
    "view": "depth",
    "stills": {
-    "1280": "silk-helix-depth-1280.webp",
+    "1920": "silk-helix-depth-1920.webp",
     "640": "silk-helix-depth-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
    "source": {
     "track": "house-124",
-    "time": 62,
+    "time": 56,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -1979,8 +2057,8 @@
    "look": "silk",
    "view": "depth",
    "stills": {
-    "640": "silk-view-depth-640.webp",
-    "1280": "silk-view-depth-1280.webp"
+    "1920": "silk-view-depth-1920.webp",
+    "640": "silk-view-depth-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -2000,8 +2078,8 @@
    "look": "silk",
    "view": "flat",
    "stills": {
-    "640": "silk-view-flat-640.webp",
-    "1280": "silk-view-flat-1280.webp"
+    "1920": "silk-view-flat-1920.webp",
+    "640": "silk-view-flat-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -2021,8 +2099,8 @@
    "look": "void",
    "view": null,
    "stills": {
-    "640": "voyage-640.webp",
-    "1280": "voyage-1280.webp"
+    "1920": "voyage-1920.webp",
+    "640": "voyage-640.webp"
    },
    "loop": "voyage.webm",
    "loopSeconds": 4,
@@ -2042,7 +2120,7 @@
    "look": "city",
    "view": null,
    "stills": {
-    "1280": "voyage-city-1280.webp",
+    "1920": "voyage-city-1920.webp",
     "640": "voyage-city-640.webp"
    },
    "loop": "voyage-city.webm",
@@ -2063,7 +2141,7 @@
    "look": "ocean",
    "view": null,
    "stills": {
-    "1280": "voyage-ocean-1280.webp",
+    "1920": "voyage-ocean-1920.webp",
     "640": "voyage-ocean-640.webp"
    },
    "loop": "voyage-ocean.webm",
@@ -2084,8 +2162,8 @@
    "look": "void",
    "view": null,
    "stills": {
-    "640": "voyage-void-640.webp",
-    "1280": "voyage-void-1280.webp"
+    "1920": "voyage-void-1920.webp",
+    "640": "voyage-void-640.webp"
    },
    "loop": "voyage-void.webm",
    "loopSeconds": 2.5,
@@ -2105,8 +2183,8 @@
    "look": "warp",
    "view": null,
    "stills": {
-    "640": "warp-640.webp",
-    "1280": "warp-1280.webp"
+    "1920": "warp-1920.webp",
+    "640": "warp-640.webp"
    },
    "loop": "warp.webm",
    "loopSeconds": 4,
@@ -2126,8 +2204,8 @@
    "look": "ground",
    "view": "flat",
    "stills": {
-    "640": "wisp-640.webp",
-    "1280": "wisp-1280.webp"
+    "1920": "wisp-1920.webp",
+    "640": "wisp-640.webp"
    },
    "loop": "wisp.webm",
    "loopSeconds": 4,
@@ -2147,8 +2225,8 @@
    "look": "ground",
    "view": "depth",
    "stills": {
-    "640": "wisp-ground-640.webp",
-    "1280": "wisp-ground-1280.webp"
+    "1920": "wisp-ground-1920.webp",
+    "640": "wisp-ground-640.webp"
    },
    "loop": "wisp-ground.webm",
    "loopSeconds": 4,
@@ -2168,8 +2246,8 @@
    "look": "tunnel",
    "view": "depth",
    "stills": {
-    "640": "wisp-tunnel-640.webp",
-    "1280": "wisp-tunnel-1280.webp"
+    "1920": "wisp-tunnel-1920.webp",
+    "640": "wisp-tunnel-640.webp"
    },
    "loop": "wisp-tunnel.webm",
    "loopSeconds": 4,
@@ -2189,8 +2267,8 @@
    "look": "ground",
    "view": "depth",
    "stills": {
-    "640": "wisp-view-depth-640.webp",
-    "1280": "wisp-view-depth-1280.webp"
+    "1920": "wisp-view-depth-1920.webp",
+    "640": "wisp-view-depth-640.webp"
    },
    "loop": null,
    "loopSeconds": null,
@@ -2210,8 +2288,8 @@
    "look": "ground",
    "view": "flat",
    "stills": {
-    "640": "wisp-view-flat-640.webp",
-    "1280": "wisp-view-flat-1280.webp"
+    "1920": "wisp-view-flat-1920.webp",
+    "640": "wisp-view-flat-640.webp"
    },
    "loop": null,
    "loopSeconds": null,

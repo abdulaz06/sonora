@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PALETTES } from '../engine/color-engine';
 import { capIsEven, DEFAULT_SETTINGS, fpsCapChoices, mergeWithDefaults, migratePaletteIndex, SETTINGS_VERSION } from './settings';
+import { optionValue, STYLE_OPTIONS } from '../styles/visual-style';
 
 describe('settings migration', () => {
   it('fresh install: defaults, first run pending', () => {
@@ -30,6 +31,36 @@ describe('settings migration', () => {
     expect(s.audioDeviceName).toBe('Speakers (Realtek(R) Audio)');
   });
 
+  it('v10: Depth cameras still on the old default (Glide) start in Planet; chosen views stay', () => {
+    const glide = { height: 0.22, tilt: 0.18, curve: 0 };
+    const valley = { height: 0.3, tilt: 0.2, curve: -0.7 };
+    const s = mergeWithDefaults({
+      settingsVersion: 9, mode: 'ink', camera: glide,
+      styles: { ink: { camera: glide }, silk: { camera: glide }, wisp: { camera: valley } },
+    });
+    expect(s.camera).toEqual({ height: 0.6, tilt: 0.75, curve: 1 });
+    expect(s.styles.ink?.camera).toEqual({ height: 0.6, tilt: 0.75, curve: 1 });
+    expect(s.styles.silk?.camera).toEqual({ height: 0.9, tilt: 0.73, curve: 1 });   // Silk's own Planet
+    expect(s.styles.wisp?.camera).toEqual(valley);
+    // Fresh installs start in Planet too.
+    expect(mergeWithDefaults({ settingsVersion: SETTINGS_VERSION }).camera).toEqual({ height: 0.6, tilt: 0.75, curve: 1 });
+  });
+
+  it('style options (D102): kept per style, numbers only; absent means the default', () => {
+    const s = mergeWithDefaults({
+      settingsVersion: SETTINGS_VERSION, mode: 'echo',
+      styles: { echo: { options: { glow: 0.6, moveEvery: 12, junk: 'x', bad: Number.NaN } }, ink: {} },
+    });
+    expect(s.styles.echo?.options).toEqual({ glow: 0.6, moveEvery: 12 });
+    expect(s.styles.ink?.options).toEqual({});
+    const echo = STYLE_OPTIONS.echo!;
+    const glow = echo.find((o) => o.key === 'glow')!, every = echo.find((o) => o.key === 'moveEvery')!;
+    expect(optionValue(glow, s.styles.echo?.options)).toBe(0.6);
+    expect(optionValue(every, { moveEvery: 99 })).toBe(every.max);   // clamped
+    expect(optionValue(every, undefined)).toBe(10);                  // the default: every 10 s
+    expect(every.min).toBe(10);
+  });
+
   it('v4 retired ids map to the current lineup', () => {
     expect(mergeWithDefaults({ settingsVersion: 4, mode: 'strands', variants: { strands: 'wisp' } }).mode).toBe('wisp');
     expect(mergeWithDefaults({ settingsVersion: 4, mode: 'fractal' }).mode).toBe('voyage');
@@ -45,9 +76,9 @@ describe('settings migration', () => {
       },
     };
     const s = mergeWithDefaults(v5);
-    // v9 added glow (1 = as designed) to every style.
-    expect(s.styles.ink).toEqual({ ...v5.styles.ink, glow: 1 });
-    expect(s.styles.silk).toEqual({ ...v5.styles.silk, glow: 1 });
+    // v9 added glow (1 = as designed) to every style; style options start empty (every option at its default).
+    expect(s.styles.ink).toEqual({ ...v5.styles.ink, glow: 1, options: {} });
+    expect(s.styles.silk).toEqual({ ...v5.styles.silk, glow: 1, options: {} });
     expect(s.quality).toBe('high');
     expect(s.fpsCap).toBe(144);
     expect(s.onboarded).toBe(true);

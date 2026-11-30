@@ -110,7 +110,11 @@ export function select(opts: SelectOption[], value: string, onChange: (v: string
 }
 
 // ── Media: still with an optional loop that plays on demand ─────
-export interface MediaSrc { still: string; stillSmall?: string; loop?: string; alt?: string }
+export interface MediaSrc {
+  still: string; stillSmall?: string; loop?: string; alt?: string;
+  /** Pixel widths of `still` / `stillSmall`: with both, the browser picks per screen density (srcset). */
+  stillW?: number; stillSmallW?: number;
+}
 export interface Media { el: HTMLDivElement; play(): void; stop(): void; set(src: MediaSrc): void }
 export function media(src: MediaSrc, opts: { large?: boolean; eager?: boolean } = {}): Media {
   const el = h('div', { class: 's-media' });
@@ -122,6 +126,10 @@ export function media(src: MediaSrc, opts: { large?: boolean; eager?: boolean } 
     cur = s;
     img = h('img', { alt: s.alt ?? '', decoding: 'async', loading: opts.eager ? 'eager' : 'lazy', draggable: 'false', fetchpriority: opts.large && opts.eager ? 'high' : null });
     img.src = !opts.large && s.stillSmall ? s.stillSmall : s.still;
+    if (s.stillSmall && s.stillW && s.stillSmallW && s.stillW > s.stillSmallW) {
+      img.srcset = `${s.stillSmall} ${s.stillSmallW}w, ${s.still} ${s.stillW}w`;
+      img.sizes = opts.large ? '60vw' : '30vw';
+    }
     video = null;
     el.replaceChildren(img);
     if (wantPlay) play();

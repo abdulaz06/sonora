@@ -27,6 +27,7 @@ uniform float u_warp_amp;    // melt amplitude (world units)
 uniform float u_warp_freq;
 uniform float u_twist;       // fractal corkscrew (rad per world unit ahead of the camera)
 uniform float u_lip;         // distance-bound correction for the bending
+uniform vec4 u_frac_xf;      // the fractal's place in the world: offset xyz, scale w (it swells in wide shots, D101)
 // Backdrop
 uniform int u_backdrop;      // 0 Void, 1 City, 2 Ocean
 uniform float u_land_r;      // cylinder radius
@@ -114,7 +115,9 @@ vec3 bend(vec3 p) {
   return p + u_warp_amp * sin(p.yzx * u_warp_freq + vec3(u_time * 0.35, u_time * 0.29, u_time * 0.41));
 }
 
-float de(vec3 p) { return deIt(bend(p), u_iters) * u_lip; }
+// World → the fractal's own space (scaled about its lifted centre).
+vec3 fracSpace(vec3 p) { return (p - u_frac_xf.xyz) / u_frac_xf.w; }
+float de(vec3 p) { return deIt(fracSpace(bend(p)), u_iters) * u_lip * u_frac_xf.w; }
 
 // Stone colour (palette overhaul, D67): how much of the albedo is palette
 // colour, how far its value is normalised, the value it is normalised to.
@@ -192,7 +195,7 @@ void main() {
       float h1 = 0.015 + t * 0.03, h2 = 0.05 + t * 0.1;
       ao *= clamp(0.3 + 0.35 * (de(p + n * h1) / h1 + de(p + n * h2) / h2), 0.0, 1.0);
     }
-    vec4 tr = trap(bend(p));
+    vec4 tr = trap(fracSpace(bend(p)));
     float edge = min(tr.x, min(tr.y, tr.z));
     float band = clamp(sqrt(tr.w), 0.0, 1.0);
     // Bands pick between the two core colours with a chroma-keeping blend

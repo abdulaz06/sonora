@@ -16,7 +16,7 @@ import type { QualityPreset } from '../engine/quality';
 import type { Renderer } from '../engine/renderer';
 import { defaultSettings, type PersistedSettings } from '../ipc/settings';
 import { getStyle } from '../styles/registry';
-import type { LightMode, StyleId } from '../styles/visual-style';
+import { optionValue, STYLE_OPTIONS, type LightMode, type StyleId } from '../styles/visual-style';
 
 export interface Proxy {
   ctl: Controller;
@@ -113,6 +113,10 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
     setShowFps: (on: boolean) => call('setShowFps', on),
     setFilter: (f) => call('setFilter', f),
     cycleCameraPreset: () => call('cycleCameraPreset'),
+    shuffleCameraPreset: () => call('shuffleCameraPreset'),
+    setCameraAuto: (m) => call('setCameraAuto', m),
+    setStyleOption: (k: string, v: number) => call('setStyleOption', k, v),
+    styleOption: (k: string) => { const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === k); return o ? optionValue(o, settings.styles[settings.mode]?.options) : 0; },
     toggleDebug: () => undefined,
     setCanvasInput: () => undefined,
   };

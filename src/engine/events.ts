@@ -183,6 +183,14 @@ export class EventDetector {
   }
 
   /** Remove and return events detected since the last drain. */
+  /** Tooling (the reel renderer): mark an event now as if it had been detected: a trailer marks the song's drop
+   * where the music has one but the detector, live, would only find it with more of the song behind it. */
+  force(type: 'drop' | 'build' | 'breakdown'): void {
+    if (type === 'drop') { this.lastDrop = this.time; this.inBuild = false; this.inBreakdown = false; this.emit('drop', 1); }
+    else if (type === 'build') { this.inBuild = true; this.buildStart = this.time; this.emit('build', 0.8); }
+    else { this.inBreakdown = true; this.emit('breakdown', 0.8); }
+  }
+
   drain(): SonoraEvent[] {
     if (this.queue.length === 0) return EMPTY;
     const q = this.queue;

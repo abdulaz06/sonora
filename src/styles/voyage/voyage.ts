@@ -87,14 +87,16 @@ const WORLD_TAPS: Record<QualityLevel, { waves: number; shadow: number; ao: numb
 const TEX_FADE_S = 0.6;
 /** Wide shots: after this long without one (s), a calm moment also pulls out. */
 const VISTA_IDLE_S = 60;
-/** Exit: give up flying out after this long and cut (s); "outside" = |p|∞ beyond. */
-const EXIT_MAX_S = 6;
+/** Exit: give up flying out after this long and stay inside (no cut: D101) (s); "outside" = |p|∞ beyond. */
+const EXIT_MAX_S = 12;
 const OUTSIDE = 4.5;
-/** Exit flight speed multiplier (a purposeful fly-out, even in a breakdown). */
+/** Exit flight speed multiplier (a purposeful fly-out, even in a breakdown), and the least it flies (m/s), reached over EXIT_RAMP_S
+ * (in a quiet breakdown the clearance-relative speed covered barely a metre in the time: every wide shot ended as a cut). */
 const EXIT_SPEED = 3.5;
-/** Vista: ease-in time, orbit radius and height, look-down-the-axis target. */
+const EXIT_MIN_V = 0.9;
+const EXIT_RAMP_S = 1.2;
+/** Vista: ease-in time, camera height and look-down-the-axis target (Ocean). */
 const VISTA_EASE = 3.5;
-const VISTA_R = 13;
 const VISTA_Y = -1.5;
 const VISTA_LOOK: Vec3 = [0, -3, 55];
 /** Vista ends when the music picks up (intensity this far above where it
@@ -111,8 +113,18 @@ const LOOKUP_Y = -2.5;
 const LOOKUP_Z = -28;
 /** Where on the ceiling (z) the look-up shot aims: the featured district sits around z = 0. */
 const LOOKUP_AIM_Z = 6;
-/** Void shot: orbit radius around the fractal. */
-const FRACTAL_R = 13;
+/** Wide shots: the fractal swells to FRAC_SWELL × over FRAC_GROW_TAU (s) and lifts by FRAC_LIFT (m) so it never meets the
+ * ground; it shrinks back as the camera returns (FRAC_RETURN_TAU) or dives in (FRAC_DIVE_TAU) (D101: huge, coming at you). */
+const FRAC_SWELL = 1.8;
+const FRAC_LIFT = 1.6;
+const FRAC_GROW_TAU = 2.4;
+const FRAC_RETURN_TAU = 0.45;
+const FRAC_DIVE_TAU = 0.2;
+/** The fractal's half size (m) at scale 1; its corners reach √3 × that. Wide-shot cameras keep FRAC_MARGIN (m) past the corners. */
+const FRAC_HALF = 4.5;
+const FRAC_MARGIN = 1.7;
+/** Void shot: the camera starts this much further (m) and creeps in over the shot (the fractal comes at you). */
+const FRACTAL_CREEP = 4;
 /** Dive back in (s) and the wide-shot field of view (deg). */
 const DIVE_IN_S = 1.0;
 const FOV_VISTA = 72;
@@ -146,6 +158,8 @@ for (let i = 1; i <= 8; i++) {
   const h = (b: number): number => { let f = 1, r = 0, n = i; while (n > 0) { f /= b; r += f * (n % b); n = Math.floor(n / b); } return r; };
   HALTON.push([h(2) - 0.5, h(3) - 0.5]);
 }
+
+const smooth01 = (x: number): number => x * x * (3 - 2 * x);
 
 export function createVoyageStyle(deps: StyleDeps): VisualStyle {
   const { gl, quadVAO } = deps;
@@ -248,6 +262,9 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
   let vistaFrom: { pos: Vec3; fwd: Vec3 } = { pos: [0, 0, 0], fwd: [0, 0, 1] };
   let vistaAngle = 0;
   let diveFrom: Vec3 = [0, 0, 0];
+  /** The fractal's scale in the world (1 inside; it swells in wide shots) and its lift. */
+  let fracS = 1;
+  const fracLift = (): number => FRAC_LIFT * (fracS - 1) / (FRAC_SWELL - 1);
   let diveTo: Vec3 = [0, 0, 0];
 
   function setMode(m: Mode): void { mode = m; modeT = 0; }
@@ -282,18 +299,26 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
   /** Wide-shot camera position / look target / up hint at time t into the shot. */
   function vistaPose(t: number): { p: Vec3; look: Vec3; upHint: Vec3 } {
     const a = vistaAngle + t * 0.035;
+    // Every shot keeps the (swelling) fractal close and big in the frame, seen from low down so it towers.
+    const h = FRAC_HALF * fracS, lift = fracLift();
+    const clear = Math.sqrt(3) * h + FRAC_MARGIN;
     if (shot === 'lookup') {
-      // Beside the fractal, looking up at the city hanging overhead.
       // Back down the axis from the fractal, looking up at an angle so the
       // towers overhead show in profile, hanging down, past the fractal.
-      const p: Vec3 = [Math.cos(a * 0.6) * LOOKUP_R, LOOKUP_Y + 0.6 * Math.sin(t * 0.2), LOOKUP_Z + Math.sin(a * 0.6) * 2];
-      return { p, look: [p[0] * 0.2, LAND_R * 2 - LAND_FLOOR - 6, LOOKUP_AIM_Z], upHint: [0, 0, 1] };
+      const z = Math.min(LOOKUP_Z * 0.45, -(clear + 2.5));
+      // Aimed so the fractal fills the lower frame and the city wraps overhead.
+      const p: Vec3 = [Math.cos(a * 0.6) * LOOKUP_R * 0.8, LOOKUP_Y + 0.6 * Math.sin(t * 0.2), z + Math.sin(a * 0.6) * 2];
+      return { p, look: [p[0] * 0.2, lift + 1.3 * h, LOOKUP_AIM_Z * 0.3], upHint: [0, 1, 0] };
     }
     if (shot === 'fractal') {
-      const p: Vec3 = [Math.cos(a) * FRACTAL_R, 1.5 + 1.5 * Math.sin(t * 0.13), Math.sin(a) * FRACTAL_R];
-      return { p, look: [0, 0, 0], upHint: [0, 1, 0] };
+      // Low orbit just past the corners, creeping in: its edges sweep by overhead.
+      const r = clear + FRACTAL_CREEP * (1 - smooth01(Math.min(1, t / 9)));
+      const p: Vec3 = [Math.cos(a) * r, lift - 0.3 * h + 0.25 * h * Math.sin(t * 0.13), Math.sin(a) * r];
+      return { p, look: [0, lift + 0.15 * h, 0], upHint: [0, 1, 0] };
     }
-    const p: Vec3 = [Math.cos(a) * VISTA_R, VISTA_Y + 1.2 * Math.sin(t * 0.11), Math.sin(a) * VISTA_R * 0.7 - 4];
+    // Ocean: behind the fractal, off to one side, looking down the axis at the swells past it.
+    const side = Math.sin(a * 2) >= 0 ? 1 : -1;
+    const p: Vec3 = [side * (h * 1.05 + FRAC_MARGIN) + Math.cos(a) * 1.5, Math.min(VISTA_Y + 1.2 * Math.sin(t * 0.11), lift - 0.35 * h), -(clear + 3) + Math.sin(a) * 2];
     return { p, look: [VISTA_LOOK[0] * 0.3 + p[0] * 0.2, VISTA_LOOK[1], VISTA_LOOK[2]], upHint: [0, 1, 0] };
   }
 
@@ -403,7 +428,8 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
     dive *= Math.exp(-dt / DIVE_TAU);
     barrelT += dt;
     flashEnv *= Math.exp(-dt / 0.22);
-    const fogT = mode === 'vista' ? 0.05 : es.section === 'breakdown' ? 0.3 : 0.14;
+    // Wide shots: thin air, so the (swollen, distant) fractal reads clearly against the world.
+    const fogT = mode === 'vista' ? 0.012 : es.section === 'breakdown' ? 0.3 : 0.14;
     fogS += (fogT - fogS) * expApproach(dt, 1.2);
   }
 
@@ -481,9 +507,15 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
         const outside = Math.max(Math.abs(pos[0]), Math.abs(pos[1]), Math.abs(pos[2])) > OUTSIDE;
         if (pickup) { path.setGoal(null); lastVista = time; setMode('inside'); }
         else if (outside) startVista(false);
-        else if (modeT > EXIT_MAX_S) startVista(true);
+        // No way out in time: stay inside (never a cut) and try again in a while.
+        else if (modeT > EXIT_MAX_S) { path.setGoal(null); lastVista = time - VISTA_IDLE_S * 0.5; trailPos.length = 0; trailFwd.length = 0; setMode('inside'); }
       }
       if (mode === 'vista' && (pickup || modeT > (vistaIdle ? VISTA_IDLE_HOLD : VISTA_MAX))) startReturn();
+      // The fractal swells while we're out, and is back to its own size before the camera reaches it.
+      const swellTo = mode === 'vista' ? FRAC_SWELL : 1;
+      const swellTau = mode === 'vista' ? FRAC_GROW_TAU : mode === 'dive' ? FRAC_DIVE_TAU : FRAC_RETURN_TAU;
+      fracS += (swellTo - fracS) * expApproach(dt, swellTau);
+      if (mode === 'inside' || mode === 'exit') fracS = 1;
       if (mode === 'vista' || mode === 'dive' || mode === 'return') {
         flyScripted(ctx, dt);
         return;
@@ -495,7 +527,8 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
       const clear = clamp(path.de(pos), sp.clearance * 0.2, sp.clearance * 3);
       const speed = clear * (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * ctx.intensitySmoothed + 0.8 * es.buildProgress)
         * (0.3 + 0.7 * fade) * (mode === 'exit' ? EXIT_SPEED : es.section === 'breakdown' ? 0.6 : 1) * (1 + DIVE_SPEED * dive);
-      path.advance(speed * dt);
+      const exitFloor = mode === 'exit' ? EXIT_MIN_V * smooth01(Math.min(1, modeT / EXIT_RAMP_S)) : 0;
+      path.advance(Math.max(speed, exitFloor) * dt);
       const onPath = path.sample(0);
       // Safety: if the warping walls come too close, ease away.
       const here: Vec3 = [onPath[0] + safe[0], onPath[1] + safe[1], onPath[2] + safe[2]];
@@ -580,7 +613,7 @@ export function createVoyageStyle(deps: StyleDeps): VisualStyle {
       setUniforms(gl, march, {
         u_res: [L.w, L.h], u_jitter: jit, u_cam_pos: pos, u_cam_right: right, u_cam_up: camUp, u_cam_fwd: fwd,
         u_tan_half: tan, u_aspect: aspect,
-        u_warp_amp: params.warpAmp ?? 0, u_warp_freq: WARP_FREQ, u_lip: params.lip ?? 1,
+        u_warp_amp: params.warpAmp ?? 0, u_warp_freq: WARP_FREQ, u_lip: params.lip ?? 1, u_frac_xf: [0, fracLift(), 0, fracS],
         u_twist: (TWIST_BASE + TWIST_BEAT * twistEnv * (0.6 + 0.8 * ctx.responsiveness)) * twistSign,
         u_backdrop: BACKDROP_INDEX[backdrop], u_land_tex: landTex ? landTex.tex[0] : H.read.tex[0], u_zspan: LAND_ZSPAN, u_land_fog: LAND_FOG,
         u_land_r: LAND_R, u_land_cy: LAND_R - LAND_FLOOR, u_land_steps: LAND_STEPS[quality.level],

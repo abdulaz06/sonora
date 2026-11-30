@@ -27,7 +27,7 @@ import type { GenerativeState } from '../engine/generative';
 import type { QualityParams } from '../engine/quality';
 import { SHOW_12 } from '../app/release';
 
-export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'stage' | 'cymatics' | 'glass' | 'cover' | 'echo' | 'aura' | 'halo';
+export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -60,25 +60,18 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
     { id: 'city', label: 'City' },
     { id: 'ocean', label: 'Ocean' },
   ],
-  stage: [
-    { id: 'club', label: 'Club', lightCapable: false },
-    { id: 'arena', label: 'Arena', lightCapable: false },
-    { id: 'cathedral', label: 'Cathedral', lightCapable: false },
-  ],
-  cymatics: [
-    { id: 'stone', label: 'Stone', lightCapable: false },
-    { id: 'sand', label: 'Sand', lightCapable: false },
-    { id: 'liquid', label: 'Liquid', lightCapable: false },
-  ],
   glass: [
     { id: 'bubbles', label: 'Bubbles', lightCapable: false },
     { id: 'fins', label: 'Fins', lightCapable: false },
+    { id: 'slats', label: 'Slats', lightCapable: false },
     { id: 'chrome', label: 'Chrome', lightCapable: false },
   ],
-  cover: [{ id: 'cover', label: 'Cover', defaultLight: true }],
   echo: [
     { id: 'glow', label: 'Glow' },
     { id: 'trace', label: 'Trace', defaultLight: true },
+    // The android: a suited figure in one of two robot helmets (D102, D103).
+    { id: 'visor', label: 'Visor', lightCapable: false },
+    { id: 'mask', label: 'Mask', lightCapable: false },
   ],
   aura: [
     { id: 'circle', label: 'Circle' },
@@ -90,6 +83,48 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
     { id: 'sharp', label: 'Sharp' },
   ],
 };
+
+/** A style's own setting, shown as a slider in the settings sheet and the controller (D102). */
+export interface StyleOption {
+  key: string;
+  label: string;
+  /** One or two sentences for the info button. */
+  info: string;
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+  ends: [string, string];
+  /** Shown beside the label: the value with this unit ('s', '%' of the default). */
+  unit?: 's' | '%';
+  /** Only for these looks (all when absent). */
+  looks?: string[];
+}
+
+/** Per-style settings (D102). */
+export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
+  echo: [
+    { key: 'glow', label: 'Glow', info: 'How much light pours off the dancer: its glowing body, the smear it leaves and the bloom. All the way down is crisp lines of light only.',
+      min: 0, max: 1.5, step: 0.05, default: 0.3, ends: ['crisp', 'glowing'], unit: '%', looks: ['glow', 'visor', 'mask'] },
+    { key: 'moveEvery', label: 'Move changes', info: 'How often the dancer moves on to a new move. It always flows into the next one on the beat; slower is every 32 beats.',
+      min: 10, max: 16, step: 1, default: 10, ends: ['every 10 s', 'every 32 beats'], unit: 's' },
+  ],
+};
+
+/** A style's options for a look, and an option's value from stored values (clamped, else its default). */
+export function optionsFor(id: StyleId, look?: string): StyleOption[] {
+  return (STYLE_OPTIONS[id] ?? []).filter((o) => !o.looks || !look || o.looks.includes(look));
+}
+export function optionValue(o: StyleOption, stored: Record<string, number> | undefined): number {
+  const v = stored?.[o.key];
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(o.min, Math.min(o.max, v)) : o.default;
+}
+/** An option's value as shown beside its label. */
+export function optionText(o: StyleOption, v: number): string {
+  return o.unit === 's' ? `every ${Math.round(v)} s` : o.unit === '%' ? `${Math.round(v * 100)}%` : String(Math.round(v * 100) / 100);
+}
+/** Slider units: whole steps (a 0.05 step becomes 1 of 100). */
+export const optionScale = (o: StyleOption): number => (o.step < 1 ? Math.round(1 / Math.min(o.step, 0.01)) : 1);
 
 /** Shared dependencies handed to a style at construction time. */
 export interface StyleDeps {
@@ -197,6 +232,8 @@ export interface VisualStyle {
   setQuality?(q: QualityParams): void;
   setVariant?(id: string): void;
   getVariant?(): string;
+  /** The style's own settings (STYLE_OPTIONS), by key. */
+  setOption?(key: string, value: number): void;
   /** Classic Aura only. */
   setRingCount?(n: number): void;
   getRingCount?(): number;
@@ -214,8 +251,6 @@ export interface StyleDescriptor {
   supportsDepth: boolean;
   /** Depth on by default when supported. */
   defaultDepth: boolean;
-  /** Per-style views for camera presets (by preset id), e.g. Silk's Planet. */
-  cameraPresets?: Partial<Record<string, { height: number; tilt: number; curve: number }>>;
   /** How much the Glyph filter adds its own kick lift (0–1, default 0): for styles whose kick light
    * is subtle, so the character grid would hide it. Styles that already flash on kicks leave it off
    * (doubling their swings fails the flicker gate). */

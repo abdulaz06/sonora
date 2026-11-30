@@ -14,7 +14,7 @@ try {
   p.on('pageerror', (e) => console.log('  [page exception]', e.message.slice(0, 600)));
   await p.goto(`http://localhost:${process.env.SONORA_HARNESS_PORT || 5199}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}`);
   await p.waitForFunction(() => window.__sonora?.ready === true);
-  await p.evaluate(([s, v, d, l]) => window.__sonora.configure({ style: s, variant: v || undefined, depth: d === '' ? undefined : d === '1', drift: false, light: l || undefined }), [style, process.env.SNAP_LOOK || '', process.env.SNAP_DEPTH ?? '', process.env.SNAP_LIGHT || '']);
+  await p.evaluate(([s, v, d, l, o]) => window.__sonora.configure({ style: s, variant: v || undefined, depth: d === '' ? undefined : d === '1', drift: false, light: l || undefined, options: o ? JSON.parse(o) : undefined }), [style, process.env.SNAP_LOOK || '', process.env.SNAP_DEPTH ?? '', process.env.SNAP_LIGHT || '', process.env.SNAP_OPTS || '']);
   if (process.env.SNAP_COVER) {
     const { readFileSync } = await import('node:fs');
     const ext = process.env.SNAP_COVER.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';

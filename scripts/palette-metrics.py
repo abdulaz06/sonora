@@ -340,8 +340,13 @@ EXPO_TOL = {'L': 0.07, 'Lall': 0.07}   # widest loved palette vs Ocean: Neon in 
 AB_MIN = 10.0                          # Ink A vs B dE x100: loved minimum is Violet, 11.7
 
 
+# Neon is left out of Glass's refracting looks (Bubbles, Fins, Slats) for the same reason: light through tinted glass
+# mixes its magenta and cyan to grey-lavender (D104; it stays gated, judged against the other three).
+NEON_OUT = ('voyage', 'glass-bubbles', 'glass-fins', 'glass-slats')
+
+
 def good_for(combo):
-    return [g for g in GOOD if not (combo.startswith('voyage') and g == 'Neon')]
+    return [g for g in GOOD if not (combo.startswith(NEON_OUT) and g == 'Neon')]
 
 
 def calibrate(base_path, out_path):

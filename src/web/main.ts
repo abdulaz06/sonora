@@ -17,7 +17,7 @@ import { announceMedia, fileMedia } from '../app/file-media';
 import { decodeWavMono } from '../audio/wav';
 import { WasmFrameSource } from '../audio/wasm-source';
 import { createSourceUi, type SourceUi } from './source-ui';
-import { CAMERA_PRESETS } from '../engine/camera';
+import { CAMERA_PRESETS, defaultCameraView } from '../engine/camera';
 import { driftCrossing, PALETTES, resolvePalette, shadeOf, type ResolvedPalette } from '../engine/color-engine';
 import { presetsFor, preloadStyles } from '../styles/registry';
 import { initRenderer } from '../engine/renderer';
@@ -29,7 +29,7 @@ import type { QualityPreset } from '../engine/quality';
 import type { SonoraEvent } from '../engine/events';
 import type { LightMode, StyleId } from '../styles/visual-style';
 import { setDebugFlags, type DebugFlags } from '../engine/debug-flags';
-import { coverPixels } from '../app/album-colours';
+import { coverPixels, paletteFromArt } from '../app/album-colours';
 import { PreviewTap, type PreviewStats } from '../app/preview-tap';
 import { extractAlbum } from '../engine/album-palette';
 import type { MediaInfo } from '../app/stores';
@@ -58,9 +58,11 @@ export interface HarnessApi {
   analyseOnly(seconds: number): number;
   /** Canvas as a data URL (PNG by default; 'image/jpeg' for videos). */
   snapshot(type?: string, quality?: number): string;
-  configure(opts: { style?: StyleId; variant?: string; depth?: boolean; light?: LightMode; quality?: QualityPreset; palette?: number; drift?: boolean; camera?: string; responsiveness?: number; debug?: Partial<DebugFlags> }): Promise<void>;
+  configure(opts: { style?: StyleId; variant?: string; depth?: boolean; light?: LightMode; quality?: QualityPreset; palette?: number; drift?: boolean; camera?: string; responsiveness?: number; debug?: Partial<DebugFlags>; options?: Record<string, number> }): Promise<void>;
   /** Fire a trackChange with a title (as a media session would). */
   seedText(title: string): void;
+  /** Reel tooling: mark a drop / build / breakdown now. */
+  forceEvent(type: 'drop' | 'build' | 'breakdown'): void;
   time(): number;
   events: SonoraEvent[];
   stats(): ReturnType<ReturnType<typeof initRenderer>['stats']>;
@@ -361,8 +363,11 @@ function exposeHarness(renderer: ReturnType<typeof initRenderer>, source: WasmFr
       if (o.palette !== undefined) renderer.colorEngine.setPalette(o.palette, true);
       if (o.drift !== undefined) renderer.colorEngine.setAutoDrift(o.drift);
       if (o.responsiveness !== undefined) renderer.setResponsiveness(o.responsiveness);
+      if (o.options && o.style) renderer.setStyleOptions(o.style, o.options);
       const preset = (o.style ? presetsFor(o.style) : CAMERA_PRESETS).find((p) => p.id === o.camera);
+      // No camera named: the style's default (Planet), as in the app.
       if (preset) renderer.camera.setView(preset.view);
+      else if (o.style) renderer.camera.setView(defaultCameraView(o.style));
       // Looks with texture assets (Voyage City) are loaded before the first frame.
       return renderer.ready();
     },
@@ -446,6 +451,7 @@ function exposeHarness(renderer: ReturnType<typeof initRenderer>, source: WasmFr
       return { position: pick('position'), yaw: pick('yaw'), pitch: pick('pitch'), roll: pick('roll'), center: pick('center'), viewHeight: pick('viewHeight'), t: pick('t'), time: source.offlineTime, hits: hits.length };
     },
     seedText(title: string): void { renderer.events.notifyTrackChange({ title }); },
+    forceEvent(type: 'drop' | 'build' | 'breakdown'): void { renderer.events.force(type); },
     palettes: () => PALETTES.map((p) => ({ name: p.name, resolved: resolvePalette(p) })),
     setPalette(p) {
       const ce = renderer.colorEngine;
@@ -470,7 +476,11 @@ function exposeHarness(renderer: ReturnType<typeof initRenderer>, source: WasmFr
       renderer.setFrameHook(o.on ? (_g, now) => t.onFrame(now) : null);
       return { ...t.stats };
     },
-    setCover: (src: string) => setCoverArt(src, src ? undefined : ''),
+    // A cover for what's playing: its album colours applied at once (and the cover image for styles that use it).
+    async setCover(src: string) {
+      await setCoverArt(src, src ? undefined : '');
+      renderer.colorEngine.setAlbum(src ? await paletteFromArt(src) : null, 0, true);
+    },
     async albumExtract(src: string) {
       const px = await coverPixels(src);
       if (!px) return { kind: 'unreadable', hues: null, resolved: null, colours: [] };

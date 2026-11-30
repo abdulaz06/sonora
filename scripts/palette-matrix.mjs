@@ -65,19 +65,14 @@ export const COMBOS = [
   // 1.2
   { id: 'silk-helix-flat', style: 'silk', variant: 'helix', depth: false },
   { id: 'silk-helix-depth', style: 'silk', variant: 'helix', depth: true },
-  { id: 'stage-club', style: 'stage', variant: 'club', depth: false },
-  { id: 'stage-arena', style: 'stage', variant: 'arena', depth: false },
-  { id: 'stage-cathedral', style: 'stage', variant: 'cathedral', depth: false },
-  { id: 'cymatics-stone', style: 'cymatics', variant: 'stone', depth: false },
-  { id: 'cymatics-sand', style: 'cymatics', variant: 'sand', depth: false },
-  { id: 'cymatics-liquid', style: 'cymatics', variant: 'liquid', depth: false },
   { id: 'glass-bubbles', style: 'glass', variant: 'bubbles', depth: false },
   { id: 'glass-fins', style: 'glass', variant: 'fins', depth: false },
+  { id: 'glass-slats', style: 'glass', variant: 'slats', depth: false },
   { id: 'glass-chrome', style: 'glass', variant: 'chrome', depth: false },
-  { id: 'cover-light', style: 'cover', variant: 'cover', depth: false, light: 'light' },
-  { id: 'cover-dark', style: 'cover', variant: 'cover', depth: false, light: 'dark' },
   { id: 'echo-glow', style: 'echo', variant: 'glow', depth: false },
   { id: 'echo-trace', style: 'echo', variant: 'trace', depth: false, light: 'light' },
+  { id: 'echo-visor', style: 'echo', variant: 'visor', depth: false },
+  { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false },
 ];
 /** The 1.2 combos (palette-matrix --combos new12). */
 export const NEW12 = COMBOS.slice(COMBOS.findIndex((c) => c.id === 'silk-helix-flat')).map((c) => c.id);
