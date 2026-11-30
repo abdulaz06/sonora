@@ -89,7 +89,8 @@ async function renderRange(browser, plan, song, s, W, H, dir, k0, k1, ctx) {
   const portrait = H > W ? 1 : 0;
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('  [page]', e.message));
-  await page.goto(`http://localhost:${PORT}/web.html?harness=1${s.filter ? `&filter=${s.filter}` : ''}`);
+  // `params`: extra URL parameters for the page (review renders, e.g. echoVibe=ballet).
+  await page.goto(`http://localhost:${PORT}/web.html?harness=1${s.filter ? `&filter=${s.filter}` : ''}${s.params ?? plan.params ? `&${s.params ?? plan.params}` : ''}`);
   await page.waitForFunction(() => window.__sonora?.ready === true, null, { timeout: 60000 });
   await page.evaluate((c) => window.__sonora.configure(c), { style: s.style, variant: s.variant, depth: !!s.depth, light: s.light ?? 'auto', quality: plan.quality ?? 'high', drift: false, camera: s.camera, responsiveness: plan.responsiveness, debug: { portrait } });
   const pal = s.palette ?? 0;

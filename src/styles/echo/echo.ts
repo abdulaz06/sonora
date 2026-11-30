@@ -37,7 +37,13 @@ import displayFrag from './shaders/display.frag?raw';
 import bodyFrag from './shaders/body.frag?raw';
 import movesUrl from '../../assets/echo/moves.bin?url';
 import { trackAsset } from '../../engine/assets';
-import { CHANGE_LOOKAHEAD_BEATS, Dance, MOVE_SETS, parseMoves, type MoveSet, type Moves } from './motion';
+import { CHANGE_LOOKAHEAD_BEATS, Dance, moodOf, parseMoves, type Moves } from './motion';
+import { MOVE_META } from './moves-meta';
+
+/** Review renders only (never set in the app): ?echoVibe=<vibe> dances one vibe's moves, ?echoMoveEvery=<s> changes move that often. */
+const REVIEW = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const REVIEW_VIBE = REVIEW?.get('echoVibe') ?? null;
+const REVIEW_EVERY = Number(REVIEW?.get('echoMoveEvery')) || 0;
 import { createAndroid, type Android, type Skin } from './android';
 
 // ── Tuning ──────────────────────────────────────────────────────
@@ -125,7 +131,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   let look: Look = 'glow';
   /** Options (D102). */
   let glowOpt = optionDefault('glow');
-  let moveEvery = optionDefault('moveEvery');
+  let moveEvery = REVIEW_EVERY || optionDefault('moveEvery');
   let android: Android | null = null;
   let lastChangeT = 0;
   void loadMoves();
@@ -158,7 +164,6 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   // ── State ──
   let time = 0;
   let dance: Dance | null = null;
-  let section: MoveSet = 'steady';
   let beats = 0, prevPhase = 0;
   let kick = 0;
   let fan = 0;
@@ -170,14 +175,22 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   const camC: [number, number] = [0, 0];
   const hist: { t: number; p: Float32Array }[] = [];
 
-  const setOf = (s: MoveSet): number[] => (dance ? MOVE_SETS[s].map((n) => dance!.index(n)).filter((i) => i >= 0) : []);
   const beatSecOf = (ctx: StyleContext): number => 60 / Math.max(60, Math.min(200, ctx.frame.beat.bpm || 120));
-  /** On to a new move (another one, flowed into on a well-matched beat). */
-  function changeMoves(s: MoveSet, ctx: StyleContext): void {
-    section = s;
+  /** Any move may follow any other; the music's mood leans the choice (D108). */
+  const allMoves = (): number[] => {
+    if (!dance) return [];
+    const all = dance.moves.clips.map((_, i) => i);
+    if (!REVIEW_VIBE) return all;
+    const only = all.filter((i) => MOVE_META.find((m) => m.name === dance!.moves.clips[i].name)?.vibe === REVIEW_VIBE);
+    return only.length ? only : all;
+  };
+  const moodNow = (ctx: StyleContext, section: string) => moodOf(ctx.frame.beat.bpm || 120, ctx.intensitySmoothed, section);
+  /** On to a new move (another one, flowed into on a well-matched beat), leaning toward the music's mood now. */
+  function changeMoves(section: string, ctx: StyleContext): void {
     lastChangeT = time;
     if (!dance) return;
-    dance.set = setOf(s);
+    dance.setMood(moodNow(ctx, section));
+    dance.set = allMoves();
     dance.request(dance.set, beatSecOf(ctx), true, CHANGE_LOOKAHEAD_BEATS);
   }
 
@@ -201,9 +214,9 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     id: 'echo',
 
     onEvent(e: SonoraEvent, ctx: StyleContext): void {
-      if (e.type === 'drop') { changeMoves('drive', ctx); fan = 1; form = null; formBeat = beats; formIdx = 0; }
-      else if (e.type === 'breakdown') changeMoves('calm', ctx);
-      else if (e.type === 'trackChange') changeMoves('steady', ctx);
+      if (e.type === 'drop') { changeMoves('drop', ctx); fan = 1; form = null; formBeat = beats; formIdx = 0; }
+      else if (e.type === 'breakdown') changeMoves('breakdown', ctx);
+      else if (e.type === 'trackChange') changeMoves(ctx.eventState.section, ctx);
     },
 
     update(ctx: StyleContext): void {
@@ -232,14 +245,16 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
       if (!moves) return;
       if (!dance) {
         dance = new Dance(moves, rng);
-        section = es.section === 'breakdown' || es.section === 'intro' || es.section === 'silence' ? 'calm' : 'steady';
-        dance.set = setOf(section);
-        dance.start(dance.set[Math.floor(rng() * dance.set.length)] ?? 0, rng() * Math.PI * 2);
+        // The first move: one that suits the music now (of the best few for its mood, at random).
+        dance.setMood(moodNow(ctx, es.section));
+        dance.set = allMoves();
+        const fit = dance.moodFit().filter((i) => dance!.set.includes(i));
+        dance.start(fit[Math.floor(rng() * Math.min(3, fit.length))] ?? 0, rng() * Math.PI * 2);
         lastChangeT = time;
       }
       // Every `moveEvery` seconds (the option), on a bar line, on to a new move.
       if (time - lastChangeT >= moveEvery && !dance.pending && ctx.beatPhase < 0.2 && Math.floor(beats) % 4 === 0) {
-        changeMoves(es.section === 'breakdown' ? 'calm' : loud ? 'drive' : 'steady', ctx);
+        changeMoves(loud ? 'drop' : es.section, ctx);
       }
       const slow = es.section === 'silence' ? 0.2 : 0.35 + 0.65 * fadeIn;
       dance.step(dt, { beatSec: beatSecOf(ctx), beats, confidence: ctx.beatConfidence }, slow);
@@ -540,7 +555,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     getVariant: () => look,
     setOption(key: string, value: number): void {
       if (key === 'glow') glowOpt = Math.max(0, Math.min(2, value));
-      else if (key === 'moveEvery') moveEvery = Math.max(5, Math.min(60, value));
+      else if (key === 'moveEvery') moveEvery = REVIEW_EVERY || Math.max(5, Math.min(60, value));
     },
     dispose(): void {
       android?.dispose();

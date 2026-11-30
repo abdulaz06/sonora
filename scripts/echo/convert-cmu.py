@@ -1,4 +1,8 @@
-"""Convert CMU Graphics Lab motion capture (ASF/AMC) into Echo's compact move file.
+"""Convert CMU Graphics Lab motion capture (ASF/AMC) into Echo's compact move file (1.2.1 and earlier).
+
+Since 1.2.2 (D108) the shipped move file comes from convert-candidates.py → segment-moves.mjs →
+transition-test.ts --write (see DOCS/SPRINT-LOG.md); this script and its CLIPS table are kept for the history
+and for the helpers convert-candidates.py imports.
 
   python scripts/echo/convert-cmu.py <cmu dir> <out.bin>
 

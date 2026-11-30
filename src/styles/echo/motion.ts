@@ -54,17 +54,32 @@ export function parseMoves(buf: ArrayBuffer): Moves {
   return { joints: nJ, bones, clips };
 }
 
+import { MOVE_META, type Vibe } from './moves-meta';
+import { BLOCKED_PAIRS, TESTED_BPM } from './moves-graph';
+
 /**
- * Which moves suit which section. Any move can follow any other. Echo only dances standing up (1.2.1, D107): the
- * floor moves (breakdance, the Russian squat-kicks), the leaps and jumps, and moments of them in the other clips are
- * gone from the move file (scripts/echo/clean-moves.mjs). The drive set is the most energetic standing moves.
+ * The music decides the vibe (1.2.2, D108): calm or slow music leans contemporary and ballet, groovy mid-tempo music
+ * grooves, upbeat music Latin; a drop wants the biggest standing moves. Weights bias the choice (they add to a
+ * transition's cost), so a well-matched move of another vibe can still win: no snapping for the sake of a label.
+ * Every move is standing, solo dance (D107, D108; scripts/echo/segment-moves.mjs).
  */
-export const MOVE_SETS = {
-  calm: ['modern-arms', 'modern-high', 'whirl', 'lambada', 'salsa-c'],
-  steady: ['salsa-a', 'salsa-c', 'salsa-d', 'salsa-e', 'salsa-f', 'salsa-g', 'lambada', 'modern-steps'],
-  drive: ['twist', 'modern-steps', 'salsa-g', 'salsa-f', 'salsa-b', 'whirl'],
-} as const;
-export type MoveSet = keyof typeof MOVE_SETS;
+export interface Mood { weights: Record<Vibe, number>; level: number }
+const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
+export function moodOf(bpm: number, intensity: number, section: string): Mood {
+  if (section === 'drop') return { weights: { contemporary: 1, ballet: 1, grooves: 1, latin: 1 }, level: 1 };
+  if (section === 'breakdown' || section === 'intro' || section === 'silence' || intensity < 0.3) {
+    return { weights: { contemporary: 1, ballet: 0.9, grooves: 0.15, latin: 0.15 }, level: 0.1 + 0.3 * clamp01(intensity) };
+  }
+  const level = 0.3 + 0.55 * clamp01(intensity);
+  if (bpm < 100) return { weights: { contemporary: 1, ballet: 0.8, grooves: 0.35, latin: 0.3 }, level };
+  if (bpm < 124) return { weights: { grooves: 1, latin: 0.6, contemporary: 0.45, ballet: 0.25 }, level };
+  return { weights: { latin: 1, grooves: 0.7, contemporary: 0.35, ballet: 0.25 }, level };
+}
+/** Cost added for a move's vibe (× 1 - its weight) and its distance from the wanted energy level (0..1). */
+const VIBE_COST = 0.9;
+const LEVEL_COST = 0.35;
+/** An exit off a bar line of the music costs this much more (× the match cost): moves change on phrase boundaries. */
+const OFF_BAR = 0.35;
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Joints compared when matching poses, with weights (head, chest, elbows, wrists, hands, knees, ankles). */
@@ -100,6 +115,15 @@ const PHASE_GAIN = 0.6;
 const PHASE_MAX = 0.25;
 /** Hip joints (heading). */
 const LHIP = 17, RHIP = 22;
+/** Legs: hip, knee, ankle, ball, toe (scripts/echo/convert-cmu.py). */
+const LEGS = [[17, 18, 19, 20, 21], [22, 23, 24, 25, 26]] as const;
+/** Foot locking during a blend: a foot under PLANT_H (m) moving slower than PLANT_V (m/s) in the move being blended
+ * into stays where it was planted (the knee re-solved), until it lifts in the new move; released over RELEASE_TAU (s). */
+const PLANT_H = 0.07;
+const PLANT_V = 0.25;
+/** A held foot's correction may grow to this (m) before it lets go; a released correction shrinks at CORR_V (m/s). */
+const LOCK_MAX = 0.2;
+const CORR_V = 0.6;
 
 interface Prep {
   /** Facing per frame (rad, unwrapped, lightly smoothed). */
@@ -202,6 +226,24 @@ export class Dance {
   set: number[] = [];
   /** Moves danced, most recent last (the anti-repeat rule). */
   readonly recent: number[] = [];
+  /** Per-clip cost bias from the music's mood (setMood). */
+  private readonly bias: Float32Array;
+  /** Ordered pairs that failed the transition test, with the tempos they failed at (scripts/echo/transition-test.ts). */
+  private readonly blocked: Map<string, number[]>;
+  /** The music's beat count at the last step and the clip beat it fell on (bar alignment of exits). */
+  private musicBeat = 0;
+  private clipBeatAt = 0;
+  /** Stream pose (no offset), the previous one, and the foot locks (world positions of ankle, ball, toe; weight). */
+  /** The move's own pose (no blend offset): what the dancer would do without the transition (tests read it). */
+  readonly stream: Float32Array;
+  private readonly prevStream: Float32Array;
+  private readonly lockPos = [new Float32Array(3), new Float32Array(3)];
+  private readonly locked = [false, false];
+  private readonly corr = [new Float32Array(2), new Float32Array(2)];
+  /** Foot locking on (tests compare it off). */
+  footLock = true;
+  /** Anchor transitions on the planted foot (tests compare it off). */
+  anchor = true;
 
   constructor(moves: Moves, rand: () => number) {
     this.moves = moves;
@@ -212,9 +254,26 @@ export class Dance {
     this.offVel = new Float32Array(this.nJ * 3);
     this.out = new Float32Array(this.nJ * 3);
     this.prevOut = new Float32Array(this.nJ * 3);
+    this.stream = new Float32Array(this.nJ * 3);
+    this.prevStream = new Float32Array(this.nJ * 3);
+    this.bias = new Float32Array(moves.clips.length);
+    const idx = new Map(moves.clips.map((c, i) => [c.name, i]));
+    this.blocked = new Map(BLOCKED_PAIRS.map(([a, b, t]) => [`${idx.get(a)}>${idx.get(b)}`, t]));
   }
 
   index(name: string): number { return this.moves.clips.findIndex((c) => c.name === name); }
+
+  /** Clips by how well they suit the mood now (best first). */
+  moodFit(): number[] { return this.moves.clips.map((_, i) => i).sort((a, b) => this.bias[a] - this.bias[b]); }
+
+  /** Lean the next choices toward the music's mood (vibe weights, energy level). Clips without metadata: no bias. */
+  setMood(m: Mood): void {
+    const meta = new Map(MOVE_META.map((x) => [x.name, x]));
+    this.moves.clips.forEach((c, i) => {
+      const x = meta.get(c.name);
+      this.bias[i] = x ? VIBE_COST * (1 - m.weights[x.vibe]) + LEVEL_COST * Math.abs(m.level - x.level) : 0;
+    });
+  }
 
   /** Playback rate of a clip at this tempo (before phase correction). */
   rateOf(ci: number, beatSec: number): number {
@@ -238,6 +297,10 @@ export class Dance {
     this.recent.push(ci);
     this.streamPose(this.out);
     this.prevOut.set(this.out);
+    this.stream.set(this.out);
+    this.prevStream.set(this.out);
+    this.locked[0] = this.locked[1] = false;
+    this.corr[0].fill(0); this.corr[1].fill(0);
   }
 
   /** The clips a change may go into: not this move, nor the last REPEAT_GAP danced (fewer when the set is small). */
@@ -272,6 +335,8 @@ export class Dance {
   step(dt: number, tempo: Tempo, slow = 1): void {
     if (this.clip < 0) return;
     this.beatSec = tempo.beatSec;
+    this.musicBeat = tempo.beats;
+    this.clipBeatAt = (this.u - this.moves.clips[this.clip].first) / this.moves.clips[this.clip].period;
     const P = this.prep[this.clip];
     // Near the clip's end with nothing planned: plan the loop (into the section's moves) over its last beats.
     if (!this.plan && this.beatNow() >= P.lastBeat - LOOKAHEAD_BEATS) {
@@ -348,9 +413,12 @@ export class Dance {
 
   /** Stream pose plus the decaying offset (turned with the dancer), then the leash. */
   private compose(): void {
-    this.streamPose(this.out);
+    this.prevStream.set(this.stream);
+    this.streamPose(this.stream);
+    this.out.set(this.stream);
     this.blendT += this.lastDt;
-    if (this.blendT < this.blendTau * BLEND_SPAN) {
+    const blending = this.blendT < this.blendTau * BLEND_SPAN;
+    if (blending) {
       // Position: critically damped, x0 (1 + t / τ) e^(-t / τ) (no jump, no kink); momentum: v0 t e^(-t / τv), carried
       // out quickly (so a long glide never flings the limbs on). Velocity at t = 0 is still v0 (no kink in the motion).
       const t = this.blendT, tau = this.blendTau, e = Math.exp(-t / tau);
@@ -368,12 +436,75 @@ export class Dance {
         this.out[k + 2] += -ox * sd + oz * cd;
       }
     }
-    // Leash: drift the placement back toward the centre (slowly: centimetres a second).
+    // Foot locking: while blending, a foot planted in the move being blended into stays where it was planted (a
+    // horizontal correction that cancels the blend's drift). Released when the foot lifts in the new move or the
+    // correction grows past LOCK_MAX; the correction then shrinks at no more than CORR_V (no snap).
+    let planted = 0;
+    for (let s = 0; s < 2; s++) {
+      const [, , ank, ball, toe] = LEGS[s], st = this.stream, ps = this.prevStream, corr = this.corr[s];
+      let lowJ: number = ank;
+      for (const j of [ball, toe]) if (st[j * 3 + 1] < st[lowJ * 3 + 1]) lowJ = j;
+      const sv = Math.hypot(st[lowJ * 3] - ps[lowJ * 3], st[lowJ * 3 + 2] - ps[lowJ * 3 + 2]) / this.lastDt;
+      const down = st[lowJ * 3 + 1] < PLANT_H && sv < PLANT_V;
+      if (down) planted++;
+      const fx = this.out[ank * 3], fz = this.out[ank * 3 + 2];   // where the foot would be
+      if (down && this.footLock && (blending || this.locked[s])) {
+        if (!this.locked[s]) { this.lockPos[s][0] = fx + corr[0]; this.lockPos[s][2] = fz + corr[1]; this.locked[s] = true; }
+        const wx = this.lockPos[s][0] - fx, wz = this.lockPos[s][2] - fz;
+        if (Math.hypot(wx, wz) <= LOCK_MAX) { corr[0] = wx; corr[1] = wz; } else this.locked[s] = false;
+      } else this.locked[s] = false;
+      if (!this.locked[s]) {
+        const m = Math.hypot(corr[0], corr[1]), step = CORR_V * this.lastDt;
+        if (m <= step) { corr[0] = 0; corr[1] = 0; } else { corr[0] *= 1 - step / m; corr[1] *= 1 - step / m; }
+      }
+      if (corr[0] !== 0 || corr[1] !== 0) this.holdFoot(s, fx + corr[0], fz + corr[1]);
+    }
+    // Leash: drift the placement back toward the centre (slowly: centimetres a second), never while both feet are
+    // planted (it would slide them).
     const rx = this.out[0], rz = this.out[2], r = Math.hypot(rx, rz);
-    if (r > LEASH_R) {
-      const v = Math.min(LEASH_V, (r - LEASH_R) * 0.5) * this.lastDt / r;
+    if (r > LEASH_R && planted < 2) {
+      const v = Math.min(LEASH_V, (r - LEASH_R) * 0.5) * this.lastDt / r * (planted ? 0.5 : 1);
       this.tx -= rx * v; this.tz -= rz * v;
     }
+  }
+
+  /** The joint of clip ci's planted foot at frame f (its lowest point, if under PLANT_H and nearly still), else -1. */
+  private plantedFoot(ci: number, f: number): number {
+    const c = this.moves.clips[ci], S = this.nJ * 3, d = c.data, i = Math.max(1, Math.min(c.frames - 1, Math.round(f)));
+    let best = -1, bestY = PLANT_H;
+    for (const [, , ank, ball, toe] of LEGS) for (const j of [ank, ball, toe]) {
+      const y = d[i * S + j * 3 + 1] / 1000;
+      const v = (Math.hypot(d[i * S + j * 3] - d[(i - 1) * S + j * 3], d[i * S + j * 3 + 2] - d[(i - 1) * S + j * 3 + 2]) / 1000) * c.fps;
+      if (y < bestY && v < PLANT_V) { bestY = y; best = j; }
+    }
+    return best;
+  }
+
+  /** Move foot s (ankle, ball, toe) across the floor so its ankle is at (tx, tz), and re-solve its knee so the thigh
+   * and shin keep their lengths. */
+  private holdFoot(s: number, tx: number, tz: number): void {
+    const [hip, knee, ank, ball, toe] = LEGS[s], o = this.out;
+    const H = [o[hip * 3], o[hip * 3 + 1], o[hip * 3 + 2]], K0 = [o[knee * 3], o[knee * 3 + 1], o[knee * 3 + 2]], A0 = [o[ank * 3], o[ank * 3 + 1], o[ank * 3 + 2]];
+    const l1 = Math.hypot(K0[0] - H[0], K0[1] - H[1], K0[2] - H[2]), l2 = Math.hypot(A0[0] - K0[0], A0[1] - K0[1], A0[2] - K0[2]);
+    // The ankle's target across the floor (the height follows the move: a foot rolling onto its toes rises), kept
+    // within the leg's reach.
+    const A = [tx, A0[1], tz];
+    let dx = A[0] - H[0], dy = A[1] - H[1], dz = A[2] - H[2];
+    let dist = Math.hypot(dx, dy, dz);
+    const maxD = (l1 + l2) * 0.999, minD = Math.abs(l1 - l2) + 1e-3;
+    if (dist > maxD) { const k = maxD / dist; dx *= k; dy *= k; dz *= k; A[0] = H[0] + dx; A[1] = H[1] + dy; A[2] = H[2] + dz; dist = maxD; }
+    dist = Math.max(dist, minD);
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    // Bend the knee the way it bends now (the knee's offset from the hip–ankle line).
+    const kx = K0[0] - H[0], ky = K0[1] - H[1], kz = K0[2] - H[2], along = kx * ux + ky * uy + kz * uz;
+    let px = kx - along * ux, py = ky - along * uy, pz = kz - along * uz;
+    const pl = Math.hypot(px, py, pz) || 1;
+    px /= pl; py /= pl; pz /= pl;
+    const aLen = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - aLen * aLen));
+    o[knee * 3] = H[0] + ux * aLen + px * h; o[knee * 3 + 1] = H[1] + uy * aLen + py * h; o[knee * 3 + 2] = H[2] + uz * aLen + pz * h;
+    // Ankle, ball and toe move together across the floor (the foot keeps its shape and height).
+    const sx = A[0] - A0[0], sz = A[2] - A0[2];
+    for (const j of [ank, ball, toe]) { o[j * 3] += sx; o[j * 3 + 2] += sz; }
   }
 
   /** Canonical pose and velocity (per second at `rate`) of clip ci at frame f. */
@@ -392,7 +523,14 @@ export class Dance {
     const exitPose = new Float32Array(S), exitVel = new Float32Array(S), pose = new Float32Array(S), vel = new Float32Array(S);
     const rateFrom = this.rateOf(from, this.beatSec);
     const cands: Plan[] = [];
-    const pool = this.freshPool(clips);
+    // Pairs the transition test failed at the tested tempo nearest the music's.
+    const bpm = 60 / this.beatSec, near = TESTED_BPM.reduce((a, b) => (Math.abs(b - bpm) < Math.abs(a - bpm) ? b : a), TESTED_BPM[0] ?? 120);
+    const isBlocked = (a: number, b: number): boolean => (this.blocked.get(`${a}>${b}`) ?? []).includes(near);
+    // The rules in order: never the same move twice in a row, never a blocked join, then the repeat gap (a recent
+    // move that joins cleanly beats a fresh one that doesn't).
+    const fresh = this.freshPool(clips), clean = (xs: number[]): number[] => xs.filter((x) => !isBlocked(from, x));
+    const others = [...new Set(clips)].filter((x) => x !== from);
+    const pool = clean(fresh).length ? clean(fresh) : clean(others).length ? clean(others) : fresh;
     for (let e = e0; e <= e1; e++) {
       this.canonAt(from, (cur.first + e * cur.period) * cur.fps, rateFrom, exitPose, exitVel);
       for (const ci of pool) {
@@ -407,7 +545,10 @@ export class Dance {
               cost += w * (dp * dp + VEL_W * dv * dv);
             }
           }
-          cands.push({ exit: e, ci, entry: k, cost });
+          // On a bar line of the music? (the clip's beats run in phase with the music's)
+          const mb = this.musicBeat + (e - this.clipBeatAt) * beatsPerClipBeat(cur.period, this.beatSec);
+          const onBar = Math.abs(mb / 4 - Math.round(mb / 4)) < 0.15;
+          cands.push({ exit: e, ci, entry: k, cost: cost * (onBar ? 1 : 1 + OFF_BAR) + this.bias[ci] });
         }
       }
     }
@@ -440,10 +581,19 @@ export class Dance {
     const c = this.moves.clips[ci];
     this.u = Math.max(0, f / c.fps);
     this.phi = head - this.headingAt(ci, f);
-    const [qx, qz] = this.rootAt(ci, f);
+    let [qx, qz] = this.rootAt(ci, f);
+    let ax = rx, az = rz;
+    // Anchor (D108): if the new move has a foot planted, place it so that foot lands where the dancer's same foot
+    // is now (the blend then never drags a planted foot across the floor); else line up the roots.
+    const anc = this.anchor ? this.plantedFoot(ci, f) : -1;
+    if (anc >= 0) {
+      const i = Math.max(0, Math.min(c.frames - 1, Math.round(f))), o = i * S + anc * 3;
+      qx = c.data[o] / 1000; qz = c.data[o + 2] / 1000;
+      ax = this.out[anc * 3]; az = this.out[anc * 3 + 2];
+    }
     const cp = Math.cos(this.phi), sp = Math.sin(this.phi);
-    this.tx = rx - (qx * cp + qz * sp);
-    this.tz = rz - (-qx * sp + qz * cp);
+    this.tx = ax - (qx * cp + qz * sp);
+    this.tz = az - (-qx * sp + qz * cp);
     // What's left: an offset (position and velocity) that decays.
     const next = new Float32Array(S), ahead = new Float32Array(S), behind = new Float32Array(S);
     this.streamPose(next);

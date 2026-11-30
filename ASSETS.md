@@ -77,24 +77,31 @@ All SIL Open Font License 1.1; the licence text is next to each font.
 
 The four export fonts come from the Fontsource packages (latin subsets, woff2).
 
-## Echo motion data (`src/assets/echo/moves.bin`, 1.23 MB)
+## Echo motion data (`src/assets/echo/moves.bin`, 0.66 MB)
 
-Thirteen dance clips from the **CMU Graphics Lab Motion Capture Database**
-(https://mocap.cs.cmu.edu), converted by `scripts/echo/convert-cmu.py` into
-joint positions (27 joints, 30 fps, millimetres, 16-bit; at most 40 s each):
-subject 5 trials 2, 11, 12 (modern dance), subject 55 trials 1 and 2 (whirl,
-lambada), subject 60 trials 2, 4, 8, 10 and subject 61 trials 3, 7, 12
-(salsa), subject 141 trial 12 (the twist). The raw ASF/AMC files stay in the
-git-ignored `local-media/cmu/`.
+17 dance moves from the **CMU Graphics Lab Motion Capture Database**
+(https://mocap.cs.cmu.edu): trials 05_02, 05_04, 05_09, 05_11, 05_12, 05_13, 49_10, 49_11, 49_12, 49_14, 49_16, 49_17, 49_22, 55_01, 55_02, 61_10, 141_12, converted by
+`scripts/echo/convert-candidates.py` (joint positions, 27 joints, 30 fps,
+millimetres, 16-bit) and cut by `scripts/echo/segment-moves.mjs` into the
+stretches that are standing (no floor moment, no jump: `measure-moves.mjs`),
+solo (the salsa couple, subjects 60 and 61, were captured together: any moment
+with a hand at the partner is out), free of capture glitches, roughly in place
+and actually danced, each a whole number of bars. Vibes (contemporary, ballet,
+grooves, Latin) follow CMU's own trial descriptions; the list with time ranges
+is `src/styles/echo/moves-meta.ts`. The raw ASF/AMC files stay in the
+git-ignored `local-media/cmu/` (fetched over plain HTTP from
+`mocap.cs.cmu.edu/subjects/<SS>/`).
 
-Standing dance only (1.2.1, D107): `scripts/echo/clean-moves.mjs` measures
-every clip (`measure-moves.mjs`: pelvis height against standing, ground
-contact, torso tilt, inverted, airborne) and removed the floor moves
-(breakdance 90_28, the Russian squat-kicks 90_30 and 90_31), the clips with
-leaps or jumps (5_5, 5_6, 5_7, 5_13, 5_17, 5_18) and the unused Mickey (120_05)
-and Macarena (143_35). Three clips keep only their standing stretch: salsa
-60_02 (0–20.97 s, before a deep squat), 60_08 (8.4–50.23 s, between two hops)
-and 60_10 (6.0–19.97 s, after a hop).
+Checked and **not used** (terms don't clearly allow bundling in a free app;
+1.2.2, D108):
+- **Motorica Dance Dataset** (github.com/simonalexanderson/MotoricaDanceDataset):
+  "free to use for research purposes"; "Unauthorised redistribution of any
+  content from the database is prohibited without written approval".
+- **AIST++** (google.github.io/aistplusplus_dataset): the annotations are
+  CC BY 4.0, but the AIST Dance Video Database terms they derive from require a
+  commercial licence before "any output developed or obtained through its use"
+  is used in a product or service, and prohibit "unauthorized redistribution of
+  any content of AIST Dance DB".
 
 Terms, quoted from the site (checked 2026-11-22): "This dataset of motions is
 free for all uses." "The motion capture data may be copied, modified, or
