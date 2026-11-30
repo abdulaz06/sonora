@@ -158,7 +158,7 @@ function renderControls(): void {
   const combo = select(comboOpts, state.combo, (v) => { state.combo = v; renderAll(); }, 'Style').el;
   const pal = select(palOpts, palValue(state.palette), (v) => { state.palette = palFrom(v, state.palette); renderAll(); }, 'Palette').el;
   const c0 = COMBOS.find((c) => c.id === state.combo)!;
-  const cam = c0.depth && !(c0.style === 'wisp' && c0.variant === 'tunnel') ? select(presetsFor(c0.style).map((p) => ({ value: p.id, label: p.label })), state.camera ?? 'glide', (v) => { state.camera = v; }, 'Camera').el : null;
+  const cam = c0.depth && !(c0.style === 'wisp' && c0.variant === 'tunnel') ? select(presetsFor(c0.style).map((p) => ({ value: p.id, label: p.label })), state.camera ?? 'planet', (v) => { state.camera = v; }, 'Camera').el : null;
   const hue = typeof state.palette === 'object' && 'hue' in state.palette ? slider({ min: 0, max: 360, value: state.palette.hue, hue: true, ariaLabel: 'Hue', onInput: (v) => { state.palette = { hue: v }; } }).el : null;
   const extra: HTMLElement[] = [];
   if (state.format === 'beatswitch') {

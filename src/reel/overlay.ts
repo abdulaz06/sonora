@@ -25,7 +25,26 @@ function clear(): CanvasRenderingContext2D {
 }
 
 let seq = 0;
-declare global { interface Window { __overlay?: { render(l: Layer): Promise<void>; renderMany(ls: { layer: Layer; opacity: number }[]): void } } }
+/** The drawn pixels' bounding box (the renderer screenshots only that, and composites it at x, y). */
+type Box = { x: number; y: number; w: number; h: number } | null;
+function drawnBox(g: CanvasRenderingContext2D): Box {
+  const { width: W, height: H } = g.canvas;
+  const d = g.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) {
+    const row = y * W * 4;
+    let first = -1, last = -1;
+    for (let x = 0; x < W; x++) if (d[row + x * 4 + 3]) { if (first < 0) first = x; last = x; }
+    if (first < 0) continue;
+    if (first < x0) x0 = first;
+    if (last > x1) x1 = last;
+    if (y < y0) y0 = y;
+    y1 = y;
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+declare global { interface Window { __overlay?: { render(l: Layer): Promise<Box>; renderMany(ls: { layer: Layer; opacity: number }[]): void } } }
 window.__overlay = {
   /** Studio preview: several layers at once, each at an opacity (its fade). */
   renderMany(ls) {
@@ -43,5 +62,6 @@ window.__overlay = {
     ++seq;
     const g = clear();
     await drawStudioLayer(g, canvas.width, canvas.height, l);
+    return drawnBox(g);
   },
 };

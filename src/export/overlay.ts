@@ -412,10 +412,78 @@ export type StudioLayer =
   | { kind: 'styleline'; text: string }
   | { kind: 'mark' }
   | { kind: 'label'; text: string }
-  | { kind: 'toast'; title: string; artist: string; album?: string; art: string }
+  /** The now-playing toast (yc: its vertical centre in px, for the 9:16 stack layout's lower band). */
+  | { kind: 'toast'; title: string; artist: string; album?: string; art: string; yc?: number }
   | { kind: 'card'; line: string }
   | { kind: 'text'; text: string }
-  | { kind: 'slide'; text: string; sub?: string };
+  | { kind: 'slide'; text: string; sub?: string }
+  /** Small mono names at fractions of the frame (a stacked panel's looks, beside each view). */
+  | { kind: 'tags'; items: { text: string; x: number; y: number }[] }
+  /**
+   * 9:16 stack layout (trailers): a mode card in the band above the picture, one part at a time (so the parts can
+   * rise in turn): the kicker (the site's "1.2 ── new style" line, or the lockup), the name large (the style in Bone,
+   * the look dimmer) and one line on what it does. `bottom`: the card's lower edge in px.
+   */
+  | { kind: 'bandcard'; part: 'kicker' | 'title' | 'line'; kicker?: string; num?: string; lockup?: boolean; title: string; dim?: string; line?: string; bottom: number }
+  /** 9:16 stack layout: a look's name on its screen (a Night chip, square corners, a Bone hairline); x, y: top-left in px. */
+  | { kind: 'chip'; text: string; x: number; y: number }
+  /** 9:16 stack layout: the mark (Glint + wordmark) centred across the frame at a height (yc, px). */
+  | { kind: 'bandmark'; yc: number };
+
+/** A band card's parts, laid out bottom-up from its lower edge (shared by every part, so they line up). */
+function bandCardLayout(F: Frame, l: Extract<StudioLayer, { kind: 'bandcard' }>): {
+  tpx: number; tb: number; title: string; dim: string; dimX: number; lines: string[]; lpx: number; lb0: number; llh: number; kb: number;
+} {
+  const s = F.s, maxW = F.W - 2 * F.pad;
+  const g = document.createElement('canvas').getContext('2d')!;
+  const title = l.title.toLowerCase(), dim = (l.dim ?? '').toLowerCase();
+  let tpx = 120 * s;
+  const widths = (): [number, number] => {
+    g.font = `600 ${tpx}px Inter`; g.letterSpacing = '-0.032em';
+    return [g.measureText(title).width, dim ? g.measureText(dim).width + 0.3 * tpx : 0];
+  };
+  let [wt, wd] = widths();
+  while (wt + wd > maxW && tpx > 56 * s) { tpx *= 0.95; [wt, wd] = widths(); }
+  const lpx = 36 * s, llh = lpx * 1.32;
+  g.font = `400 ${lpx}px Inter`; g.letterSpacing = '-0.01em';
+  const lines = l.line ? wrap(g, l.line.toLowerCase(), maxW * 0.92) : [];
+  const lb0 = l.bottom - 0.24 * lpx - (lines.length - 1) * llh;   // first line's baseline
+  const tb = (lines.length ? lb0 - 0.73 * lpx - 30 * s : l.bottom) - 0.22 * tpx;   // the title's baseline (room for descenders)
+  const kb = tb - 0.74 * tpx - 40 * s;   // the kicker's baseline
+  return { tpx, tb, title, dim, dimX: F.pad + wt + 0.3 * tpx, lines, lpx, lb0, llh, kb };
+}
+
+async function drawBandCard(g: CanvasRenderingContext2D, F: Frame, l: Extract<StudioLayer, { kind: 'bandcard' }>): Promise<void> {
+  const L = bandCardLayout(F, l), s = F.s, x = F.pad;
+  g.save();
+  g.textBaseline = 'alphabetic';
+  if (l.part === 'kicker') {
+    if (l.lockup) {
+      const b = await brandImages();
+      const lh = 44 * s, lw = lh * (b.lockup.naturalWidth / Math.max(1, b.lockup.naturalHeight) || 6.84);
+      g.drawImage(b.lockup, x, L.kb - lh - 18 * s, lw, lh);
+    } else {
+      // The site's kicker: the number in Bone, a 48 px hairline, the words in tracked mono capitals.
+      const f = `500 ${27 * s}px "IBM Plex Mono"`;
+      g.font = f; g.letterSpacing = '0.12em';
+      let cx = x;
+      if (l.num) { g.fillStyle = `rgb(${BONE})`; g.fillText(l.num, cx, L.kb); cx += g.measureText(l.num).width + 18 * s; }
+      g.fillStyle = `rgba(${BONE}, 0.3)`;
+      g.fillRect(Math.round(cx), Math.round(L.kb - 9.5 * s), Math.round(56 * s), Math.max(1, Math.round(1.5 * s)));
+      cx += 56 * s + 20 * s;
+      g.fillStyle = `rgba(${BONE}, 0.66)`;
+      g.fillText((l.kicker ?? '').toUpperCase(), cx, L.kb);
+    }
+  } else if (l.part === 'title') {
+    g.font = `600 ${L.tpx}px Inter`; g.letterSpacing = '-0.032em';
+    g.fillStyle = `rgb(${BONE})`; g.fillText(L.title, x, L.tb);
+    if (L.dim) { g.fillStyle = `rgba(${BONE}, 0.42)`; g.fillText(L.dim, L.dimX, L.tb); }
+  } else {
+    g.font = `400 ${L.lpx}px Inter`; g.letterSpacing = '-0.01em'; g.fillStyle = `rgba(${BONE}, 0.76)`;
+    L.lines.forEach((ln, i) => g.fillText(ln, x, L.lb0 + i * L.llh));
+  }
+  g.restore();
+}
 
 /** Draw one studio layer into a canvas of the frame's size (transparent elsewhere). */
 export async function drawStudioLayer(g: CanvasRenderingContext2D, W: number, H: number, l: StudioLayer, alpha = 1): Promise<void> {
@@ -436,9 +504,27 @@ export async function drawStudioLayer(g: CanvasRenderingContext2D, W: number, H:
     sp = { ...m, y: Math.round(studioTop(F) + 2 * F.s) };
     g.save(); g.globalAlpha = alpha * 0.82; g.drawImage(sp.canvas, sp.x, sp.y); g.restore();
     return;
+  } else if (l.kind === 'bandcard') {
+    g.save(); g.globalAlpha = alpha; await drawBandCard(g, F, l); g.restore();
+    return;
+  } else if (l.kind === 'chip') {
+    const f = `500 ${26 * F.s}px "IBM Plex Mono"`, text = l.text.toUpperCase();
+    const h = 56 * F.s, px = 20 * F.s, w = measure(f, text, 0.12) + 2 * px;
+    const bw = Math.max(1, Math.round(F.s));
+    sp = sprite(w, h, l.x, l.y, (c) => {
+      c.fillStyle = 'rgba(8, 8, 10, 0.62)'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = `rgba(${BONE}, 0.28)`; c.lineWidth = bw; c.strokeRect(bw / 2, bw / 2, Math.ceil(w) - bw, Math.ceil(h) - bw);
+      c.font = f; c.letterSpacing = '0.12em'; c.fillStyle = `rgb(${BONE})`; c.textBaseline = 'middle';
+      c.fillText(text, px, h / 2 + 1 * F.s);
+    });
+  } else if (l.kind === 'bandmark') {
+    const m = await markSprite({ ...F, safe: { top: 0, bottom: 0, right: 0, rightFrom: H } }, 'tl');
+    sp = { ...m, x: Math.round((W - m.canvas.width) / 2), y: Math.round(l.yc - m.canvas.height / 2) };
+    g.save(); g.globalAlpha = alpha * 0.82; g.drawImage(sp.canvas, sp.x, sp.y); g.restore();
+    return;
   } else if (l.kind === 'toast') {
     const n = await nowPlayingSprite(F, { at: 0, title: l.title, artist: l.artist, album: l.album, art: l.art || null });
-    sp = { ...n, y: Math.round(F.portrait ? (H * 1170) / 1920 : 60 * F.s) };
+    sp = { ...n, y: Math.round(l.yc !== undefined ? l.yc - n.canvas.height / 2 : F.portrait ? (H * 1170) / 1920 : 60 * F.s) };
   } else if (l.kind === 'card') {
     const b = await brandImages();
     const lw = (F.portrait ? 0.56 : 0.44) * W, lh = lw * (100 / 684);
@@ -450,7 +536,13 @@ export async function drawStudioLayer(g: CanvasRenderingContext2D, W: number, H:
       c.fillText(l.line, W / 2, y0 + lh + 44 * F.s);
     });
   } else if (l.kind === 'text') sp = textSprite(F, { text: l.text, start: 0, end: 1, pos: 'center', size: 'm', font: 'inter', case: 'lower' });
-  else {
+  else if (l.kind === 'tags') {
+    const f = `400 ${22 * F.s}px "IBM Plex Mono"`;
+    sp = sprite(W, H, 0, 0, (c) => {
+      c.font = f; c.letterSpacing = '0.02em'; c.fillStyle = `rgba(${BONE}, 0.6)`; c.textBaseline = 'middle';
+      for (const it of l.items) c.fillText(it.text, it.x * W, it.y * H);
+    });
+  } else {
     const b = await brandImages();
     const tf = font('inter', 58 * F.s), sf = `400 ${24 * F.s}px "IBM Plex Mono"`;
     sp = sprite(W, H, 0, 0, (c) => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Finishes a trailer master for the site, the README and YouTube:
 //   node scripts/trailer/finalize.mjs <master.mp4> [--frame-at s] [--clip-at s]
+//   … --name sonora-trailer-1.2 --size 720x1280 --vkbps 760 --peak 3 --frame-at 55.5 --web-only   (another trailer beside it: web files only)
 // Writes
 //   site/public/media/sonora-trailer.webm / .mp4 (720p30, ≤ 5 MB each, as before) + sonora-trailer-poster.webp
 //   DOCS/assets/sonora-trailer.webp (silent animated WebP, ~8 s, < 3 MB)
@@ -16,18 +17,25 @@ const master = process.argv[2];
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
 const FRAME_AT = opt('frame-at', 24);      // poster and thumbnail frame (s into the trailer)
 const CLIP_AT = opt('clip-at', 20.7);      // README clip start
+const sopt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
+const NAME = sopt('name', 'sonora-trailer');                       // site/public/media/<NAME>.webm / .mp4 / -poster.webp
+const [WW, WH] = sopt('size', '1280x720').split('x').map(Number);  // 9:16 trailers: 720x1280
+const VK = opt('vkbps', 560);                                      // video kbit/s (VP9; H.264 a touch lower)
+const PEAK = opt('peak', 1.6);                                     // the cap over that average (busy parts: three screens of detail)
+const WEB_ONLY = process.argv.includes('--web-only');               // no README clip or YouTube thumbnail
 const media = join(ROOT, 'site', 'public', 'media');
 const run = (args) => execFileSync(ffmpeg, ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
 
 // Web: VP9 two-pass and H.264, 1280×720 at 30 fps, ~4.5 MB a minute (the budget the site already uses).
-const webm = join(media, 'sonora-trailer.webm'), mp4 = join(media, 'sonora-trailer.mp4');
+const webm = join(media, `${NAME}.webm`), mp4 = join(media, `${NAME}.mp4`);
 const log = join(MEDIA, 'trailer', 'vp9');
-const vp9 = ['-vf', 'scale=1280:720:flags=lanczos,fps=30', '-c:v', 'libvpx-vp9', '-b:v', '560k', '-maxrate', '900k', '-bufsize', '1800k', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '1', '-tile-columns', '2', '-g', '120', '-passlogfile', log];
+const vp9 = ['-vf', `scale=${WW}:${WH}:flags=lanczos,fps=30`, '-c:v', 'libvpx-vp9', '-b:v', `${VK}k`, '-maxrate', `${Math.round(VK * PEAK)}k`, '-bufsize', `${Math.round(VK * PEAK * 2)}k`, '-row-mt', '1', '-deadline', 'good', '-cpu-used', '1', '-tile-columns', '2', '-g', '120', '-passlogfile', log];
 run(['-i', master, ...vp9, '-pass', '1', '-an', '-f', 'webm', 'NUL']);
 run(['-i', master, ...vp9, '-pass', '2', '-c:a', 'libopus', '-b:a', '64k', webm]);
-run(['-i', master, '-vf', 'scale=1280:720:flags=lanczos,fps=30', '-c:v', 'libx264', '-preset', 'veryslow', '-b:v', '540k', '-maxrate', '900k', '-bufsize', '1800k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', mp4]);
-run(['-ss', String(FRAME_AT), '-i', master, '-frames:v', '1', '-vf', 'scale=1280:-2:flags=lanczos', '-quality', '80', join(media, 'sonora-trailer-poster.webp')]);
+run(['-i', master, '-vf', `scale=${WW}:${WH}:flags=lanczos,fps=30`, '-c:v', 'libx264', '-preset', 'veryslow', '-b:v', `${Math.round(VK * 0.96)}k`, '-maxrate', `${Math.round(VK * PEAK)}k`, '-bufsize', `${Math.round(VK * PEAK * 2)}k`, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', mp4]);
+run(['-ss', String(FRAME_AT), '-i', master, '-frames:v', '1', '-vf', `scale=${WW}:-2:flags=lanczos`, '-quality', '80', join(media, `${NAME}-poster.webp`)]);
 for (const f of [webm, mp4]) console.log(`web: ${f} ${(statSync(f).size / 1048576).toFixed(2)} MB`);
+if (WEB_ONLY) process.exit(0);
 
 // README: an animated WebP (silent), under ~3 MB.
 const readme = join(ROOT, 'DOCS', 'assets', 'sonora-trailer.webp');

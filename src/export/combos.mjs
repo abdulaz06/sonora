@@ -16,4 +16,15 @@ export const COMBOS = [
   { id: 'voyage-void', style: 'voyage', variant: 'void', depth: false, label: 'voyage · void' },
   { id: 'voyage-city', style: 'voyage', variant: 'city', depth: false, label: 'voyage · city' },
   { id: 'voyage-ocean', style: 'voyage', variant: 'ocean', depth: false, label: 'voyage · ocean' },
+  // 1.2
+  { id: 'silk-helix-flat', style: 'silk', variant: 'helix', depth: false, label: 'silk · helix · flat' },
+  { id: 'silk-helix-depth', style: 'silk', variant: 'helix', depth: true, label: 'silk · helix · depth' },
+  { id: 'glass-bubbles', style: 'glass', variant: 'bubbles', depth: false, label: 'glass · bubbles' },
+  { id: 'glass-fins', style: 'glass', variant: 'fins', depth: false, label: 'glass · fins' },
+  { id: 'glass-slats', style: 'glass', variant: 'slats', depth: false, label: 'glass · slats' },
+  { id: 'glass-chrome', style: 'glass', variant: 'chrome', depth: false, label: 'glass · chrome' },
+  { id: 'echo-glow', style: 'echo', variant: 'glow', depth: false, label: 'echo · glow' },
+  { id: 'echo-trace', style: 'echo', variant: 'trace', depth: false, label: 'echo · trace' },
+  { id: 'echo-visor', style: 'echo', variant: 'visor', depth: false, label: 'echo · visor' },
+  { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false, label: 'echo · mask' },
 ];
