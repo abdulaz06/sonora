@@ -11,6 +11,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import { TauriFrameSource } from './audio/tauri-source';
+import { desktopFeatures, loadCapabilities, suspectAudioDenied, type Capabilities } from './app/capabilities';
 import { initController } from './app/controller';
 import { preloadStyles } from './styles/registry';
 import { createRecorder } from './export/recorder';
@@ -187,6 +188,10 @@ async function main(): Promise<void> {
   // brings the window back to one that's there.
   watchVisibility();
 
+  // What this OS supports (the backend enforces the same table).
+  const caps = await loadCapabilities((cmd) => invoke(cmd));
+  document.documentElement.dataset.os = caps.os;
+
   const canvas = document.getElementById('canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Canvas element not found');
@@ -218,7 +223,9 @@ async function main(): Promise<void> {
   }
 
   const controller = initController({ renderer, settings, persist });
-  const platform = await desktopPlatform(settings, persist);
+  const platform = await desktopPlatform(settings, persist, caps);
+  // macOS: once onboarded, listen straight away (a first run asks during the audio check).
+  if (settings.onboarded) platform.beginAudio?.();
 
   // The backend takes a moment to start its first capture; an empty name is
   // filled in by the device-changed event.
@@ -226,7 +233,7 @@ async function main(): Promise<void> {
   audioStatus.patch({ device: current.name, pinned: current.pinned });
   void onDeviceChanged((name) => audioStatus.patch({ device: name }));
 
-  // ── Now playing (Windows media session) ──
+  // ── Now playing (Windows media session; Spotify / Music on macOS) ──
   void listen<MediaInfo | null>('media-session', (e) => nowPlaying.set(e.payload));
   void invoke<MediaInfo | null>('get_media_session').then((m) => nowPlaying.set(m)).catch(() => undefined);
 
@@ -245,7 +252,9 @@ async function main(): Promise<void> {
   const source = new TauriFrameSource();
   source.subscribe((frame) => controller.onFrame(frame));
   await source.start();
-  platform.recorder = createRecorder(renderer, (cb) => source.subscribe(cb));
+  if (desktopFeatures(caps).liveRecording) platform.recorder = createRecorder(renderer, (cb) => source.subscribe(cb));
+  if (caps.audioPermission) watchAudioPermission(caps, platform);
+  if (caps.nowPlaying === 'players') watchMediaAccess();
 
   const shell = await initShell(controller, platform);
   const host = initRemoteHost(controller, shell, platform);
@@ -276,8 +285,38 @@ async function main(): Promise<void> {
   }
 }
 
+/** macOS: a denied tap is silent, not an error. When capture has run a while,
+ *  nothing was ever heard and a player says it's playing, say how to allow it (once). */
+function watchAudioPermission(caps: Capabilities, platform: Platform): void {
+  let told = false;
+  const timer = window.setInterval(() => {
+    void invoke<{ capturing: boolean; sinceStartMs: number; sinceSoundMs: number | null }>('get_capture_health').then((h) => {
+      if (h.sinceSoundMs !== null) { window.clearInterval(timer); return; }
+      if (told || !suspectAudioDenied(caps, h, nowPlaying.get()?.playing ?? false)) return;
+      told = true;
+      toast('sonora can’t hear your Mac. allow it in System Settings › Privacy & Security › Screen & System Audio Recording.', {
+        ms: 0,
+        action: { label: 'Open settings', onClick: () => platform.openAudioPermission?.() },
+      });
+    }).catch(() => undefined);
+  }, 4000);
+}
+
+/** macOS: a player whose Automation access was refused shows no song; say where to allow it (once each). */
+function watchMediaAccess(): void {
+  const told = new Set<string>();
+  void listen<string[]>('media-access', (e) => {
+    for (const app of e.payload) {
+      if (told.has(app)) continue;
+      told.add(app);
+      toast(`now playing can’t read ${app}. allow sonora under System Settings › Privacy & Security › Automation.`, { ms: 9000 });
+    }
+  });
+}
+
 /** The desktop side of the Platform interface (Tauri window, tray, media keys). */
-async function desktopPlatform(settings: PersistedSettings, persist: () => void): Promise<Platform> {
+async function desktopPlatform(settings: PersistedSettings, persist: () => void, caps: Capabilities): Promise<Platform> {
+  const feats = desktopFeatures(caps);
   const win = getCurrentWindow();
   let fs = false;
   const listeners: ((fs: boolean) => void)[] = [];
@@ -345,9 +384,13 @@ async function desktopPlatform(settings: PersistedSettings, persist: () => void)
     for (const l of trayListeners) l(e.payload);
   });
 
+  let begun = caps.captureStartsImmediately;
   return {
     kind: 'desktop',
     version: __APP_VERSION__,
+    capabilities: caps,
+    beginAudio: feats.explainAudioPermission ? () => { if (begun) return; begun = true; void invoke('audio_begin').catch(() => undefined); } : undefined,
+    openAudioPermission: caps.audioPermission ? () => { void invoke('open_audio_privacy_settings').catch(() => undefined); } : undefined,
     listDevices,
     setDevice: (id, name) => { void setDevice(id, name); },
     toggleFullscreen: () => { void toggle(); },
@@ -379,12 +422,13 @@ async function desktopPlatform(settings: PersistedSettings, persist: () => void)
       } catch (err) { console.warn('Could not move the output:', err); }
     },
     outputMonitor: async () => { try { return (await currentMonitor())?.name ?? ''; } catch { return ''; } },
-    revealFile: (path) => { void invoke('out_reveal', { path }).catch(() => undefined); },
-    setTrayRecording: (on) => { void invoke('set_tray_recording', { on }).catch(() => undefined); },
-    async videoIo() {
+    // Saved videos (Windows; deferred on macOS): only offered where the platform has them.
+    revealFile: feats.revealFiles ? (path) => { void invoke('out_reveal', { path }).catch(() => undefined); } : undefined,
+    setTrayRecording: feats.liveRecording ? (on) => { void invoke('set_tray_recording', { on }).catch(() => undefined); } : undefined,
+    videoIo: feats.videoExport ? async () => {
       const d = await import('./export/desktop-io');
       return { sink: (name) => d.desktopSink(name), aac: (sr, ch, kbps) => d.openAac(sr, ch, kbps), reveal: (path) => { void d.revealFile(path); } };
-    },
+    } : undefined,
   };
 }
 

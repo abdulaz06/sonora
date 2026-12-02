@@ -1,6 +1,7 @@
 /** Shown instead of a black screen when the graphics card can't run sonora. */
 
 import { h } from '../ds/dom';
+import { osWords } from '../../app/capabilities';
 import { lockup } from './brand';
 import '../ds/ds.css';
 import './screens.css';
@@ -16,7 +17,7 @@ export function showGpuFallback(reason: 'webgl2' | 'float' | 'other', detail = '
     lockup(),
     h('h1', { class: 's-h1' }, 'the visuals can’t start on this graphics card.'),
     h('p', { class: 's-body' }, what),
-    h('p', { class: 's-body' }, 'Updating the graphics driver usually fixes it (from your PC maker, or from AMD, NVIDIA or Intel). On laptops with two graphics chips, set sonora to use the high-performance one in Windows Settings › System › Display › Graphics.'),
+    h('p', { class: 's-body' }, osWords().gpuHelp),
     detail ? h('p', { class: 's-micro' }, detail) : null));
 }
 

@@ -23,7 +23,7 @@ on:
       - 'Cargo.lock'
       - '.github/workflows/site.yml'
   workflow_run:
-    workflows: [release]
+    workflows: [release, publish]
     types: [completed]
   schedule:
     - cron: '17 6 * * *'

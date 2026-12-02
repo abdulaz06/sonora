@@ -1,59 +1,196 @@
 name: release
 
+# One tag → one release for every platform, built, tested and verified before
+# anything is visible:
+#   preflight   versions agree with the tag, release notes exist
+#   windows     tests, NSIS + MSI, signed updater artifacts
+#   macos       tests, DMG + signed updater archive per target (Apple Silicon
+#               required; Intel optional), Developer ID signing and
+#               notarization when the Apple secrets are set
+#   assemble    verifies every signature against the app's public key, builds
+#               the one combined latest.json, creates a DRAFT release
+# Publishing is a separate, manual step (publish.yml): drafts are invisible to
+# the updater (releases/latest/download/latest.json) and the website.
+# No job edits a shared manifest, so nothing races; a failed job leaves no release.
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) (as before); optional Apple:
+# APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, and
+# APPLE_API_KEY + APPLE_API_ISSUER + APPLE_API_KEY_P8 (or APPLE_ID +
+# APPLE_PASSWORD + APPLE_TEAM_ID). See DOCS/MACOS.md. Unsigned macOS builds are
+# kept as workflow artifacts for testing and never attached to the release.
+
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  preflight:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: One version everywhere, matching the tag
+        run: node scripts/version.mjs check --tag "$GITHUB_REF_NAME"
+      - name: Release notes exist
+        run: test -f "DOCS/release-notes/${GITHUB_REF_NAME}.md" || test -f DOCS/release-notes/latest.md
 
+  windows:
+    needs: preflight
+    # Pinned image (windows-latest moves under us).
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack
-
-      - name: Install
-        run: npm ci
-
-      - name: Release notes
-        id: notes
-        shell: bash
-        run: |
-          f="DOCS/release-notes/${GITHUB_REF_NAME}.md"
-          [ -f "$f" ] || f="DOCS/release-notes/latest.md"
-          {
-            echo 'body<<NOTES_EOF'
-            cat "$f"
-            echo 'NOTES_EOF'
-          } >> "$GITHUB_OUTPUT"
-
-      # Builds the WASM + frontend (beforeBuildCommand), the NSIS and MSI
-      # installers, signs the updater artifacts and uploads latest.json.
-      - uses: tauri-apps/tauri-action@v0
+      - run: npm ci
+      - run: npm run build:wasm
+      - run: npx tsc --noEmit
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: npm run gen:audio
+      - run: npm test
+      # Builds the WASM + frontend (beforeBuildCommand), NSIS and MSI, and signs
+      # the updater artifacts (createUpdaterArtifacts) with the same key as every release.
+      - name: Build installers
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p out
+          cp target/release/bundle/nsis/sonora_*_x64-setup.exe* out/
+          cp target/release/bundle/msi/sonora_*_x64_en-US.msi* out/
+          ls -la out
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'sonora ${{ github.ref_name }}'
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          name: release-windows
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            required: true
+          # Intel: cross-compiled on Apple Silicon; a failure doesn't block the release.
+          - target: x86_64-apple-darwin
+            required: false
+    continue-on-error: ${{ !matrix.required }}
+    # Pinned: macOS 15 arm64, Xcode 16.4 / macOS 15.5 SDK (macos-14 is retired).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,${{ matrix.target }}
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - run: npm ci
+      - run: npm run build:wasm
+      - run: npx tsc --noEmit
+      - run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} -- -D warnings
+      - name: Rust tests (native arch only)
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo test --workspace
+      - run: npm run gen:audio
+      - run: npm test
+      - name: Build, sign, notarize
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/release/macos-build.sh ${{ matrix.target }} out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  assemble:
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Gather (macOS only when Developer ID signed and notarized)
+        run: |
+          mkdir -p release-assets
+          cp dl/release-windows/* release-assets/
+          for d in dl/release-macos-*; do
+            [ -d "$d" ] || continue
+            status=$(cat "$d"/macos-*.json)
+            echo "$d: $status"
+            if echo "$status" | grep -q '"signed": true' && echo "$status" | grep -q '"notarized": true'; then
+              cp "$d"/sonora_* release-assets/
+            else
+              echo "::warning::$d is not Developer ID signed and notarized: kept as a workflow artifact for testing, not released"
+            fi
+          done
+          ls -la release-assets
+      - name: Verify signatures, versions; write latest.json
+        run: node scripts/release/assemble.mjs --dir release-assets --tag "$GITHUB_REF_NAME"
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="DOCS/release-notes/${GITHUB_REF_NAME}.md"
+          [ -f "$notes" ] || notes=DOCS/release-notes/latest.md
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null | grep -q false; then
+            echo "::error::$GITHUB_REF_NAME is already published; refusing to touch it"
+            exit 1
+          fi
+          # A draft from an earlier attempt is replaced whole.
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" release-assets/* --draft --verify-tag \
+            --title "sonora $GITHUB_REF_NAME" --notes-file "$notes"
+          echo "Draft ready. Review it, then run the publish workflow for $GITHUB_REF_NAME." >> "$GITHUB_STEP_SUMMARY"

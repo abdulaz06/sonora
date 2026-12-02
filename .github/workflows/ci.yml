@@ -51,6 +51,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: One version everywhere
+        run: node scripts/version.mjs check
+
       - name: WASM build
         run: npm run build:wasm
 
@@ -71,3 +74,68 @@ jobs:
 
       - name: Frontend build
         run: npx vite build
+
+  # macOS: the same checks, plus an ad-hoc-signed app to try on a Mac (the
+  # workflow run's "sonora-macos-dev" artifact; unsigned, so right-click › Open).
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Install
+        run: npm ci
+
+      - name: WASM build
+        run: npm run build:wasm
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Cargo test
+        run: cargo test --workspace
+
+      - name: Generate test audio
+        run: npm run gen:audio
+
+      - name: Tests
+        run: npm test
+
+      - name: Build the app (ad-hoc signed, no updater artifacts)
+        env:
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+        run: npx tauri build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Check the bundle
+        run: |
+          app=target/aarch64-apple-darwin/release/bundle/macos/sonora.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --entitlements - "$app"
+          /usr/libexec/PlistBuddy -c 'Print :NSAudioCaptureUsageDescription' "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "14.2"
+          lipo -archs "$app/Contents/MacOS/sonora"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-macos-dev
+          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          retention-days: 7

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- macOS only (merged into the app bundle's Info.plist; ignored on Windows). -->
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>sonora listens to what your Mac plays and turns it into moving pictures. The sound is analysed on this Mac only: nothing is recorded or sent anywhere.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>sonora asks Spotify and Apple Music which song is playing, to show its title and cover and paint with the album's colours. It can also skip and pause for you.</string>
+</dict>
+</plist>

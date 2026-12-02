@@ -1,0 +1,64 @@
+name: publish
+
+# The explicit approval step: publishes a draft release made by release.yml.
+# Run it by hand (Actions › publish › Run workflow) with the tag. It checks the
+# draft once more before flipping it public; then the updater
+# (releases/latest/download/latest.json) and the website pick it up.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.3.0)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    # Optional extra gate: add required reviewers to the "release" environment
+    # (Settings › Environments) and this job waits for one of them.
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/version.mjs check --tag "$TAG"
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" || { echo "::error::$TAG is not a draft"; exit 1; }
+          mkdir -p check && gh release download "$TAG" -p latest.json -D check
+          gh release view "$TAG" --json assets --jq '.assets[].name' > check/assets.txt
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG, v = tag.slice(1);
+            const m = JSON.parse(fs.readFileSync("check/latest.json", "utf8"));
+            const assets = fs.readFileSync("check/assets.txt", "utf8").split("\n").filter(Boolean);
+            const fail = (s) => { console.error("::error::" + s); process.exit(1); };
+            if (m.version !== v) fail(`latest.json says ${m.version}, tag says ${v}`);
+            for (const k of ["windows-x86_64", "windows-x86_64-nsis", "windows-x86_64-msi"]) if (!m.platforms[k]) fail(`latest.json has no ${k}`);
+            for (const [k, p] of Object.entries(m.platforms)) {
+              const name = p.url.split("/").pop();
+              if (!p.url.includes(`/releases/download/${tag}/`)) fail(`${k} points outside ${tag}: ${p.url}`);
+              if (!assets.includes(name)) fail(`${k} points at ${name}, which the draft lacks`);
+              if (!p.signature) fail(`${k} has no signature`);
+            }
+            console.log("draft ok:", Object.keys(m.platforms).join(", "));
+          '
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" --draft=false --latest

@@ -11,6 +11,7 @@ import { getStyle } from '../../styles/registry';
 import type { StyleId } from '../../styles/visual-style';
 import { button, icon, media, meter, type Media } from '../ds/components';
 import { h } from '../ds/dom';
+import { osWords } from '../../app/capabilities';
 import { lockup } from './brand';
 
 /** The first open card's loop starts this long after the menu first shows (ms). */
@@ -148,7 +149,7 @@ export function createMenu(ctl: Controller, on: MenuHandlers, platform: 'desktop
     if (a.hearing) msg.replaceChildren(h('b', null, 'hearing your music.'), ' everything reacts to it.');
     else if (platform === 'web') msg.textContent = 'share a tab with music, play a file, or use the microphone.';
     else if (!a.device) msg.textContent = 'no playback device found. plug in speakers or headphones; sonora picks them up by itself.';
-    else msg.textContent = 'play something in Spotify, YouTube, anything. sonora listens to whatever your PC is playing.';
+    else msg.textContent = `play something in Spotify, YouTube, anything. sonora listens to whatever your ${osWords().computer} is playing.`;
   });
   nowPlaying.subscribe((m: MediaInfo | null) => {
     npSlot.replaceChildren();

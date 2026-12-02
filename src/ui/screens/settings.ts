@@ -6,7 +6,7 @@
  * quality and frame rate are global.
  */
 
-import { ART_STYLES, mediaFor, PIECES, SHORTCUTS, STYLE_INFO } from '../../app/catalog';
+import { ART_STYLES, mediaFor, PIECES, shortcutsFor, STYLE_INFO } from '../../app/catalog';
 import type { Corner as MarkCorner } from '../../export/overlay';
 import type { RecPreset } from '../../export/recorder';
 import { setVideoPrefs, videoPrefs } from '../../export/video-prefs';
@@ -25,6 +25,7 @@ import {
   button, infoButton, keyList, meter, segmented, select, sheet, slider, thumb, toggle, type InfoContent,
 } from '../ds/components';
 import { h } from '../ds/dom';
+import { capabilities, osWords } from '../../app/capabilities';
 import { albumInfo, albumTile } from './album-tile';
 import { lockup } from './brand';
 
@@ -134,7 +135,7 @@ const INFO = {
   }),
   np: (): InfoContent => ({
     title: 'now playing',
-    body: ['Shows the song your music app reports to Windows (Spotify, browsers, most players): title, artist and cover. It appears for a few seconds when the track changes or the mouse moves, then fades.',
+    body: [`${capabilities().nowPlaying === 'players' ? 'Shows the song playing in Spotify or Apple Music (macOS asks once for each)' : 'Shows the song your music app reports to Windows (Spotify, browsers, most players)'}: title, artist and cover. It appears for a few seconds when the track changes or the mouse moves, then fades.`,
       'Track changes also tell the visuals a new song has started.'],
   }),
   npControls: (): InfoContent => ({ title: 'controls', body: ['Previous, play/pause and next buttons under the song, sent to the app that’s playing.'] }),
@@ -142,8 +143,8 @@ const INFO = {
     ? { title: 'audio source', body: ['In the browser, sonora needs a source: share a tab that plays music (best), your whole computer, the microphone, or play a file.'] }
     : {
       title: 'listen to',
-      body: ['sonora listens to what your PC plays through an output (speakers, headphones, a headset). It doesn’t record anything and nothing leaves your computer.',
-        'Recommended: follow Windows. It switches by itself when you plug something in. Pick a device only if your music plays somewhere else.'],
+      body: [`sonora listens to what your ${osWords().computer} plays through an output (speakers, headphones, a headset). It doesn’t record anything and nothing leaves your computer.`,
+        `Recommended: follow ${osWords().name}. It switches by itself when you plug something in. Pick a device only if your music plays somewhere else.`],
     },
   quality: (): InfoContent => ({
     title: 'quality', scope: 'all styles',
@@ -184,8 +185,8 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
   let monitors: { value: string; label: string }[] = [];
 
   const sections: Record<string, HTMLElement> = {};
-  // Recording and exports are desktop features.
-  const shown = SECTIONS.filter((id) => (id !== 'recording' || platform.kind === 'desktop') && (id !== 'filter' || SHOW_12));
+  // Recording is where the platform records (Windows; not yet macOS).
+  const shown = SECTIONS.filter((id) => (id !== 'recording' || !!platform.recorder) && (id !== 'filter' || SHOW_12));
   nav.append(...shown.map((id) => {
     const b = h('button', { type: 'button' }, id);
     b.addEventListener('click', () => sections[id]?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -341,7 +342,7 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
     unsubs.push(audioStatus.subscribe((a) => { mtr.set(a.level); dev.textContent = a.hearing ? 'hearing music' : 'quiet'; }));
     const audioCtl = platform.kind === 'web'
       ? button('Choose audio source', { onClick: () => { sh.close(); platform.openSourceChooser?.(); } })
-      : select([{ value: 'default', label: 'Follow Windows (recommended)' }, ...devices], s.audioDevice, (v) => {
+      : select([{ value: 'default', label: osWords().followDefault }, ...devices], s.audioDevice, (v) => {
         const lbl = devices.find((x) => x.value === v)?.label ?? '';
         s.audioDevice = v; s.audioDeviceName = v === 'default' ? '' : lbl; ctl.commit(); platform.setDevice(v, lbl);
       }, 'Listen to').el;
@@ -351,7 +352,7 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
 
     // Recording (desktop): size, frame rate, the mark's corner and the outro (shared with exports).
     const vp = videoPrefs();
-    const recording = platform.kind === 'desktop' ? section('recording', 'recording', 'f9',
+    const recording = platform.recorder ? section('recording', 'recording', 'f9',
       row('Size', INFO.recSize(), null, segmented([{ value: 'output', label: 'as shown' }, { value: '720', label: '720p' }, { value: '1080', label: '1080p' }, { value: '1440', label: '1440p' }, { value: '2160', label: '4k' }], vp.recPreset, (v) => { setVideoPrefs({ recPreset: v as RecPreset }); }, 'Recording size').el),
       row('Frame rate', INFO.recSize(), null, segmented([{ value: '30', label: '30 fps' }, { value: '60', label: '60 fps' }], String(vp.recFps), (v) => { setVideoPrefs({ recFps: Number(v) as 30 | 60 }); }, 'Recording frame rate').el),
       row('Mark', INFO.recMark(), null, segmented([{ value: 'tl', label: 'top left' }, { value: 'tr', label: 'top right' }, { value: 'bl', label: 'bottom left' }, { value: 'br', label: 'bottom right' }], vp.corner, (v) => { setVideoPrefs({ corner: v as MarkCorner }); }, 'Mark corner').el),
@@ -379,7 +380,7 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
       platform.checkForUpdate ? row('Check for updates', INFO.updates(), null, toggle('', s.checkUpdates, (v) => { s.checkUpdates = v; ctl.commit(); }).el, true) : null,
       on.replayIntro ? h('div', { class: 'st-row', style: { display: 'flex', gap: '8px' } }, button('Show the intro again', { size: 'sm', onClick: () => { sh.close(); on.replayIntro?.(); } })) : null);
 
-    const keys = section('keys', 'keys', null, keyList([...SHORTCUTS, [['C'], 'Next camera preset (Depth)']]));
+    const keys = section('keys', 'keys', null, keyList([...shortcutsFor(capabilities()), [['C'], 'Next camera preset (Depth)']]));
     const about = section('about', 'about', null, h('div', { class: 'st-about' }, lockup(),
       h('p', { class: 's-h3', style: { margin: '0' } }, 'see your music.'),
       h('p', { class: 's-small', style: { margin: '0' } }, `version ${platform.version}. a visual instrument for whatever’s playing.`),

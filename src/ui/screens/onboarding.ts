@@ -4,7 +4,8 @@
  * and the shortcuts that matter.
  */
 
-import { mediaFor, SHORTCUTS } from '../../app/catalog';
+import { mediaFor, shortcutsFor } from '../../app/catalog';
+import { capabilities, osWords } from '../../app/capabilities';
 import { audioStatus } from '../../app/stores';
 import { button, keyList, media, meter, thumb } from '../ds/components';
 import { h } from '../ds/dom';
@@ -13,7 +14,14 @@ import { glint, lockup } from './brand';
 /** Seconds of silence on the audio check before the troubleshooting tips appear. */
 const TROUBLE_AFTER_S = 12;
 
-export interface OnboardingHandlers { done(): void; openAudio(): void }
+export interface OnboardingHandlers {
+  done(): void;
+  openAudio(): void;
+  /** macOS: start listening (and with it the system-audio prompt) when the audio check opens. */
+  beginAudio?(): void;
+  /** macOS: open the system-audio permission setting. */
+  openAudioPermission?(): void;
+}
 
 export function runOnboarding(platform: 'desktop' | 'web', on: OnboardingHandlers): HTMLElement {
   const stage = media(mediaFor('ink'), { large: true, eager: true });
@@ -28,7 +36,9 @@ export function runOnboarding(platform: 'desktop' | 'web', on: OnboardingHandler
   let step = 0;
   let unsub: (() => void) | null = null;
 
-  const finish = (): void => { unsub?.(); stage.stop(); on.done(); };
+  /** macOS: the system asks before sonora may hear system audio; the audio check explains it. */
+  const permission = platform === 'desktop' && capabilities().audioPermission;
+  const finish = (): void => { unsub?.(); stage.stop(); on.beginAudio?.(); on.done(); };
   const next = (): void => { step++; render(); };
 
   function setStage(name: string, label: string): void {
@@ -47,10 +57,11 @@ export function runOnboarding(platform: 'desktop' | 'web', on: OnboardingHandler
       body.replaceChildren(
         h('span', { class: 's-label' }, 'see your music'),
         h('h1', { class: 's-h1' }, 'a visual instrument for whatever’s playing.'),
-        h('p', { class: 's-body' }, 'sonora listens to the music on your PC and turns it into moving pictures, in time with every beat. nothing to set up, no account, and no sound ever leaves your computer.'));
+        h('p', { class: 's-body' }, `sonora listens to the music on your ${osWords().computer} and turns it into moving pictures, in time with every beat. nothing to set up, no account, and no sound ever leaves your computer.`));
       foot.replaceChildren(steps, button('Begin', { variant: 'primary', iconAfter: 'arrowRight', onClick: next }));
     } else if (step === 1) {
       setStage('silk', 'silk');
+      on.beginAudio?.();
       const m = meter(32);
       const status = h('div', { class: 'heard' });
       const trouble = h('div', { class: 'trouble', hidden: true },
@@ -59,16 +70,20 @@ export function runOnboarding(platform: 'desktop' | 'web', on: OnboardingHandler
           h('li', null, 'Make sure something is actually playing, and the volume isn’t muted.'),
           platform === 'web'
             ? h('li', null, 'In the browser, choose a source: share a tab with music, play a file, or use the microphone.')
-            : h('li', null, 'Check which speakers or headphones sonora listens to. It follows the ones Windows uses unless you pick one.'),
+            : h('li', null, `Check which speakers or headphones sonora listens to. It follows the ones ${osWords().name} uses unless you pick one.`),
+          permission ? h('li', null, 'macOS asks before an app can hear your Mac. If you chose Don’t Allow, turn sonora on in System Settings › Privacy & Security › Screen & System Audio Recording (under System Audio Recording Only), then reopen sonora.') : null,
           h('li', null, 'Some apps play to a different output (a headset, a TV). Pick that output instead.')),
-        button(platform === 'web' ? 'Choose a source' : 'Choose output', { onClick: () => on.openAudio() }));
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          button(platform === 'web' ? 'Choose a source' : 'Choose output', { onClick: () => on.openAudio() }),
+          permission && on.openAudioPermission ? button('Open System Settings', { onClick: () => on.openAudioPermission?.() }) : null));
       const cont = button('Continue', { variant: 'primary', iconAfter: 'arrowRight', onClick: next });
       body.replaceChildren(
         h('span', { class: 's-label' }, 'audio check'),
         h('h1', { class: 's-h1' }, 'play something now.'),
         h('p', { class: 's-body' }, platform === 'web'
           ? 'any music works. choose where sonora listens: a browser tab, a file or the microphone.'
-          : 'spotify, youtube, a game, anything. sonora listens to whatever your PC is playing.'),
+          : `spotify, youtube, a game, anything. sonora listens to whatever your ${osWords().computer} is playing.`),
+        permission ? h('p', { class: 's-small' }, 'macOS will ask to let sonora record system audio: choose Allow. sonora only analyses the sound on this Mac; nothing is recorded or sent anywhere.') : '',
         h('div', { class: 'big-meter' }, m.el, status),
         trouble);
       foot.replaceChildren(steps, h('div', { style: { display: 'flex', gap: '8px' } }, button('Not now', { variant: 'ghost', onClick: next }), cont));
@@ -101,7 +116,7 @@ export function runOnboarding(platform: 'desktop' | 'web', on: OnboardingHandler
       body.replaceChildren(
         h('span', { class: 's-label' }, 'keys'),
         h('h1', { class: 's-h1' }, 'a few keys.'),
-        keyList(SHORTCUTS.filter(([k]) => ['F', 'Esc', 'H', 'M', 'S', 'V'].includes(k[0]))),
+        keyList(shortcutsFor(capabilities()).filter(([k]) => ['F', 'Esc', 'H', 'M', 'S', 'V'].includes(k[0]))),
         h('p', { class: 's-small' }, 'move the mouse to bring the controls back. the full list is in settings.'));
       foot.replaceChildren(steps, button('Enter sonora', { variant: 'primary', iconAfter: 'arrowRight', onClick: finish }));
     }

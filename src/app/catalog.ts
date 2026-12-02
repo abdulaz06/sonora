@@ -8,6 +8,7 @@
  * Media come from `npm run media` (src/assets/media/, names in its manifest).
  */
 
+import type { Capabilities } from './capabilities';
 import type { MediaSrc } from '../ui/ds/components';
 import type { StyleId } from '../styles/visual-style';
 import { ART_STYLES, SHOW_12 } from './release';
@@ -219,3 +220,11 @@ export const SHORTCUTS: [string[], string][] = [
   [['P'], 'Show / hide FPS'],
   ...(SHOW_12 ? [[['G'], 'Filter: none, glyph, reeded glass']] as [string[], string][] : []),
 ];
+
+/** The shortcuts this platform has: no Export / Record keys where those are
+ *  deferred (macOS), and macOS's own full-screen chord. */
+export function shortcutsFor(c: Pick<Capabilities, 'os' | 'videoExport' | 'liveRecording'>): [string[], string][] {
+  return SHORTCUTS
+    .filter(([k]) => (k[0] !== 'E' || c.videoExport) && (k[0] !== 'F9' || c.liveRecording))
+    .map(([k, d]) => (c.os === 'macos' && k[0] === 'F' ? [k, 'Fullscreen (also ⌃⌘F)'] : [k, d]));
+}

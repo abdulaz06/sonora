@@ -9,6 +9,7 @@ import { mediaFor } from '../../app/catalog';
 import { resolvePalette } from '../../engine/color-engine';
 import type { InfoContent } from '../ds/components';
 import { h } from '../ds/dom';
+import { osWords } from '../../app/capabilities';
 
 /** Why the cover can't give colours right now (null: it can). */
 export function albumHint(a: AlbumState, web: boolean): string | null {
@@ -44,7 +45,7 @@ export function albumInfo(web: boolean): InfoContent {
     scope: 'all styles',
     body: [
       'sonora paints with the colours of the cover of what’s playing. When the track changes, the new album’s colours fade in over a couple of seconds; the next song from the same album keeps them.',
-      web ? 'In the browser it reads the artwork inside the audio file you play (mp3, m4a, flac).' : 'It reads the cover your music app reports to Windows (Spotify, browsers, most players).',
+      web ? 'In the browser it reads the artwork inside the audio file you play (mp3, m4a, flac).' : osWords().nowPlayingSource,
       'The colours come from the cover itself: a black-and-white cover turns the visual black and white, a dark cover keeps it dark with its colour in the highlights. No cover or an advert: your own palette stays. Picking a palette by hand turns album colours off; the Album tile turns them back on. Colour drift pauses while a cover chooses the colours.',
       'The cover never leaves your computer: it is read and analysed on this device only.',
     ],

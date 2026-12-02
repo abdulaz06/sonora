@@ -13,7 +13,7 @@ export interface Platform {
   kind: 'desktop' | 'web';
   /** Output devices (desktop) for the audio chooser. */
   listDevices(): Promise<DeviceInfo[]>;
-  /** Pin a device by id, or 'default' to follow Windows. */
+  /** Pin a device by id, or 'default' to follow the system default. */
   setDevice(id: string, name: string): void;
   /** Web: open the browser source chooser (tab / file / mic). */
   openSourceChooser?(): void;
@@ -41,8 +41,14 @@ export interface Platform {
   videoIo?(): Promise<import('../ui/screens/export').ExportIo>;
   /** Live recording of the visual with the system audio (desktop). */
   recorder?: import('../export/recorder').Recorder;
-  /** Show a saved video in Explorer (desktop). */
+  /** Show a saved video in the file manager (desktop, where videos are saved). */
   revealFile?(path: string): void;
   /** Tell the tray whether a recording runs. */
   setTrayRecording?(on: boolean): void;
+  /** What this build can do here (desktop: from the backend; absent on the web page). */
+  capabilities?: import('./capabilities').Capabilities;
+  /** macOS: let capture start (onboarding explains the system-audio prompt first). */
+  beginAudio?(): void;
+  /** macOS: open the system-audio permission setting. */
+  openAudioPermission?(): void;
 }

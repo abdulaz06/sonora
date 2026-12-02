@@ -1,7 +1,7 @@
 [package]
 name = "sonora"
 version = "1.2.1"
-description = "Real-time generative music visualizer for Windows"
+description = "Real-time generative music visualizer for Windows and macOS"
 authors = ["Abdul"]
 license = "PolyForm-Noncommercial-1.0.0"
 edition = "2021"

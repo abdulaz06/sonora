@@ -236,6 +236,8 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
         goMenu();
       },
       openAudio,
+      beginAudio: platform.beginAudio,
+      openAudioPermission: platform.openAudioPermission,
     });
   }
 
