@@ -1,3 +1,27 @@
+# 1.3: native macOS (branch `feature/macos`, local, not pushed)
+
+> Resume rule: read this section, `DOCS/MACOS.md` and `git log ef7deda..feature/macos`; continue from the first unchecked item. Same hard rule: no attribution lines anywhere; `git log -1 --format=%B` after every commit.
+
+**Summary (2026-12-02, end of the implementation session):** native macOS is implemented on `feature/macos`, branched from `origin/main` at v1.2.1 (`ef7deda`), so it is independent of the unreviewed `echo-1.2.2` (which it will need merging with; its D108 is why this is D109). No Mac was available: the macOS backend is type-checked and Clippy-clean for both Apple targets on Windows, the web side is audited in WebKit, the release pipeline is checked against the real 1.2.1 assets, and Windows is rebuilt and re-run. **Not production-ready until the Mac acceptance checklist (`DOCS/MACOS.md` §5) passes.**
+
+- [x] Audit; research (Core Audio taps and permissions, objc2 bindings, Tauri macOS config / signing / updater keys, runners, Now Playing options, WebKit WebGL 2): D109
+- [x] `platform.rs` capabilities table; export / recording commands refuse on macOS; `get_capabilities`
+- [x] `audio/capture_macos.rs`: process tap + private aggregate device + IO proc + listeners + RAII; shared pipeline; `audio_begin`, `get_capture_health`, `open_audio_privacy_settings`; cpal Windows-only
+- [x] `media/mac.rs` + `players.rs`: Spotify and Apple Music over AppleScript (never launches a player; covers from Music or Spotify's CDN; refused Automation reported via `media-access`)
+- [x] Tray: capability-aware items, template icon (`scripts/brand/tray-template.mjs`), Dock reopen
+- [x] Web side: `src/app/capabilities.ts` gates Export / Recording / reveal / E / F9 / the Recording section; OS wording; macOS onboarding explains the System Audio Recording prompt and starts capture at the audio check; silence + playing → a toast with Open settings
+- [x] `tauri.macos.conf.json` (14.2+, app + dmg, hardened runtime, ad-hoc by default), `Info.plist`, entitlements
+- [x] Release: `release.yml` (preflight, Windows, macOS matrix, assemble → draft), `publish.yml` (manual), `scripts/release/{minisign,manifest,assemble}.mjs`, `macos-build.sh`, `scripts/version.mjs`; CI version check and a macOS job (tests + ad-hoc DMG artifact); site deploy also after publish
+- [x] Website: per-OS recommendation; macOS hidden until a published release has a DMG; `/download/mac` then; verify-site per-OS checks
+- [x] Checks: cargo test, clippy (Windows, both Apple targets), tsc, vitest, smoke, parity, vite build, Windows `tauri build`, Windows run (WASAPI starts at launch as before), WebKit audit 31/31, astro check, site build, verify-site (download, links, reduced, no-WebGL, permissions)
+- [x] Docs: `DOCS/MACOS.md` (architecture, parity, Mac build + transfer, Apple setup, release flow, acceptance checklist, risks), D109, `DOCS/release-notes/v1.3.0.md` (draft), README build notes
+- [ ] **Mac acceptance** (`DOCS/MACOS.md` §5) on the MacBook; fix what it finds
+- [ ] Apple Developer Program, Developer ID certificate, notarization key, GitHub secrets (`DOCS/MACOS.md` §3)
+- [ ] First CI run on `macos-15` (needs a push of the branch: Abdul's call)
+- [ ] Merge with `echo-1.2.2` (or ship 1.2.2 first), then `node scripts/version.mjs set 1.3.0`
+- [ ] Release day: README tagline / badge / Install section and the site's copy mention the Mac only once the signed DMG is in the published release; if the Mac isn't signed by then, drop the Mac lines from `v1.3.0.md` (Windows still ships; Mac files stay out automatically)
+- [ ] After 1.3.0: a 1.3.1 to prove Mac in-app updates; Windows 1.2.1 → 1.3.0 update checked
+
 # 1.2.1 / 1.2.2: attribution cleanup, Echo on its feet (1.2.1), Echo's dance expansion (1.2.2)
 
 > Resume rule: read this section and `git log`, continue from the first unchecked item. Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit. Fresh clone: `git config core.hooksPath .githooks`.

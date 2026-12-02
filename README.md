@@ -144,11 +144,22 @@ npm run test:smoke                # menu → detail → visual → menu in a rea
 cargo test --workspace            # DSP on synthetic signals
 npm run verify -- --style ink --variant glow --track house-124 --sync
 npm run media                     # re-render every thumbnail and loop
+node scripts/version.mjs check    # one version in every manifest (set: node scripts/version.mjs set X.Y.Z)
 ```
+
+macOS (14.2+, Apple Silicon), with the Xcode Command Line Tools, Node.js 22, stable Rust plus `rustup target add wasm32-unknown-unknown` and `cargo install wasm-pack`:
+
+```bash
+npm ci
+npx tauri build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+open target/aarch64-apple-darwin/release/bundle/macos/sonora.app
+```
+
+Test the bundled app rather than `tauri dev` (from a terminal, macOS asks the terminal for the system-audio permission). Video export and recording are Windows-only for now. Platform notes, signing and the Mac acceptance checklist: [`DOCS/MACOS.md`](DOCS/MACOS.md).
 
 ## Tech
 
-Rust (cpal WASAPI loopback, a platform-free DSP crate, wasm-bindgen, the Windows media session API) · TypeScript strict · raw WebGL 2 (GPU fluids and particles, raymarching, HDR post) · Tauri 2 (updater, tray) · Playwright + system Edge for verification · Vitest.
+Rust (cpal WASAPI loopback on Windows, a Core Audio process tap on macOS, a platform-free DSP crate, wasm-bindgen, the Windows media session API) · TypeScript strict · raw WebGL 2 (GPU fluids and particles, raymarching, HDR post) · Tauri 2 (updater, tray) · Playwright + system Edge for verification · Vitest.
 
 ## Roadmap
 

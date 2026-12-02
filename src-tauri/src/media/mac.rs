@@ -25,31 +25,37 @@ const IDLE_MS: u64 = 2000;
 /// A script that takes longer than this is abandoned (the player is busy).
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// Run a process with a timeout → (success, stdout, stderr).
+/// Run a process with a timeout → (success, stdout, stderr). The pipes are
+/// drained on their own threads while it runs, so a large reply (Music's cover
+/// as hex can be megabytes) never fills a pipe and stalls the child.
 fn run(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
-    let start = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut out = String::new();
-                let mut err = String::new();
-                if let Some(mut o) = child.stdout.take() {
-                    let _ = o.read_to_string(&mut out);
-                }
-                if let Some(mut e) = child.stderr.take() {
-                    let _ = e.read_to_string(&mut err);
-                }
-                return Some((status.success(), out, err));
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_string(&mut s);
             }
+            s
+        })
+    };
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
             Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(15)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                break None;
             }
         }
-    }
+    };
+    // The pipes close when the child exits (or is killed), so the readers finish.
+    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    status.map(|s| (s.success(), out, err))
 }
 
 fn osascript(script: &str) -> Option<(bool, String, String)> {
