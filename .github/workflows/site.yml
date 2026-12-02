@@ -42,6 +42,8 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       GITHUB_TOKEN: ${{ github.token }}
       PRODUCTION: ${{ github.ref == 'refs/heads/main' || github.event_name != 'push' }}
+      # feature/* branches build and test the site but never deploy it, not even as a preview.
+      DEPLOY: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/')) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -81,15 +83,15 @@ jobs:
           npm run build
           node scripts/test-live.mjs --channel chromium --slow
 
-      - name: Build only (no Vercel secrets yet)
-        if: env.VERCEL_TOKEN == ''
+      - name: Build only (no Vercel secrets yet, or a feature branch)
+        if: env.VERCEL_TOKEN == '' || env.DEPLOY != 'true'
         working-directory: site
         run: |
-          echo "::notice::VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID are not set: building without deploying."
+          echo "::notice::building without deploying (no Vercel secrets, or a feature/* branch)."
           npm run build
 
       - name: Deploy to Vercel
-        if: env.VERCEL_TOKEN != ''
+        if: env.VERCEL_TOKEN != '' && env.DEPLOY == 'true'
         run: |
           if [ "$PRODUCTION" = "true" ]; then ENV=production; FLAG=--prod; else ENV=preview; FLAG=; fi
           vc() { npx --yes vercel@66 "$@" --token=$VERCEL_TOKEN; }
