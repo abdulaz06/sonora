@@ -25,11 +25,21 @@ tauri-plugin-process = "2"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-cpal = "0.15"
 sonora-dsp = { path = "../crates/sonora-dsp" }
 parking_lot = "0.12"
 
+# macOS: system audio through a Core Audio process tap (macOS 14.2+), device
+# names and UIDs from the HAL. The same objc2 crate versions Tauri already uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSString", "NSUUID", "NSValue", "NSObject"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFString", "CFDictionary", "CFArray"] }
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "objc2", "objc2-foundation", "objc2-core-audio-types", "AudioHardware"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
+
 [target.'cfg(windows)'.dependencies]
+# Windows: WASAPI loopback capture.
+cpal = "0.15"
 windows = { version = "0.61", features = [
   "Foundation",
   "Media_Control",

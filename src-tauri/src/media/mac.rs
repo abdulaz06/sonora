@@ -1,0 +1,171 @@
+//! macOS Now Playing: polls Spotify and Apple Music (whichever plays, Spotify
+//! first) over `osascript` and emits `media-session` like the Windows reader.
+//!
+//! - A player is asked only while it runs (`pgrep`), so sonora never launches
+//!   one, and no Apple event is sent (no permission prompt) until it does.
+//! - The first question asks the user's permission (Automation, per player).
+//!   Refused: that player is left alone and `media-access` tells the app.
+//! - Covers: Music hands over the bytes; Spotify gives an address on its image
+//!   CDN, fetched once per track with curl (https, that host only).
+//! - Visuals never depend on this: no player, no metadata, the audio still drives.
+
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use tauri::Emitter;
+
+use super::players::{allowed_art_url, data_url, is_permission_error, parse_applescript_data, parse_state, Player};
+use super::{MediaInfo, SharedMedia, MAX_ART_BYTES};
+
+/// Poll while a player runs (ms); track changes show within this.
+const POLL_MS: u64 = 1000;
+/// Poll while none runs (ms): only `pgrep`, no Apple events.
+const IDLE_MS: u64 = 2000;
+/// A script that takes longer than this is abandoned (the player is busy).
+const SCRIPT_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// Run a process with a timeout → (success, stdout, stderr).
+fn run(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut out = String::new();
+                let mut err = String::new();
+                if let Some(mut o) = child.stdout.take() {
+                    let _ = o.read_to_string(&mut out);
+                }
+                if let Some(mut e) = child.stderr.take() {
+                    let _ = e.read_to_string(&mut err);
+                }
+                return Some((status.success(), out, err));
+            }
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(Duration::from_millis(15)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+fn osascript(script: &str) -> Option<(bool, String, String)> {
+    run(Command::new("/usr/bin/osascript").arg("-e").arg(script), SCRIPT_TIMEOUT)
+}
+
+fn running(p: Player) -> bool {
+    run(Command::new("/usr/bin/pgrep").arg("-xq").arg(p.process()), Duration::from_secs(2)).is_some_and(|(ok, _, _)| ok)
+}
+
+/// Spotify's cover (only from its CDN, size-capped) as a data: URL.
+fn fetch_cover(url: &str) -> Option<String> {
+    if !allowed_art_url(url) {
+        return None;
+    }
+    let mut child = Command::new("/usr/bin/curl")
+        .args(["-sfL", "--proto", "=https", "--max-time", "6", "--max-filesize", &MAX_ART_BYTES.to_string(), url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut bytes = Vec::new();
+    child.stdout.take()?.take(MAX_ART_BYTES as u64 + 1).read_to_end(&mut bytes).ok()?;
+    let ok = child.wait().ok()?.success();
+    if !ok {
+        return None;
+    }
+    data_url(&bytes, MAX_ART_BYTES)
+}
+
+fn music_cover() -> Option<String> {
+    let (ok, out, _) = osascript(&Player::Music.artwork_script()?)?;
+    if !ok {
+        return None;
+    }
+    data_url(&parse_applescript_data(&out)?, MAX_ART_BYTES)
+}
+
+/// Per-player memory: permission refused, the cover of the current track.
+#[derive(Default)]
+struct Seen {
+    denied: bool,
+    key: String,
+    art: String,
+}
+
+pub fn run_loop(app: tauri::AppHandle, state: SharedMedia) {
+    let mut seen: [Seen; 2] = Default::default();
+    let mut reported_denied: Vec<&'static str> = Vec::new();
+    loop {
+        let mut info: Option<MediaInfo> = None;
+        let mut any_running = false;
+        let mut paused: Option<MediaInfo> = None;
+        for (i, p) in Player::ALL.into_iter().enumerate() {
+            if seen[i].denied || !running(p) {
+                continue;
+            }
+            any_running = true;
+            let Some((ok, out, err)) = osascript(&p.state_script()) else { continue };
+            if !ok {
+                if is_permission_error(&err) {
+                    seen[i].denied = true;
+                    eprintln!("Now Playing: Automation access to {} was refused", p.label());
+                } else {
+                    eprintln!("Now Playing: {} script failed: {}", p.label(), err.trim());
+                }
+                continue;
+            }
+            let Some(reply) = parse_state(&out) else { continue };
+            let key = reply.key();
+            if key != seen[i].key {
+                seen[i].key = key;
+                seen[i].art = match p {
+                    Player::Spotify => fetch_cover(&reply.art_url),
+                    Player::Music => music_cover(),
+                }
+                .unwrap_or_default();
+            }
+            let m = reply.into_info(p, seen[i].art.clone());
+            if m.playing {
+                info = Some(m);
+                break;
+            }
+            paused.get_or_insert(m);
+        }
+        let info = info.or(paused);
+        {
+            let mut cur = state.current.lock();
+            if *cur != info {
+                *cur = info.clone();
+                let _ = app.emit("media-session", &info);
+            }
+            *state.active.lock() = info.as_ref().map(|m| m.app.clone()).unwrap_or_default();
+        }
+        let denied: Vec<&'static str> =
+            Player::ALL.into_iter().enumerate().filter(|(i, _)| seen[*i].denied).map(|(_, p)| p.label()).collect();
+        if denied != reported_denied {
+            reported_denied = denied.clone();
+            let _ = app.emit("media-access", &denied);
+        }
+        std::thread::sleep(Duration::from_millis(if any_running { POLL_MS } else { IDLE_MS }));
+    }
+}
+
+/// Previous / play-pause / next to the player that's showing (else the first running one).
+pub fn control(action: &str, active: &str) -> Result<(), String> {
+    let target = Player::ALL
+        .into_iter()
+        .find(|p| p.label() == active)
+        .filter(|p| running(*p))
+        .or_else(|| Player::ALL.into_iter().find(|p| running(*p)))
+        .ok_or("no player is running")?;
+    match osascript(&target.control_script(action)) {
+        Some((true, _, _)) => Ok(()),
+        Some((false, _, err)) => Err(err.trim().to_string()),
+        None => Err("the player didn't answer".into()),
+    }
+}

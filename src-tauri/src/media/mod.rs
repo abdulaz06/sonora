@@ -1,6 +1,7 @@
-//! Now playing: reads the Windows media session (GlobalSystemMediaTransport-
-//! ControlsSessionManager) on a background thread and emits `media-session`
-//! to the frontend whenever the track, cover or playback state changes.
+//! Now playing: on Windows, reads the media session (GlobalSystemMediaTransport-
+//! ControlsSessionManager); on macOS, asks Spotify and Apple Music (`mac.rs`).
+//! A background thread emits `media-session` to the frontend whenever the
+//! track, cover or playback state changes.
 //! Commands: `get_media_session` (latest state) and `media_control`
 //! (previous / play-pause / next forwarded to the active session).
 
@@ -8,11 +9,14 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use std::sync::Arc;
 
+pub mod players;
+#[cfg(target_os = "macos")]
+mod mac;
+
 /// How often the session is polled (ms). Track changes show within this.
 #[cfg(windows)]
 const POLL_MS: u64 = 500;
 /// Largest cover accepted (bytes); bigger thumbnails are skipped.
-#[cfg(windows)]
 const MAX_ART_BYTES: usize = 1_500_000;
 /// Some players (browsers) set the cover a moment after the title: while a
 /// track has no cover yet, ask again on this many polls (album colours).
@@ -37,6 +41,9 @@ pub struct MediaInfo {
 #[derive(Default)]
 pub struct MediaState {
     current: Mutex<Option<MediaInfo>>,
+    /// macOS: the player showing (controls go to it).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    active: Mutex<String>,
 }
 
 pub type SharedMedia = Arc<MediaState>;
@@ -50,16 +57,18 @@ pub fn get_media_session(state: tauri::State<SharedMedia>) -> Option<MediaInfo> 
     state.current.lock().clone()
 }
 
+/// Async: on macOS the control is an Apple event that may take a moment.
 #[tauri::command]
-pub fn media_control(action: String) -> Result<(), String> {
+pub async fn media_control(state: tauri::State<'_, SharedMedia>, action: String) -> Result<(), String> {
     #[cfg(windows)]
     {
+        let _ = state;
         imp::control(&action).map_err(|e| e.to_string())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = action;
-        Ok(())
+        let active = state.active.lock().clone();
+        mac::control(&action, &active)
     }
 }
 
@@ -67,10 +76,8 @@ pub fn media_control(action: String) -> Result<(), String> {
 pub fn start(app: tauri::AppHandle, state: SharedMedia) {
     #[cfg(windows)]
     std::thread::spawn(move || imp::run(app, state));
-    #[cfg(not(windows))]
-    {
-        let _ = (app, state);
-    }
+    #[cfg(target_os = "macos")]
+    std::thread::spawn(move || mac::run_loop(app, state));
 }
 
 #[cfg(windows)]

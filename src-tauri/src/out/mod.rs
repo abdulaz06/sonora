@@ -3,6 +3,9 @@
 //! that ships with Windows, free disk space, and "open folder". The web side
 //! encodes the picture (WebCodecs, hardware H.264) and muxes; Rust only stores
 //! bytes and encodes audio.
+//!
+//! Windows only for now: on macOS (video deferred, `platform::CAPABILITIES`)
+//! every command here refuses before touching the disk or an encoder.
 
 pub mod aac;
 pub mod record;
@@ -88,6 +91,7 @@ pub struct Opened {
 /// Create `Videos\sonora\<name>.<ext>` (a free name: " 2", " 3", … appended).
 #[tauri::command]
 pub fn out_open(state: tauri::State<OutState>, name: String, ext: String) -> Result<Opened, String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let dir = videos_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
     let base = clean_name(&name);
@@ -116,6 +120,7 @@ fn header(req: &Request<'_>, key: &str) -> Result<u64, String> {
 /// Write the raw body at a byte position (`x-id`, `x-pos` headers).
 #[tauri::command]
 pub async fn out_write(state: tauri::State<'_, OutState>, request: Request<'_>) -> Result<(), String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let id = header(&request, "x-id")? as u32;
     let pos = header(&request, "x-pos")?;
     let InvokeBody::Raw(bytes) = request.body() else { return Err("expected bytes".into()) };
@@ -128,6 +133,7 @@ pub async fn out_write(state: tauri::State<'_, OutState>, request: Request<'_>) 
 /// Finish a file; returns its size.
 #[tauri::command]
 pub fn out_close(state: tauri::State<OutState>, id: u32) -> Result<u64, String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let f = state.files.lock().remove(&id).ok_or("unknown file")?;
     f.file.sync_all().map_err(|e| e.to_string())?;
     Ok(f.file.metadata().map(|m| m.len()).unwrap_or(0))
@@ -151,6 +157,7 @@ pub fn out_free() -> u64 {
 /// Show a saved file in Explorer (only files inside Videos\sonora).
 #[tauri::command]
 pub fn out_reveal(path: String) -> Result<(), String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let dir = videos_dir();
     let p = PathBuf::from(&path);
     let target = if p.starts_with(&dir) && p.exists() { p } else { dir.clone() };
@@ -172,6 +179,7 @@ pub struct AacOpened {
 /// Start an AAC encoder (44.1 / 48 kHz, 1–2 channels; 96–192 kbps).
 #[tauri::command]
 pub fn aac_open(state: tauri::State<OutState>, sample_rate: u32, channels: u32, kbps: u32) -> Result<AacOpened, String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let bps = match kbps { 0..=111 => 12000, 112..=143 => 16000, 144..=175 => 20000, _ => 24000 };
     let enc = AacEncoder::new(sample_rate, channels, bps)?;
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -196,6 +204,7 @@ pub fn pack(frames: &[Vec<u8>]) -> Vec<u8> {
 /// Encode interleaved 16-bit PCM (raw body, `x-id` header) → packed AAC frames.
 #[tauri::command]
 pub async fn aac_encode(state: tauri::State<'_, OutState>, request: Request<'_>) -> Result<Response, String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let id = header(&request, "x-id")? as u32;
     let InvokeBody::Raw(bytes) = request.body() else { return Err("expected bytes".into()) };
     let pcm: Vec<i16> = bytes.as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect();
@@ -207,6 +216,7 @@ pub async fn aac_encode(state: tauri::State<'_, OutState>, request: Request<'_>)
 /// Flush and close an encoder → its last packed frames.
 #[tauri::command]
 pub fn aac_close(state: tauri::State<OutState>, id: u32) -> Result<Response, String> {
+    crate::platform::require(crate::platform::Feature::VideoExport)?;
     let mut enc = state.encoders.lock().remove(&id).ok_or("unknown encoder")?;
     Ok(Response::new(pack(&enc.finish()?)))
 }

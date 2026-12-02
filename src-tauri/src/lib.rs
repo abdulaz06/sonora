@@ -4,6 +4,7 @@ mod controller;
 mod ipc;
 mod media;
 mod out;
+mod platform;
 mod tray;
 
 use std::sync::Arc;
@@ -38,6 +39,10 @@ pub fn run() {
             audio::commands::get_audio_devices,
             audio::commands::get_current_audio_device,
             audio::commands::set_audio_device,
+            audio::commands::audio_begin,
+            audio::commands::get_capture_health,
+            audio::commands::open_audio_privacy_settings,
+            platform::get_capabilities,
             media::get_media_session,
             media::media_control,
             tray::set_tray_set_mode,
@@ -66,6 +71,14 @@ pub fn run() {
             tray::create(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // macOS: clicking the Dock icon with no window showing brings it back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+                tray::show_main(app);
+            }
+            let _ = (app, event);
+        });
 }

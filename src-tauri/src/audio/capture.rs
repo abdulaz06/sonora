@@ -1,19 +1,20 @@
+//! Windows system audio: WASAPI loopback through cpal. `DeviceInfo::id` is the
+//! stable Windows endpoint id (survives renames and reordering); cpal opens
+//! devices by display name, so the id is resolved to the current name when
+//! capture starts.
+
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use parking_lot::Mutex;
-use serde::Serialize;
 use sonora_dsp::AudioBuffer;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Public-facing description of an output device for the device picker UI.
-/// `id` is the stable Windows endpoint id (survives renames and reordering);
-/// cpal opens devices by display name, so the id is resolved to the current
-/// name when capture starts.
-#[derive(Clone, Debug, Serialize)]
-pub struct DeviceInfo {
-    pub id: String,
-    pub name: String,
-}
+pub use super::devices::DeviceInfo;
+
+/// What the pipeline holds for a capture target and a running capture.
+pub type Device = cpal::Device;
+/// The cpal stream is `!Send` on Windows: it lives on the pipeline thread.
+pub type Stream = cpal::Stream;
 
 /// Get the current default output device along with its display name.
 /// Returns `None` if there's no default device or its name can't be read.

@@ -1,6 +1,6 @@
 //! Tauri commands the frontend uses to inspect and control the audio source.
 //!
-//! All four commands operate on the shared `DeviceState` managed by Tauri.
+//! The device commands operate on the shared `DeviceState` managed by Tauri.
 //! `set_audio_device` only updates the preference — the audio pipeline thread
 //! polls that preference and performs the actual switch on its next tick.
 
@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::audio::capture::{list_output_devices, DeviceInfo};
+use crate::audio::capture::list_output_devices;
+use crate::audio::devices::DeviceInfo;
 use crate::audio::devices::{DevicePreference, DeviceState};
 
 /// Used by `get_current_audio_device` so the UI can render both the active
@@ -55,4 +56,36 @@ pub fn set_audio_device(state: tauri::State<Arc<DeviceState>>, id: Option<String
         Some(s) => DevicePreference::Pinned { id: s, name: name.unwrap_or_default() },
     };
     state.set_preference(pref);
+}
+
+/// Let capture start (macOS: after onboarding explains the system-audio
+/// prompt; already started on Windows, so a no-op there).
+#[tauri::command]
+pub fn audio_begin(state: tauri::State<Arc<DeviceState>>) {
+    state.begin();
+}
+
+/// Whether capture runs and when it last heard sound (the app tells "nothing
+/// playing" from "can't hear": on macOS a denied tap delivers silence).
+#[tauri::command]
+pub fn get_capture_health(state: tauri::State<Arc<DeviceState>>) -> crate::audio::devices::CaptureHealth {
+    state.health(std::time::Instant::now())
+}
+
+/// Open the system setting that allows sonora to hear system audio (macOS:
+/// Privacy & Security › Screen & System Audio Recording). Not on Windows.
+#[tauri::command]
+pub fn open_audio_privacy_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("no audio permission setting on this platform".into())
+    }
 }

@@ -146,6 +146,7 @@ pub struct RecStarted {
 /// Arm the tap and start the writer. The first recorded frame is the clock value returned.
 #[tauri::command]
 pub fn rec_start(state: tauri::State<RecState>) -> Result<RecStarted, String> {
+    crate::platform::require(crate::platform::Feature::LiveRecording)?;
     let mut slot = state.session.lock();
     if slot.is_some() {
         return Err("already recording".into());
@@ -199,6 +200,7 @@ pub fn rec_start(state: tauri::State<RecState>) -> Result<RecStarted, String> {
 /// AAC frames encoded since the last pull (packed like `aac_encode`).
 #[tauri::command]
 pub fn rec_pull(state: tauri::State<RecState>) -> Result<tauri::ipc::Response, String> {
+    crate::platform::require(crate::platform::Feature::LiveRecording)?;
     let slot = state.session.lock();
     let s = slot.as_ref().ok_or("not recording")?;
     if let Some(e) = s.error.lock().clone() {
@@ -219,6 +221,7 @@ pub struct RecStopped {
 /// Disarm, flush the encoder; the remaining frames come with the next (last) `rec_pull`.
 #[tauri::command]
 pub fn rec_stop(state: tauri::State<RecState>) -> Result<RecStopped, String> {
+    crate::platform::require(crate::platform::Feature::LiveRecording)?;
     let t = tap();
     t.armed.store(false, Ordering::Release);
     let end_clock = CLOCK.load(Ordering::Acquire);

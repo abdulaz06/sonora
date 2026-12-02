@@ -1,6 +1,20 @@
+//! System audio → analysis frames. The platform's capture backend (`capture`:
+//! WASAPI loopback on Windows, a Core Audio process tap on macOS) fills a ring
+//! buffer; this pipeline thread picks the device, recovers dead streams,
+//! analyses each hop and emits `audio-frame`.
+
+#[cfg(windows)]
+#[path = "capture.rs"]
 pub mod capture;
+#[cfg(target_os = "macos")]
+#[path = "capture_macos.rs"]
+pub mod capture;
+#[cfg(not(any(windows, target_os = "macos")))]
+compile_error!("sonora captures system audio on Windows and macOS only");
+
 pub mod commands;
 pub mod devices;
+pub mod frames;
 
 use capture::{default_output_device, find_pinned_device, start_capture_on};
 use devices::{DevicePreference, DeviceState};
@@ -47,10 +61,11 @@ pub fn start(app_handle: tauri::AppHandle, device_state: Arc<DeviceState>) {
     });
 }
 
-/// Live capture session. The cpal `Stream` is `!Send` on Windows, so it lives
-/// for the entire pipeline thread and is dropped/recreated in place on swap.
+/// Live capture session. The stream is `!Send` on Windows (cpal) and owns Core
+/// Audio objects on macOS, so it lives on the pipeline thread and is
+/// dropped/recreated in place on swap.
 struct ActiveCapture {
-    _stream: cpal::Stream,
+    _stream: capture::Stream,
     device_name: String,
     failed: Arc<AtomicBool>,
     started: Instant,
@@ -83,6 +98,11 @@ fn run_pipeline(
 
     loop {
         std::thread::sleep(Duration::from_millis(16));
+
+        // macOS: capture (and with it the permission prompt) waits for the app.
+        if !device_state.begun() {
+            continue;
+        }
 
         let now = Instant::now();
 
@@ -145,6 +165,12 @@ fn run_pipeline(
             b.read_latest(analysis.window_mut());
             crate::out::record::CLOCK.load(Ordering::Relaxed)
         };
+        // Capture health: a window with any non-zero sample was heard.
+        let window = analysis.window_mut();
+        let hop_tail = &window[window.len().saturating_sub(hop)..];
+        if frames::has_sound(hop_tail) {
+            device_state.heard(now);
+        }
         let frame = analysis.analyze();
         let _ = app_handle.emit("audio-frame", &Stamped { frame: &frame, clock });
     }
@@ -265,7 +291,7 @@ fn apply_swap(
     buffer: &Arc<Mutex<AudioBuffer>>,
     active: &mut Option<ActiveCapture>,
     analysis: &mut Option<Analyzer>,
-    target: (cpal::Device, String),
+    target: (capture::Device, String),
 ) {
     apply_swap_inner(app_handle, device_state, buffer, active, analysis, target, false);
 }
@@ -276,7 +302,7 @@ fn apply_swap_inner(
     buffer: &Arc<Mutex<AudioBuffer>>,
     active: &mut Option<ActiveCapture>,
     analysis: &mut Option<Analyzer>,
-    target: (cpal::Device, String),
+    target: (capture::Device, String),
     quiet: bool,
 ) {
     let (device, name) = target;

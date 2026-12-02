@@ -168,7 +168,10 @@ mod imp {
 #[cfg(windows)]
 pub use imp::AacEncoder;
 
+/// No encoder outside Windows yet (video is deferred on macOS; the commands
+/// refuse before reaching this).
 #[cfg(not(windows))]
+#[allow(dead_code)]
 pub struct AacEncoder {
     pub sample_rate: u32,
     pub channels: u32,
