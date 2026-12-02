@@ -127,12 +127,29 @@ jobs:
       - name: Check the bundle
         run: |
           app=target/aarch64-apple-darwin/release/bundle/macos/sonora.app
+          plist="$app/Contents/Info.plist"
+          pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+          echo "bundle id:   $(pb CFBundleIdentifier)"; test "$(pb CFBundleIdentifier)" = "com.abdul.sonora"
+          echo "version:     $(pb CFBundleShortVersionString)"
+          echo "min macOS:   $(pb LSMinimumSystemVersion)"; test "$(pb LSMinimumSystemVersion)" = "14.2"
+          echo "audio:       $(pb NSAudioCaptureUsageDescription)"
+          echo "automation:  $(pb NSAppleEventsUsageDescription)"
+          echo "arch:        $(lipo -archs "$app/Contents/MacOS/sonora")"; test "$(lipo -archs "$app/Contents/MacOS/sonora")" = "arm64"
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Signature|TeamIdentifier|Runtime)'
+          codesign -dvv "$app" 2>&1 | grep -q 'Signature=adhoc'
+          codesign -dvv "$app" 2>&1 | grep -q 'flags=.*runtime'
           codesign -d --entitlements - "$app"
-          /usr/libexec/PlistBuddy -c 'Print :NSAudioCaptureUsageDescription' "$app/Contents/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "$app/Contents/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "14.2"
-          lipo -archs "$app/Contents/MacOS/sonora"
+          # The DMG itself: intact, mountable, holding the app and the Applications link.
+          dmg=$(ls target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+          hdiutil verify "$dmg"
+          mnt=$(mktemp -d)
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >/dev/null
+          ls -la "$mnt"
+          test -d "$mnt/sonora.app" && test -L "$mnt/Applications"
+          codesign --verify --deep --strict "$mnt/sonora.app"
+          hdiutil detach "$mnt" >/dev/null
+          shasum -a 256 "$dmg"
 
       - uses: actions/upload-artifact@v4
         with:
