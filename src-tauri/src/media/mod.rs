@@ -57,19 +57,18 @@ pub fn get_media_session(state: tauri::State<SharedMedia>) -> Option<MediaInfo> 
     state.current.lock().clone()
 }
 
-/// Async: on macOS the control is an Apple event that may take a moment.
+#[cfg(windows)]
+#[tauri::command]
+pub fn media_control(action: String) -> Result<(), String> {
+    imp::control(&action).map_err(|e| e.to_string())
+}
+
+/// macOS: async, the control is an Apple event to the player that may take a moment.
+#[cfg(target_os = "macos")]
 #[tauri::command]
 pub async fn media_control(state: tauri::State<'_, SharedMedia>, action: String) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let _ = state;
-        imp::control(&action).map_err(|e| e.to_string())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let active = state.active.lock().clone();
-        mac::control(&action, &active)
-    }
+    let active = state.active.lock().clone();
+    mac::control(&action, &active)
 }
 
 /// Start the polling thread.

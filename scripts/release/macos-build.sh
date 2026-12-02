@@ -76,7 +76,8 @@ if $notarize; then
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
 # Entitlements and Info.plist keys the app needs at runtime.
-codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'com.apple.security.automation.apple-events'
+ents="$(codesign -d --entitlements - "$app" 2>/dev/null)"
+case "$ents" in *com.apple.security.automation.apple-events*) ;; *) echo "missing the apple-events entitlement" >&2; exit 1 ;; esac
 /usr/libexec/PlistBuddy -c 'Print :NSAudioCaptureUsageDescription' "$app/Contents/Info.plist" >/dev/null
 /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
 

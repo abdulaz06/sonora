@@ -14,7 +14,9 @@ describe('capabilities', () => {
   });
 
   it('falls back to every 1.2 feature when the backend is older or unreachable', async () => {
-    expect(await loadCapabilities(async () => { throw new Error('unknown command'); })).toEqual(WINDOWS);
+    expect(await loadCapabilities(async () => { throw new Error('unknown command'); }, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toEqual(WINDOWS);
+    // A Mac webview never falls back to Windows' features (no export, capture waits for onboarding).
+    expect(await loadCapabilities(async () => { throw new Error('unknown command'); }, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')).toEqual(MACOS);
     expect(normalise(null)).toEqual(WINDOWS);
     expect(normalise({ os: 'windows' })).toEqual(WINDOWS);
   });

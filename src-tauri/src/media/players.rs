@@ -50,15 +50,17 @@ impl Player {
     /// The state script: one line `state SEP title SEP artist SEP album SEP art-url`,
     /// or "" when the player isn't running or has stopped. The `is running`
     /// guard means sonora never launches a player; the timeout keeps a busy
-    /// player from holding the poll.
-    pub fn state_script(self) -> String {
+    /// player from holding the poll. `first`: the first question to this
+    /// player, which may wait on macOS's Automation consent dialog, so it gets
+    /// two minutes instead of three seconds.
+    pub fn state_script(self, first: bool) -> String {
         let art = match self {
             Player::Spotify => "artwork url of t",
             Player::Music => "\"\"",
         };
         format!(
             r#"if application id "{id}" is running then
-  with timeout of 3 seconds
+  with timeout of {secs} seconds
     tell application id "{id}"
       if player state is stopped then return ""
       set t to current track
@@ -69,6 +71,7 @@ impl Player {
 end if
 return """#,
             id = self.bundle_id(),
+            secs = if first { 120 } else { 3 },
         )
     }
 
@@ -276,12 +279,14 @@ mod tests {
     #[test]
     fn scripts_never_launch_a_player() {
         for p in Player::ALL {
-            assert!(p.state_script().starts_with(&format!("if application id \"{}\" is running then", p.bundle_id())));
+            assert!(p.state_script(false).starts_with(&format!("if application id \"{}\" is running then", p.bundle_id())));
             for a in ["prev", "playpause", "next"] {
                 assert!(p.control_script(a).starts_with("if application id"));
             }
         }
         assert!(Player::Music.artwork_script().unwrap().contains("is running"));
+        assert!(Player::Spotify.state_script(true).contains("with timeout of 120 seconds"), "room for the consent dialog");
+        assert!(Player::Spotify.state_script(false).contains("with timeout of 3 seconds"));
         assert!(Player::Spotify.artwork_script().is_none());
         assert!(Player::Spotify.control_script("prev").contains("previous track"));
         assert!(Player::Music.control_script("next").contains("next track"));

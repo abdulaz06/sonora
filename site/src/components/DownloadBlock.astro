@@ -30,7 +30,7 @@ const mac = release.mac;
         <span class="micro">system requirements</span>
         <ul>
           <li><span>system</span><span>Windows 10 or 11, 64-bit</span></li>
-          <li data-mac-only hidden={!mac}><span>mac</span><span>macOS 14.2 Sonoma or later, Apple Silicon (M1 or newer)</span></li>
+          <li data-mac-only hidden={!mac}><span>mac</span><span>macOS 14.2 Sonoma or later, <span data-dl-mac-arch>{mac?.arch === 'universal' ? 'Apple Silicon or Intel' : mac?.arch === 'x64' ? 'Intel' : 'Apple Silicon (M1 or newer)'}</span></span></li>
           <li><span>graphics</span><span>A GPU with WebGL 2 and float render targets: most cards from the last ten years, integrated ones included</span></li>
           <li><span>runtime</span><span>Microsoft Edge WebView2 (built into Windows 11; the installer adds it on Windows 10 if needed)<span data-mac-only hidden={!mac}>. On a Mac, nothing to install</span></span></li>
           <li><span>audio</span><span>Whatever your computer plays: Spotify, browsers, games. No setup, no virtual audio driver</span></li>

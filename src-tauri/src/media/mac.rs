@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use tauri::Emitter;
 
-use super::players::{allowed_art_url, data_url, is_permission_error, parse_applescript_data, parse_state, Player};
+use super::players::{allowed_art_url, data_url, is_permission_error, parse_applescript_data, parse_state, Player, Reply};
 use super::{MediaInfo, SharedMedia, MAX_ART_BYTES};
 
 /// Poll while a player runs (ms); track changes show within this.
@@ -24,6 +24,13 @@ const POLL_MS: u64 = 1000;
 const IDLE_MS: u64 = 2000;
 /// A script that takes longer than this is abandoned (the player is busy).
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(6);
+/// The first question to a player may sit behind macOS's Automation consent
+/// dialog until the user answers it.
+const FIRST_TIMEOUT: Duration = Duration::from_secs(125);
+/// A refused player is asked again this often (allowed later in System Settings: it comes back).
+const RECHECK: Duration = Duration::from_secs(60);
+/// A track whose cover didn't load is asked again on this many polls.
+const ART_RETRIES: u32 = 5;
 
 /// Run a process with a timeout → (success, stdout, stderr). The pipes are
 /// drained on their own threads while it runs, so a large reply (Music's cover
@@ -59,7 +66,11 @@ fn run(cmd: &mut Command, timeout: Duration) -> Option<(bool, String, String)> {
 }
 
 fn osascript(script: &str) -> Option<(bool, String, String)> {
-    run(Command::new("/usr/bin/osascript").arg("-e").arg(script), SCRIPT_TIMEOUT)
+    osascript_for(script, SCRIPT_TIMEOUT)
+}
+
+fn osascript_for(script: &str, timeout: Duration) -> Option<(bool, String, String)> {
+    run(Command::new("/usr/bin/osascript").arg("-e").arg(script), timeout)
 }
 
 fn running(p: Player) -> bool {
@@ -95,12 +106,14 @@ fn music_cover() -> Option<String> {
     data_url(&parse_applescript_data(&out)?, MAX_ART_BYTES)
 }
 
-/// Per-player memory: permission refused, the cover of the current track.
+/// Per-player memory: whether it ever answered, when it refused, the cover of the current track.
 #[derive(Default)]
 struct Seen {
-    denied: bool,
+    answered: bool,
+    denied_at: Option<Instant>,
     key: String,
     art: String,
+    art_tries: u32,
 }
 
 pub fn run_loop(app: tauri::AppHandle, state: SharedMedia) {
@@ -111,29 +124,40 @@ pub fn run_loop(app: tauri::AppHandle, state: SharedMedia) {
         let mut any_running = false;
         let mut paused: Option<MediaInfo> = None;
         for (i, p) in Player::ALL.into_iter().enumerate() {
-            if seen[i].denied || !running(p) {
+            if seen[i].denied_at.is_some_and(|t| t.elapsed() < RECHECK) || !running(p) {
                 continue;
             }
             any_running = true;
-            let Some((ok, out, err)) = osascript(&p.state_script()) else { continue };
+            let first = !seen[i].answered;
+            let timeout = if first { FIRST_TIMEOUT } else { SCRIPT_TIMEOUT };
+            let Some((ok, out, err)) = osascript_for(&p.state_script(first), timeout) else { continue };
             if !ok {
                 if is_permission_error(&err) {
-                    seen[i].denied = true;
-                    eprintln!("Now Playing: Automation access to {} was refused", p.label());
+                    if seen[i].denied_at.is_none() {
+                        eprintln!("Now Playing: Automation access to {} was refused", p.label());
+                    }
+                    seen[i].denied_at = Some(Instant::now());
                 } else {
                     eprintln!("Now Playing: {} script failed: {}", p.label(), err.trim());
                 }
                 continue;
             }
+            seen[i].answered = true;
+            seen[i].denied_at = None;
             let Some(reply) = parse_state(&out) else { continue };
             let key = reply.key();
+            let fetch = |r: &Reply| match p {
+                Player::Spotify => fetch_cover(&r.art_url),
+                Player::Music => music_cover(),
+            };
             if key != seen[i].key {
                 seen[i].key = key;
-                seen[i].art = match p {
-                    Player::Spotify => fetch_cover(&reply.art_url),
-                    Player::Music => music_cover(),
-                }
-                .unwrap_or_default();
+                seen[i].art_tries = 0;
+                seen[i].art = fetch(&reply).unwrap_or_default();
+            } else if seen[i].art.is_empty() && seen[i].art_tries < ART_RETRIES {
+                // The player may set the cover a moment after the title, or a fetch failed.
+                seen[i].art_tries += 1;
+                seen[i].art = fetch(&reply).unwrap_or_default();
             }
             let m = reply.into_info(p, seen[i].art.clone());
             if m.playing {
@@ -152,7 +176,7 @@ pub fn run_loop(app: tauri::AppHandle, state: SharedMedia) {
             *state.active.lock() = info.as_ref().map(|m| m.app.clone()).unwrap_or_default();
         }
         let denied: Vec<&'static str> =
-            Player::ALL.into_iter().enumerate().filter(|(i, _)| seen[*i].denied).map(|(_, p)| p.label()).collect();
+            Player::ALL.into_iter().enumerate().filter(|(i, _)| seen[*i].denied_at.is_some()).map(|(_, p)| p.label()).collect();
         if denied != reported_denied {
             reported_denied = denied.clone();
             let _ = app.emit("media-access", &denied);

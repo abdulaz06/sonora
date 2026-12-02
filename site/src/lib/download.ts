@@ -108,6 +108,9 @@ export function apply(rel: { version: string; windows: Installer | null; mac: In
   doc.querySelectorAll<HTMLElement>('[data-dl-meta]').forEach((e) => set(e, metaFor(rel.version, (e.dataset.dlMetaOs as 'windows' | 'mac' | undefined) ?? pick, rel[(e.dataset.dlMetaOs as 'windows' | 'mac' | undefined) ?? pick]) + (e.dataset.dlSuffix ?? '')));
   doc.querySelectorAll<HTMLElement>('[data-dl-version]').forEach((e) => set(e, `v${rel.version}`));
   doc.querySelectorAll<HTMLElement>('[data-mac-only]').forEach((e) => { e.hidden = !rel.mac; });
+  // The Mac requirement follows the DMG offered (Intel Macs can't run an Apple Silicon build).
+  const macArchText = rel.mac?.arch === 'universal' ? 'Apple Silicon or Intel' : rel.mac?.arch === 'x64' ? 'Intel' : 'Apple Silicon (M1 or newer)';
+  doc.querySelectorAll<HTMLElement>('[data-dl-mac-arch]').forEach((e) => set(e, macArchText));
   doc.querySelectorAll<HTMLAnchorElement>('a[data-dl-alt]').forEach((a) => {
     const target = rel[other];
     a.hidden = !target || !rel.mac;

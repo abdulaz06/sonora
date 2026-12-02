@@ -3,12 +3,11 @@
 //! A tap hears what apps play, before it reaches the output device, without a
 //! virtual driver and without changing playback (`CATapUnmuted`). The tap is
 //! read through a private aggregate device (visible to this process only)
-//! whose clock is the output device; its IO proc feeds the same ring buffer and
+//! that holds the tap and nothing else; its IO proc feeds the same ring buffer and
 //! capture clock as the Windows loopback.
 //!
 //! - Following the system default: a global stereo tap (every process except
-//!   sonora), clocked by the default output device. The pipeline swaps it when
-//!   the default changes.
+//!   sonora). The pipeline rebuilds it when the default output changes.
 //! - A pinned device: a tap of what plays to that device (its first stream).
 //! - Recovery: listeners flag the stream as failed when the output device dies
 //!   or the aggregate's sample rate changes (AirPods switching profiles); the
@@ -32,14 +31,14 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::AllocAnyThread;
 use objc2_core_audio::{
-    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey, kAudioAggregateDeviceMainSubDeviceKey,
-    kAudioAggregateDeviceNameKey, kAudioAggregateDeviceSubDeviceListKey, kAudioAggregateDeviceTapAutoStartKey,
+    kAudioAggregateDeviceIsPrivateKey, kAudioAggregateDeviceIsStackedKey,
+    kAudioAggregateDeviceNameKey, kAudioAggregateDeviceTapAutoStartKey,
     kAudioAggregateDeviceTapListKey, kAudioAggregateDeviceUIDKey, kAudioDevicePropertyDeviceIsAlive,
     kAudioDevicePropertyDeviceUID, kAudioDevicePropertyNominalSampleRate, kAudioDevicePropertyStreams,
     kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices,
     kAudioHardwarePropertyTranslatePIDToProcessObject, kAudioObjectPropertyElementMain, kAudioObjectPropertyName,
     kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, kAudioObjectUnknown,
-    kAudioSubDeviceUIDKey, kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
+    kAudioSubTapDriftCompensationKey, kAudioSubTapUIDKey, kAudioTapPropertyFormat,
     AudioDeviceCreateIOProcID, AudioDeviceDestroyIOProcID, AudioDeviceIOProcID, AudioDeviceStart, AudioDeviceStop,
     AudioHardwareCreateAggregateDevice, AudioHardwareCreateProcessTap, AudioHardwareDestroyAggregateDevice,
     AudioHardwareDestroyProcessTap, AudioObjectAddPropertyListener, AudioObjectGetPropertyData,
@@ -198,7 +197,11 @@ struct IoContext {
 struct Watch {
     failed: Arc<AtomicBool>,
     aggregate: AudioObjectID,
-    rate: f64,
+    /// The aggregate's rate at start.
+    aggregate_rate: f64,
+    tap: AudioObjectID,
+    /// The tap's rate at start (what the analyser runs at).
+    tap_rate: f64,
 }
 
 /// A running tap: the tap, its private aggregate device, the IO proc and the
@@ -292,8 +295,11 @@ unsafe extern "C-unwind" fn io_proc(
             // SAFETY: the tap delivers native Float32 samples, mDataByteSize bytes.
             unsafe { std::slice::from_raw_parts(b.mData as *const f32, b.mDataByteSize as usize / size_of::<f32>()) }
         };
-        if n == 1 {
-            // Interleaved (the usual case): one buffer, every channel.
+        // The aggregate holds only the tap, so these are the tap's buffers: one
+        // interleaved buffer (the usual case), or one mono buffer per channel.
+        let planar = n > 1 && buffers.iter().all(|b| b.mNumberChannels == 1);
+        if !planar {
+            // Interleaved: one buffer, every channel (anything after it is ignored).
             let channels = buffers[0].mNumberChannels.max(1) as usize;
             let data = slice(0);
             let mut ring = ctx.buffer.lock();
@@ -333,7 +339,11 @@ unsafe extern "C-unwind" fn on_property(
                 s if s == kAudioDevicePropertyDeviceIsAlive => get::<u32>(object, s, kAudioObjectPropertyScopeGlobal).unwrap_or(0) == 0,
                 s if s == kAudioDevicePropertyNominalSampleRate => {
                     let now = get::<f64>(watch.aggregate, s, kAudioObjectPropertyScopeGlobal).unwrap_or(0.0);
-                    now > 0.0 && (now - watch.rate).abs() > 0.5
+                    now > 0.0 && watch.aggregate_rate > 0.0 && (now - watch.aggregate_rate).abs() > 0.5
+                }
+                s if s == kAudioTapPropertyFormat => {
+                    let now = get::<AudioStreamBasicDescription>(watch.tap, s, kAudioObjectPropertyScopeGlobal).map(|f| f.mSampleRate).unwrap_or(0.0);
+                    now > 0.0 && (now - watch.tap_rate).abs() > 0.5
                 }
                 _ => false,
             };
@@ -376,12 +386,12 @@ fn own_process() -> Retained<NSArray<NSNumber>> {
 }
 
 /// The private aggregate device's description (a CFDictionary by toll-free bridging).
-fn aggregate_description(uid: &str, tap_uid: &str, main_uid: Option<&str>) -> Retained<NSDictionary<NSString, AnyObject>> {
+fn aggregate_description(uid: &str, tap_uid: &str) -> Retained<NSDictionary<NSString, AnyObject>> {
     let tap = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[&*ns(kAudioSubTapUIDKey), &*ns(kAudioSubTapDriftCompensationKey)],
         &[Retained::into_super(Retained::into_super(NSString::from_str(tap_uid))), Retained::into_super(Retained::into_super(Retained::into_super(NSNumber::new_bool(true))))],
     );
-    let mut keys: Vec<Retained<NSString>> = vec![
+    let keys: Vec<Retained<NSString>> = vec![
         ns(kAudioAggregateDeviceNameKey),
         ns(kAudioAggregateDeviceUIDKey),
         ns(kAudioAggregateDeviceIsPrivateKey),
@@ -389,7 +399,7 @@ fn aggregate_description(uid: &str, tap_uid: &str, main_uid: Option<&str>) -> Re
         ns(kAudioAggregateDeviceTapAutoStartKey),
         ns(kAudioAggregateDeviceTapListKey),
     ];
-    let mut values: Vec<Retained<AnyObject>> = vec![
+    let values: Vec<Retained<AnyObject>> = vec![
         Retained::into_super(Retained::into_super(NSString::from_str("sonora system audio"))),
         Retained::into_super(Retained::into_super(NSString::from_str(uid))),
         Retained::into_super(Retained::into_super(Retained::into_super(NSNumber::new_bool(true)))),
@@ -399,22 +409,12 @@ fn aggregate_description(uid: &str, tap_uid: &str, main_uid: Option<&str>) -> Re
         Retained::into_super(Retained::into_super(Retained::into_super(NSNumber::new_bool(false)))),
         Retained::into_super(Retained::into_super(NSArray::from_retained_slice(&[tap]))),
     ];
-    if let Some(main) = main_uid {
-        let sub = NSDictionary::<NSString, AnyObject>::from_retained_objects(
-            &[&*ns(kAudioSubDeviceUIDKey)],
-            &[Retained::into_super(Retained::into_super(NSString::from_str(main)))],
-        );
-        keys.push(ns(kAudioAggregateDeviceMainSubDeviceKey));
-        values.push(Retained::into_super(Retained::into_super(NSString::from_str(main))));
-        keys.push(ns(kAudioAggregateDeviceSubDeviceListKey));
-        values.push(Retained::into_super(Retained::into_super(NSArray::from_retained_slice(&[sub]))));
-    }
     let key_refs: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
     NSDictionary::from_retained_objects(&key_refs, &values)
 }
 
-fn create_aggregate(uid: &str, tap_uid: &str, main_uid: Option<&str>) -> Result<AudioObjectID, OSStatus> {
-    let desc = aggregate_description(uid, tap_uid, main_uid);
+fn create_aggregate(uid: &str, tap_uid: &str) -> Result<AudioObjectID, OSStatus> {
+    let desc = aggregate_description(uid, tap_uid);
     // SAFETY: NSDictionary is toll-free bridged with CFDictionary.
     let cf: &CFDictionary = unsafe { &*(Retained::as_ptr(&desc) as *const CFDictionary) };
     let mut id: AudioObjectID = kAudioObjectUnknown;
@@ -459,35 +459,34 @@ pub fn start_capture_on(device: &Device, buffer: Arc<Mutex<AudioBuffer>>, failed
     let tap_uid = unsafe { desc.UUID() }.UUIDString().to_string();
     let format: Option<AudioStreamBasicDescription> = get(s.tap, kAudioTapPropertyFormat, kAudioObjectPropertyScopeGlobal);
 
-    // 2. A private aggregate device that reads the tap, clocked by the output
-    //    device. Some outputs can't be a sub-device (another aggregate, a
-    //    multi-output device): then the tap alone clocks it.
+    // 2. A private aggregate device that holds only the tap. The output device
+    //    is deliberately not a sub-device: that would also open its inputs
+    //    (the AirPods / headset microphone, which turns on the mic indicator
+    //    and drops AirPods to call quality) and put mic buffers in the IO proc.
     let uid = format!("{AGGREGATE_UID_PREFIX}{}", NSUUID::new().UUIDString());
-    s.aggregate = match create_aggregate(&uid, &tap_uid, Some(&device.uid)) {
-        Ok(id) => id,
-        Err(first) => match create_aggregate(&uid, &tap_uid, None) {
-            Ok(id) => {
-                eprintln!("Audio: {} can't clock the tap ({}); using the tap's own clock", device.uid, os_status(first));
-                id
-            }
-            Err(status) => return Err(format!("couldn't create the capture device: {}", os_status(status))),
-        },
-    };
+    s.aggregate = create_aggregate(&uid, &tap_uid).map_err(|status| format!("couldn't create the capture device: {}", os_status(status)))?;
 
-    // 3. The rate the IO proc runs at: the aggregate's, else the tap's.
-    let rate = get::<f64>(s.aggregate, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal)
+    // 3. The rate the IO proc runs at: the tap's format, else the aggregate's.
+    let aggregate_rate = get::<f64>(s.aggregate, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal).unwrap_or(0.0);
+    let rate = format
+        .map(|f| f.mSampleRate)
         .filter(|r| *r > 0.0)
-        .or(format.map(|f| f.mSampleRate).filter(|r| *r > 0.0))
+        .or(Some(aggregate_rate).filter(|r| *r > 0.0))
         .ok_or("couldn't read the capture sample rate")?;
+    if aggregate_rate > 0.0 && (aggregate_rate - rate).abs() > 0.5 {
+        eprintln!("Audio: tap format {rate} Hz, capture device {aggregate_rate} Hz (using the tap's)");
+    }
     let sample_rate = rate.round() as u32;
     crate::out::record::RATE.store(sample_rate, Ordering::Relaxed);
 
-    // 4. Listeners: the output device dying, the aggregate dying or changing rate.
-    s.watch = Box::into_raw(Box::new(Watch { failed, aggregate: s.aggregate, rate }));
+    // 4. Listeners: the output device dying, the aggregate dying or changing
+    //    rate, the tap's format changing (the output switched rate: AirPods).
+    s.watch = Box::into_raw(Box::new(Watch { failed, aggregate: s.aggregate, aggregate_rate, tap: s.tap, tap_rate: rate }));
     for (object, selector) in [
         (s.main, kAudioDevicePropertyDeviceIsAlive),
         (s.aggregate, kAudioDevicePropertyDeviceIsAlive),
         (s.aggregate, kAudioDevicePropertyNominalSampleRate),
+        (s.tap, kAudioTapPropertyFormat),
     ] {
         let addr = address(selector, kAudioObjectPropertyScopeGlobal);
         // SAFETY: `s.watch` lives until the listener is removed in Drop.

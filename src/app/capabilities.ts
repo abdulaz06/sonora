@@ -49,12 +49,17 @@ export function normalise(raw: unknown): Capabilities {
 
 let current: Capabilities = WINDOWS;
 
-/** Ask the backend (desktop). Never throws: falls back to WINDOWS. */
-export async function loadCapabilities(invoke: (cmd: string) => Promise<unknown>): Promise<Capabilities> {
+/** The table to assume when the backend can't be asked: by the OS the webview reports. */
+export function fallbackFor(userAgent: string): Capabilities {
+  return /Macintosh|Mac OS X/.test(userAgent) ? MACOS : WINDOWS;
+}
+
+/** Ask the backend (desktop). Never throws: falls back by the webview's OS. */
+export async function loadCapabilities(invoke: (cmd: string) => Promise<unknown>, userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): Promise<Capabilities> {
   try {
     current = normalise(await invoke('get_capabilities'));
   } catch {
-    current = WINDOWS;
+    current = fallbackFor(userAgent);
   }
   return current;
 }
