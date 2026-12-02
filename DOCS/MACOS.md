@@ -2,11 +2,11 @@
 
 Native macOS support: one repository, one app, one release. Apple Silicon first; Intel builds when they pass. macOS 14.2 Sonoma or later. Decision record: DECISIONS D109.
 
-> **Status: built and verified as far as a Windows workstation allows; not yet run on a Mac.** Nothing here is production-ready until the [acceptance checklist](#5-acceptance-checklist-on-the-macbook) passes on the MacBook. The table below says how each part was checked.
+> **Status: builds, links and bundles on GitHub's macOS runner (CI); not yet run on a Mac.** Nothing here is production-ready until the [acceptance checklist](#5-acceptance-checklist-on-the-macbook) passes on the MacBook. The table below says how each part was checked.
 
 | Part | How it was checked on Windows | Still needs the Mac |
 |---|---|---|
-| macOS Rust backend (tap capture, devices, Now Playing, tray, gating) | `cargo check` and `cargo clippy -D warnings` for `aarch64-apple-darwin` and `x86_64-apple-darwin` against the real objc2 bindings (a stub C compiler stands in for the one C build script; nothing is linked) | linking, running, every behaviour |
+| macOS Rust backend (tap capture, devices, Now Playing, tray, gating) | `cargo check` and `cargo clippy -D warnings` for `aarch64-apple-darwin` and `x86_64-apple-darwin` against the real objc2 bindings; on GitHub's `macos-15` runner: Clippy, `cargo test`, and a linked, bundled, ad-hoc-signed Apple Silicon app and DMG (CI `macos` job) | running, every behaviour |
 | Pure logic (frames, players parsing, capabilities, device state) | `cargo test` (runs on Windows) | — |
 | Web side on WebKit | `scripts/webkit-audit.mjs`: all 31 style × look × view combos in Playwright WebKit vs Chromium: no errors, identical frames | ANGLE-on-Metal, Apple GPU, Retina, refresh rates, performance |
 | Release pipeline | `assemble.mjs` rebuilt v1.2.1's latest.json from the real assets: identical keys, URLs and signatures; minisign verifier checked against the real 1.2.1 signature | the first CI run on `macos-15` |
@@ -57,9 +57,31 @@ Adding macOS video later: give `out/aac.rs` a macOS encoder (AudioToolbox) and a
 | In-app updates | ✓ | ✓ (from the first signed release) |
 | Settings | `%APPDATA%\com.abdul.sonora` | `~/Library/Application Support/com.abdul.sonora` |
 
+## 2a. The CI development build (no tools on the Mac)
+
+Every push to `feature/macos` runs the `ci` workflow; its `macos` job builds `sonora_<version>_aarch64.dmg` (ad-hoc signed, hardened runtime, no updater files) and uploads it as the run's **sonora-macos-dev** artifact (kept 7 days). The job asserts the bundle id `com.abdul.sonora`, `LSMinimumSystemVersion` 14.2, both usage strings, arm64, an ad-hoc signature with the runtime flag, both entitlements, and that the DMG mounts with `sonora.app` and the Applications link.
+
+**Install**
+1. Open the run (Actions › ci › the latest run on `feature/macos`), download **sonora-macos-dev** (GitHub serves it as a zip; Safari usually unzips it to the `.dmg`).
+2. Open the DMG, drag **sonora** onto **Applications**, eject the DMG.
+3. First open (ad-hoc signed and downloaded, so Gatekeeper blocks it): open `/Applications/sonora.app` once, choose **Done** on the warning, then System Settings › Privacy & Security › scroll to *"sonora" was blocked* › **Open Anyway** › confirm with your password / Touch ID. From then on it opens normally.
+   Terminal alternative: `xattr -dr com.apple.quarantine /Applications/sonora.app`, then open it.
+4. Replacing a build: quit sonora, drag the new one over the old (Replace). macOS may ask for the permissions again (a new ad-hoc signature); if it doesn't hear audio, run `tccutil reset AudioCapture com.abdul.sonora` and reopen.
+
+The version in the file name is the branch's current version (1.2.1); it is a development build and never updates itself to a release (it has no updater files, and releases have no Mac entry yet).
+
+**Diagnostics when something fails**
+- *Live log:* quit sonora, then in Terminal: `/Applications/sonora.app/Contents/MacOS/sonora 2>&1 | tee ~/Desktop/sonora-log.txt`. It prints the audio lines (`Audio capture started on …`, `Audio tap: … Hz, … ch …`, device changes, Now Playing refusals). Only do this after the app's own permissions are granted (from Terminal, macOS attributes new permission prompts to Terminal).
+- *Unified log (no Terminal launch needed):* `log show --last 10m --predicate 'process == "sonora" OR subsystem == "com.apple.coreaudio" OR (subsystem == "com.apple.TCC" AND eventMessage CONTAINS[c] "sonora")' --info > ~/Desktop/sonora-unified.txt`
+- *Crash:* Console.app › Crash Reports › `sonora-*.ips` (or `~/Library/Logs/DiagnosticReports/`).
+- *Web side:* Safari › Settings › Advanced › Show features for web developers; then the Develop menu shows sonora's window for its console (development builds of WKWebView may not be inspectable; if absent, the live log above is the source).
+- *Audio devices:* `system_profiler SPAudioDataType > ~/Desktop/audio.txt`; Audio MIDI Setup shows any leftover "sonora system audio" device (there should be none).
+- *Permissions:* System Settings › Privacy & Security › Screen & System Audio Recording, and › Automation › sonora.
+- Send the files plus macOS version (` sw_vers`), Mac model and what you did.
+
 ## 2. Build and run on the MacBook
 
-### Get the branch onto the Mac (nothing is pushed)
+### Get the branch onto the Mac without CI (a git bundle)
 
 On Windows, the branch is bundled into one file:
 
@@ -75,7 +97,7 @@ cd ~/sonora
 git config core.hooksPath .githooks
 ```
 
-(Alternative, after you approve a push: push `feature/macos`; the CI `macos` job builds an ad-hoc-signed DMG you can download from the run's artifacts as `sonora-macos-dev`. A downloaded unsigned app is quarantined: right-click › Open, or System Settings › Privacy & Security › Open Anyway.)
+(Or skip all of this and use the CI development build, section 2a.)
 
 ### One-time tools (Apple Silicon)
 
