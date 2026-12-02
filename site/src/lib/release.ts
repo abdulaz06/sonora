@@ -1,7 +1,8 @@
 /** Build-time release info (scripts/release.mjs), with display helpers. */
 import data from '../generated/release.json';
 
-export interface Installer { url: string; asset: string; size: number; arch: string }
+import type { Installer } from './installers';
+export type { Installer };
 export interface Release {
   version: string;
   tag: string;
