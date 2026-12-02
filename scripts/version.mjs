@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // One version everywhere. package.json is the source of truth; the others must match it.
 //
 //   node scripts/version.mjs check [--tag v1.3.0]   exit 1 on any drift (CI, the release workflow)
