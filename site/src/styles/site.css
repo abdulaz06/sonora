@@ -269,6 +269,8 @@ html:not(.static) .only-static { display: none !important; }
 .how-foot > div:last-child { border-right: 0; }
 .how-foot .h3 { margin-top: 10px; }
 .stack { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; }
+/* Download blocks shown per platform: [hidden] wins over display rules. */
+[data-mac-only][hidden], [data-dl-alt][hidden] { display: none !important; }
 .link-arrow { display: inline-flex; align-items: center; gap: 10px; color: var(--bone); border-bottom: 1px solid var(--b25); padding-bottom: 4px; transition: border-color 140ms var(--ease); }
 .link-arrow:hover { border-color: var(--bone); }
 @media (max-width: 1000px) {

@@ -4,7 +4,8 @@
 //   reduced     prefers-reduced-motion: static mode, no engine, no playing video
 //   nowebgl     WebGL disabled: landing falls back to loops, /live explains
 //   permissions /live: microphone and tab sharing denied → plain advice
-//   download    build-time v1.0.1 link; a mocked newer release is picked up client-side
+//   download    build-time link; a mocked newer release is picked up client-side; Windows and Mac
+//               visitors get their installer, and macOS stays hidden until a release has a DMG
 //   links       every internal link and asset in dist/ resolves (no 404s)
 //   video       a short scroll-through recording of the landing page (verify/site/)
 //   node scripts/verify-site.mjs [checks…]
@@ -134,8 +135,41 @@ if (checks.includes('download')) {
   ] }) }));
   await q.goto(`${BASE}/`);
   await q.waitForFunction(() => document.querySelector('a[data-dl]').href.includes('1.0.2'), null, { timeout: 10000 }).catch(() => undefined);
-  const fresh = await q.evaluate(() => ({ hrefs: [...new Set([...document.querySelectorAll('a[data-dl]')].map((a) => a.href))], meta: document.querySelector('[data-dl-meta]')?.textContent, cached: sessionStorage.getItem('sonora.release.v1') }));
+  const fresh = await q.evaluate(() => ({ hrefs: [...new Set([...document.querySelectorAll('a[data-dl]')].map((a) => a.href))], meta: document.querySelector('[data-dl-meta]')?.textContent, cached: sessionStorage.getItem('sonora.release.v2') }));
   report('download: newer tag picked up', fresh.hrefs.length === 1 && fresh.hrefs[0].endsWith('sonora_1.0.2_x64-setup.exe') && /v1\.0\.2/.test(fresh.meta ?? '') && !!fresh.cached, JSON.stringify({ href: fresh.hrefs[0], meta: fresh.meta }));
+  // Per OS (mocked releases): the recommendation, the Mac blocks, the alternative link.
+  const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+  const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0';
+  const rel = (tag, names) => ({ tag_name: tag, assets: names.map((n, i) => ({ name: n, size: 15000000 + i * 1000000, browser_download_url: `https://github.com/abdulaz06/sonora/releases/download/${tag}/${n}` })) });
+  const winOnly = rel('v9.9.0', ['latest.json', 'sonora_9.9.0_x64-setup.exe', 'sonora_9.9.0_x64_en-US.msi']);
+  const both = rel('v9.9.0', ['latest.json', 'sonora_9.9.0_x64-setup.exe', 'sonora_9.9.0_x64_en-US.msi', 'sonora_9.9.0_aarch64.dmg', 'sonora_9.9.0_aarch64.app.tar.gz']);
+  const visit = async (ua, body, viewport = { width: 1440, height: 900 }) => {
+    const c = await b.newContext({ userAgent: ua, viewport });
+    const pg = await c.newPage();
+    await pg.route('https://api.github.com/repos/abdulaz06/sonora/releases/latest', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
+    await pg.goto(`${BASE}/`);
+    await pg.waitForFunction(() => document.querySelector('a[data-dl]').href.includes('9.9.0'), null, { timeout: 10000 }).catch(() => undefined);
+    const r = await pg.evaluate(() => ({
+      primary: document.querySelector('a[data-dl]').href.split('/').pop(),
+      os: document.querySelector('[data-dl-os-name]')?.textContent,
+      meta: document.querySelector('.hero-meta [data-dl-meta]')?.textContent,
+      macShown: [...document.querySelectorAll('[data-mac-only]')].some((e) => !e.hidden && e.getClientRects().length > 0),
+      winLink: document.querySelector('a[data-dl-os="windows"]')?.href.split('/').pop(),
+      macLink: document.querySelector('a[data-dl-os="mac"]')?.href.split('/').pop(),
+      alt: (() => { const a = document.querySelector('a[data-dl-alt]'); return a && !a.hidden ? `${a.textContent.trim()} → ${a.href.split('/').pop()}` : null; })(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+    }));
+    await c.close();
+    return r;
+  };
+  let v = await visit(MAC_UA, winOnly);
+  report('download: mac, no mac build', v.primary === 'sonora_9.9.0_x64-setup.exe' && v.os === 'Windows' && !v.macShown && !v.alt, JSON.stringify(v));
+  v = await visit(MAC_UA, both);
+  report('download: mac gets the dmg', v.primary === 'sonora_9.9.0_aarch64.dmg' && v.os === 'Mac' && v.macShown && /macOS 14\.2\+ · Apple Silicon/.test(v.meta ?? '') && v.macLink === 'sonora_9.9.0_aarch64.dmg' && v.winLink === 'sonora_9.9.0_x64-setup.exe' && v.alt === 'also for Windows → sonora_9.9.0_x64-setup.exe', JSON.stringify(v));
+  v = await visit(WIN_UA, both);
+  report('download: windows keeps exe', v.primary === 'sonora_9.9.0_x64-setup.exe' && v.os === 'Windows' && v.macShown && v.alt === 'also for Mac → sonora_9.9.0_aarch64.dmg' && /Windows 10 \/ 11/.test(v.meta ?? ''), JSON.stringify(v));
+  v = await visit('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', both, { width: 375, height: 812 });
+  report('download: phone, both shown', v.primary === 'sonora_9.9.0_x64-setup.exe' && v.macShown && !v.overflow, JSON.stringify(v));
   const redirect = readFileSync(join(SITE, 'dist', 'download.html'), 'utf8');
   report('download: /download redirect', !!builtVer && redirect.includes(`sonora_${builtVer[1]}_x64-setup.exe`), `dist/download.html → the same installer (real 302 on Vercel)`);
   await b.close();

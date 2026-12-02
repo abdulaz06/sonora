@@ -27,6 +27,8 @@ export default defineConfig({
   integrations: [sitemap({ filter: (page) => !page.includes('/download') && !page.includes('/404') })],
   redirects: {
     '/download': { status: 302, destination: release.url },
+    // Only once a published release carries a Mac installer.
+    ...(release.mac ? { '/download/mac': { status: 302, destination: release.mac.url } } : {}),
   },
   vite: {
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },

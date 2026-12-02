@@ -100,7 +100,7 @@ const loops = ['ink-glow', 'silk', 'wisp-tunnel', 'warp', 'voyage-city', 'ink-ma
   <div class="lv-strip" id="lv-strip">
     <a href="/" aria-label="Back to the sonora home page">← home</a>
     <span class="lv-hide-md">nothing is uploaded</span>
-    <a href={release.url} data-dl title="The desktop app reads your system audio directly">Download for Windows</a>
+    <a href={release.url} data-dl title="The desktop app reads your system audio directly">Download for <span data-dl-os-name>Windows</span></a>
   </div>
 
   <div class="lv-sheet open" id="lv-sheet" role="dialog" aria-modal="true" aria-labelledby="lv-h">
@@ -114,7 +114,7 @@ const loops = ['ink-glow', 'silk', 'wisp-tunnel', 'warp', 'voyage-city', 'ink-ma
       <p class="lv-note" id="lv-note" role="status" aria-live="polite"></p>
       <div class="lv-foot">
         <p class="lv-micro">nothing is uploaded: the analysis runs on your device, in WebAssembly.</p>
-        <p class="lv-micro">the desktop app reads your system audio directly, no sharing needed. <a class="lv-bone lv-u" href={release.url} data-dl>download for windows →</a></p>
+        <p class="lv-micro">the desktop app reads your system audio directly, no sharing needed. <a class="lv-bone lv-u" href={release.url} data-dl>download for <span data-dl-os-name="lower">windows</span> →</a></p>
       </div>
     </div>
   </div>
@@ -125,7 +125,7 @@ const loops = ['ink-glow', 'silk', 'wisp-tunnel', 'warp', 'voyage-city', 'ink-ma
       <a href="/" aria-label="sonora, home"><Lockup class="lv-lockup" title="sonora" /></a>
       <h2 class="lv-h1" id="fb-h" style="margin-top:28px;max-width:14em" data-fb-title>the live engine needs a desktop browser.</h2>
       <p class="lv-lede" style="margin-top:18px" data-fb-body>On a phone the visuals would run hot and drain the battery, so here they are as recordings from the engine. Open this page on a computer with Chrome, Edge or Firefox to play your own music through it.</p>
-      <p style="margin-top:26px;display:flex;gap:12px;flex-wrap:wrap"><a class="lv-btn lv-btn--primary" href={release.url} data-dl>Download for Windows</a><a class="lv-btn" href="/">Back to sonora</a></p>
+      <p style="margin-top:26px;display:flex;gap:12px;flex-wrap:wrap"><a class="lv-btn lv-btn--primary" href={release.url} data-dl>Download for <span data-dl-os-name>Windows</span></a><a class="lv-btn" href="/">Back to sonora</a></p>
       <p class="lv-micro" style="margin-top:12px" data-dl-meta>{metaLabel(release)}</p>
       <div class="lv-fb-grid">
         {loops.map((l) => (
