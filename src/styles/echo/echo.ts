@@ -73,14 +73,34 @@ const TRAIL_STEP = 0.03;
 const ECHOES = { glow: [3, 7], trace: [2, 5] } as const;
 const DROP_ECHOES = { glow: 13, trace: 5 } as const;
 const ECHO_GAP: [number, number] = [0.1, 0.22];
-/** Drop fan: echoes spread sideways (m per step) and turn (rad per step); it closes over FAN_TAU (s). */
+/**
+ * Drop fan: the echoes split off the dancer into a line, spreading sideways (m per step out) and turning (rad per
+ * step). On the drop each echo peels out of the dancer in turn, inner ones first (FAN_STAGGER s per step), easing out
+ * over FAN_IN s with a slight overshoot (1.2.2: it used to be there in one frame); the line then closes back over
+ * FAN_TAU (s). The drop's extra echoes fade in as they leave the body, and fade out over FAN_FADE s before the drop's
+ * echo count ends (no echo pops in or out).
+ */
 const FAN_SPREAD = 0.42;
 const FAN_TURN = 0.2;
 const FAN_TAU = 5;
-/** In-sync dancers: trio spacing (m), ring radius (m); formations ease in and out over FORM_TAU (s). */
+const FAN_IN = 1.1;
+const FAN_STAGGER = 0.07;
+const FAN_FADE = 1.5;
+/** The drop's echo count lasts this long (s). */
+const DROP_ECHO_S = 10;
+/**
+ * In-sync dancers: trio spacing (m), ring radius (m). A formation steps out of the dancer over FORM_IN (s): eased
+ * with a slight overshoot, fading in while it is still inside the dancer, the trio swinging round as it comes out
+ * (FORM_SWING rad), the ring's dancers one after another (RING_STAGGER of the way in between the first and the last);
+ * back into the dancer over FORM_OUT. FORM_TAU eases the camera's framing of it.
+ */
 const ROW_GAP = 1.15;
 const RING_R = 2.4;
 const FORM_TAU = 0.45;
+const FORM_IN = 1.1;
+const FORM_OUT = 0.8;
+const FORM_SWING = 1.1;
+const RING_STAGGER = 0.45;
 /** History kept for echoes and trails (s). */
 const HISTORY_S = 2.4;
 /** Trail buffer keep per 1/60 s (Glow, Trace). */
@@ -123,6 +143,8 @@ interface Slot { x: number; z: number; turn: number; k: number }
 type Look = 'glow' | 'trace' | Skin;
 
 const smooth01 = (x: number): number => x * x * (3 - 2 * x);
+/** Ease out with a slight overshoot (settles at 1). */
+const easeOutBack = (x: number): number => { const c = 1.2, y = x - 1; return 1 + (c + 1) * y * y * y + c * y * y; };
 
 export function createEchoStyle(deps: StyleDeps): VisualStyle {
   const { gl, quadVAO } = deps;
@@ -166,10 +188,21 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   let dance: Dance | null = null;
   let beats = 0, prevPhase = 0;
   let kick = 0;
-  let fan = 0;
+  /** Time since the drop's fan opened (s; -1: none). */
+  let dropT = -1;
   let orbit = rng() * Math.PI * 2;
   /** Formation weights (eased) and the one wanted now. */
   const formW: Record<Formation, number> = { trio: 0, ring: 0 };
+  /** Each formation's progress out of the dancer (0 inside it .. 1 in place), linear in time; eased in slots(). */
+  const formP: Record<Formation, number> = { trio: 0, ring: 0 };
+  /** How far an echo `step` places out has spread on the drop's fan (0 .. 1, overshooting a little, then closing). */
+  const fanAt = (step: number): number => {
+    if (dropT < 0) return 0;
+    const p = clamp01((dropT - FAN_STAGGER * (step - 1)) / FAN_IN);
+    return easeOutBack(p) * Math.exp(-Math.max(0, dropT - FAN_IN) / FAN_TAU);
+  };
+  /** How visible a drop-only echo `step` places out is: it fades in as it leaves the dancer. */
+  const emergeAt = (step: number): number => (dropT < 0 ? 1 : smooth01(clamp01((dropT - FAN_STAGGER * (step - 1)) / (FAN_IN * 0.4))));
   let form: Formation | null = null, formBeat = 0, formIdx = 0;
   let camAz = orbit, camDist = CAM_DIST;
   const camC: [number, number] = [0, 0];
@@ -197,13 +230,20 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   /** Where the in-sync dancers stand around the dancer (each formation slides out from the centre as it eases in). */
   function slots(lowQ: boolean): Slot[] {
     const out: Slot[] = [];
-    const t = formW.trio, r = formW.ring;
-    if (t > 0.01) for (const sd of [-1, 1]) out.push({ x: sd * ROW_GAP * t, z: -0.35 * t, turn: 0, k: 0.75 * t });
-    if (r > 0.01) {
+    // Each dancer starts inside the main one and swings out to its place (and back in when the formation ends).
+    const t = formP.trio;
+    if (t > 0.001) {
+      const e = easeOutBack(t), vis = smooth01(clamp01(t / 0.35)), swing = (1 - smooth01(t)) * FORM_SWING;
+      for (const sd of [-1, 1]) out.push({ x: sd * ROW_GAP * e, z: -0.35 * e, turn: sd * swing, k: 0.75 * vis });
+    }
+    const r = formP.ring;
+    if (r > 0.001) {
       const n = lowQ ? 6 : 9;
       for (let i = 1; i <= n; i++) {
-        const a = (i / (n + 1)) * Math.PI * 2;
-        out.push({ x: Math.sin(a) * RING_R * r, z: (Math.cos(a) - 1) * RING_R * r, turn: a * r, k: 0.8 * r });
+        const pi = clamp01((r - (RING_STAGGER * (i - 1)) / (n - 1)) / (1 - RING_STAGGER));
+        if (pi <= 0.001) continue;
+        const e = easeOutBack(pi), vis = smooth01(clamp01(pi / 0.35)), a = (i / (n + 1)) * Math.PI * 2;
+        out.push({ x: Math.sin(a) * RING_R * e, z: (Math.cos(a) - 1) * RING_R * e, turn: a * smooth01(pi), k: 0.8 * vis });
       }
     }
     return out;
@@ -214,7 +254,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     id: 'echo',
 
     onEvent(e: SonoraEvent, ctx: StyleContext): void {
-      if (e.type === 'drop') { changeMoves('drop', ctx); fan = 1; form = null; formBeat = beats; formIdx = 0; }
+      if (e.type === 'drop') { changeMoves('drop', ctx); dropT = 0; form = null; formBeat = beats; formIdx = 0; }
       else if (e.type === 'breakdown') changeMoves('breakdown', ctx);
       else if (e.type === 'trackChange') changeMoves(ctx.eventState.section, ctx);
     },
@@ -228,7 +268,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
       beats = Math.floor(beats) + ctx.beatPhase;
       prevPhase = ctx.beatPhase;
       kick = Math.max(kick * Math.exp(-dt / KICK_TAU), ctx.bassHits * fadeIn);
-      fan *= Math.exp(-dt / FAN_TAU);
+      if (dropT >= 0) { dropT += dt; if (dropT > FAN_IN + FAN_TAU * 6) dropT = -1; }
       orbit += dt * ORBIT * (1 + ctx.intensitySmoothed);
       // Formations: the drop opens with the fan; then a trio and a ring take turns on the beat grid
       // while the drop (or the loud groove after it) lasts. Elsewhere the dancer is alone.
@@ -241,7 +281,10 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         }
       } else form = null;
       const kf = 1 - Math.exp(-dt / FORM_TAU);
-      for (const f of ['trio', 'ring'] as const) formW[f] += ((form === f ? 1 : 0) - formW[f]) * kf;
+      for (const f of ['trio', 'ring'] as const) {
+        formW[f] += ((form === f ? 1 : 0) - formW[f]) * kf;
+        formP[f] = form === f ? Math.min(1, formP[f] + dt / FORM_IN) : Math.max(0, formP[f] - dt / FORM_OUT);
+      }
       if (!moves) return;
       if (!dance) {
         dance = new Dance(moves, rng);
@@ -364,24 +407,30 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
       };
 
       // 1. Time echoes behind the dancer, fanned out sideways after a drop (oldest first).
-      const drop = es.section === 'drop' && es.sinceDrop < 10;
+      const drop = es.section === 'drop' && es.sinceDrop < DROP_ECHO_S;
       const E = ECHOES[L];
-      const count = Math.round((lowQ ? 0.6 : 1) * (isAnd ? (drop ? 0.45 : 0.5) : 1) * (drop ? DROP_ECHOES[L] : es.section === 'breakdown' ? E[0] + (light ? 2 : 0) : E[0] + (E[1] - E[0]) * glowK));
+      const baseCount = Math.round((lowQ ? 0.6 : 1) * (isAnd ? 0.5 : 1) * (es.section === 'breakdown' ? E[0] + (light ? 2 : 0) : E[0] + (E[1] - E[0]) * glowK));
+      const count = drop ? Math.max(baseCount, Math.round((lowQ ? 0.6 : 1) * (isAnd ? 0.45 : 1) * DROP_ECHOES[L])) : baseCount;
+      // The drop's extra echoes fade out before its echo count ends.
+      const extraOut = 1 - smooth01(clamp01((es.sinceDrop - (DROP_ECHO_S - FAN_FADE)) / FAN_FADE));
       const gap = (ECHO_GAP[1] - (ECHO_GAP[1] - ECHO_GAP[0]) * clamp01(ctx.intensitySmoothed)) * (es.section === 'breakdown' ? 1.8 : 1);
       // Echo colours run from the primary into the secondary (analogous: no grey in between).
       const ramp = (k: number): RGB => mixRgb(pal.primary, pal.secondary, k);
       const right: [number, number] = [Math.cos(az), -Math.sin(az)];
       /** Android: its echoes are ghosts of the body (drawn after it), not lines. */
-      const ghosts: { p: Float32Array; dx: number; dz: number; turn: number; k: number }[] = [];
+      const ghosts: { p: Float32Array; dx: number; dz: number; turn: number; k: number; vis: number }[] = [];
       for (let i = count; i >= 1; i--) {
         const p = poseAt(i * gap);
         if (!p) continue;
         const k = i / count;
-        const side = (i % 2 ? 1 : -1) * Math.ceil(i / 2);
-        if (isAnd) { ghosts.push({ p, dx: right[0] * side * FAN_SPREAD * fan, dz: right[1] * side * FAN_SPREAD * fan, turn: side * FAN_TURN * fan, k }); continue; }
+        const step = Math.ceil(i / 2), side = (i % 2 ? 1 : -1) * step, fan = fanAt(step);
+        // A drop-only echo appears as it leaves the dancer and fades before the drop's count ends.
+        const vis = i > baseCount ? emergeAt(step) * extraOut : 1;
+        if (vis < 0.01) continue;
+        if (isAnd) { ghosts.push({ p, dx: right[0] * side * FAN_SPREAD * fan, dz: right[1] * side * FAN_SPREAD * fan, turn: side * FAN_TURN * fan, k, vis }); continue; }
         const pts = place(p, right[0] * side * FAN_SPREAD * fan, right[1] * side * FAN_SPREAD * fan, side * FAN_TURN * fan, 1);
-        if (light) addLines(pts, ramp(k), (1 - k * 0.7) * (0.4 + 0.6 * fadeIn), Math.min(1, 0.5 * (1 - 0.75 * k) * (1 + 1.6 * kick)), 0.95 - 0.15 * k);
-        else addLines(pts, ramp(k), 0.42 * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn) * (isAnd ? 0.45 + 0.55 * Math.min(1.3, g) : 1), 0.35 * Math.min(1.2, g), 0.38 - 0.12 * k, 1);
+        if (light) addLines(pts, ramp(k), vis * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn), Math.min(1, 0.5 * (1 - 0.75 * k) * (1 + 1.6 * kick)), 0.95 - 0.15 * k);
+        else addLines(pts, ramp(k), vis * 0.42 * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn) * (isAnd ? 0.45 + 0.55 * Math.min(1.3, g) : 1), 0.35 * Math.min(1.2, g), 0.38 - 0.12 * k, 1);
       }
       /** A pose's joints in the world (as place(), unprojected). */
       const placeWorld = (p: Float32Array, dx: number, dz: number, turn: number): Float32Array => {
@@ -442,7 +491,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         for (const d of shown) android.draw(d.body, { ...base, mirror: false, alpha: d.a });
         // Ghosts: the earlier poses as light (hidden behind the body), fanned out on the drop.
         for (const gh of ghosts) {
-          android.draw(android.pose(placeWorld(gh.p, gh.dx, gh.dz, gh.turn)), { ...base, mirror: false, alpha: 1, ghost: 0.3 * (1 - 0.75 * gh.k) * (0.4 + 0.6 * fadeIn) * (0.35 + 0.65 * Math.min(1.3, g)), ghostCol: ramp(gh.k) });
+          android.draw(android.pose(placeWorld(gh.p, gh.dx, gh.dz, gh.turn)), { ...base, mirror: false, alpha: 1, ghost: gh.vis * 0.3 * (1 - 0.75 * gh.k) * (0.4 + 0.6 * fadeIn) * (0.35 + 0.65 * Math.min(1.3, g)), ghostCol: ramp(gh.k) });
         }
         const robot = android.end();
         display(ctx, project, focal, live, [0.05 * (0.4 + 0.6 * g), 0.25 * (0.4 + 0.6 * g)], [0, 0, 0], [0, 0, 0], [0, 0, 0], trailT, figT, bodyTT, robot, 0.4 + 0.6 * g);
