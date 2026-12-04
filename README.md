@@ -28,6 +28,12 @@ Seven art styles, each with its own looks and views. Every frame below is a real
 
 Looks: Ink (Glow, Marble, Sumi), Silk (Silk, Helix), Wisp Depth (Ground, Tunnel), Voyage (Void, City, Ocean), Glass (Bubbles, Fins, Slats, Chrome), Echo (Glow, Trace, Visor, Mask). Views: **Depth** (a 3D camera that glides, banks on beats and lurches on drops) or **Flat** (a 2D canvas) for Ink, Silk and Wisp. Filters (Glyph, Reeded glass) go over any of them. Aura and Halo from v0.1 live under *Show classic styles*.
 
+## What’s new in 1.2.2
+
+- **Echo dances to the song.** A new set of standing, solo moves (more contemporary and ballet), picked by the music: calm songs lean contemporary and ballet, groovy ones grooves, upbeat ones Latin, drops the biggest moves.
+- **Smoother changes.** A planted foot stays put between moves, and moves change on the music's bar lines.
+- **Drop dancers step out of the dancer.** On a drop the echoes split off one after another, and the trio and ring step out of the dancer and back in.
+
 ## What’s new in 1.2.1
 
 - **Echo stays on its feet.** No floor moves or jumps, and moves never repeat back to back.
