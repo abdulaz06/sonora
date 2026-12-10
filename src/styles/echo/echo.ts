@@ -457,18 +457,20 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         if (!bones) return;
         for (const [a, b] of bones) { const r = (RADIUS[JOINTS[b]] ?? 0.04) * rScale; push(pts[a], pts[b], r, r * TAPER, col, inten, glow, minR); }
       };
-      /** Silk's split dancers (echoes, in-sync dancers): see-through light, as Glow's body is, without the bones: a
-       *  wide soft halo that carries the body and a soft (not crisp) inner glow, fuller at the torso and head. Drawn one
+      /** Silk's split dancers (echoes, in-sync dancers): see-through light figures, as Glow's are: a wide soft halo
+       *  and a soft (not crisp) inner line, no joints or bones drawn. Drawn one
        *  body at a time: MAX inside a body (overlapping limbs never brighten, so no joint dots), then added, so bodies
        *  see through each other. Records the body's range and screen box for that pass. */
       const ghostBody = (pts: P3[], col: RGB, inten: number, sc: number): void => {
         const a = n;
-        // Halo: the body's volume (limbs, and the torso filled in as a body is: FILL, the Trace body's volumes).
-        addLines(pts, col, inten * 0.22, 0.9, 0.95 * sc, 1);
-        for (const [ja, jb, rr] of FILL) push(pts[J[ja]], pts[J[jb]], rr * 1.25 * sc, rr * 1.25 * sc, col, inten * 0.2, 0.9, 1);
-        // Inner glow: soft, a little brighter along the limbs and the chest.
-        addLines(pts, col, inten * 0.36, 0.9, 0.45 * sc, 1);
-        for (const [ja, jb, rr] of FILL) push(pts[J[ja]], pts[J[jb]], rr * 0.6 * sc, rr * 0.6 * sc, col, inten * 0.3, 0.9, 1);
+        // Light figures, not bodies (Review 1: the filled torso read worse than the figure): a soft halo along each
+        // limb, the spine and the head, and a soft inner line.
+        addLines(pts, col, inten * 0.26, 0.9, 0.8 * sc, 1);
+        push(pts[J.root], pts[J.thorax], 0.14 * sc, 0.15 * sc, col, inten * 0.24, 0.9, 1);
+        push(pts[J.upperneck], pts[J.head], 0.095 * sc, 0.105 * sc, col, inten * 0.26, 0.9, 1);
+        addLines(pts, col, inten * 0.42, 0.9, 0.38 * sc, 1);
+        push(pts[J.root], pts[J.thorax], 0.07 * sc, 0.075 * sc, col, inten * 0.36, 0.9, 1);
+        push(pts[J.upperneck], pts[J.head], 0.05 * sc, 0.065 * sc, col, inten * 0.42, 0.9, 1);
         if (n <= a) return;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (let q = a; q < n; q++) {
