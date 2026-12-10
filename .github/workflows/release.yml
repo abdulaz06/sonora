@@ -31,6 +31,20 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Echo's private move set (Mixamo-derived, D111): only inside the desktop installer, never in this repository
+      # or the website. Fetched from the private assets repository when the PRIVATE_ASSETS_TOKEN secret is set
+      # (a fine-grained token, read-only, that repository only); without it the installer dances the open set.
+      - name: Echo private moves
+        shell: bash
+        env:
+          PRIVATE_ASSETS_TOKEN: ${{ secrets.PRIVATE_ASSETS_TOKEN }}
+        run: |
+          if [ -z "$PRIVATE_ASSETS_TOKEN" ]; then echo "no PRIVATE_ASSETS_TOKEN: open move set only"; exit 0; fi
+          git clone --depth 1 "https://x-access-token:${PRIVATE_ASSETS_TOKEN}@github.com/abdulaz06/sonora-private-assets.git" "$RUNNER_TEMP/private-assets"
+          mkdir -p local-media/private-assets
+          cp "$RUNNER_TEMP/private-assets/echo/moves-mx.bin" local-media/private-assets/moves-mx.bin
+          rm -rf "$RUNNER_TEMP/private-assets"
+
       - name: Release notes
         id: notes
         shell: bash

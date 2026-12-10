@@ -15,6 +15,19 @@ const hide12 = typeof location !== 'undefined' && /[?&]hide12\b/.test(location.s
 /** Whether 1.2 features show here. */
 export const SHOW_12 = RELEASED_12 || (!onDeployedSite && !hide12);
 
+/**
+ * 1.3 (D110): Echo's new move set and the new styles stay hidden in every production build (the website and the
+ * desktop installer) until RELEASED_13 flips at the 1.3.0 release. The dev page, the harness, `tauri dev` and a
+ * local site preview show them; ?hide13 shows a local build as production does. Stricter than 1.2's flag on purpose:
+ * main may carry 1.3 work while the released app and the site keep 1.2.2.
+ */
+export const RELEASED_13 = false;
+const devBuild = !!import.meta.env?.DEV;
+const inDesktopApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+const hide13 = typeof location !== 'undefined' && /[?&]hide13\b/.test(location.search);
+/** Whether 1.3 features show here. */
+export const SHOW_13 = RELEASED_13 || (!hide13 && (devBuild || (!onDeployedSite && !inDesktopApp && typeof location !== 'undefined')));
+
 /** The five original art styles, in the order featured on the landing page. */
 export const SHOWCASE_STYLES = ['ink', 'silk', 'wisp', 'warp', 'voyage'] as const satisfies readonly StyleId[];
 /** The styles new in 1.2. */

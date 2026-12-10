@@ -39,11 +39,20 @@ import movesUrl from '../../assets/echo/moves.bin?url';
 import { trackAsset } from '../../engine/assets';
 import { CHANGE_LOOKAHEAD_BEATS, Dance, moodOf, parseMoves, type Moves } from './motion';
 import { MOVE_META } from './moves-meta';
+import movesUrl13 from '../../assets/echo/moves-13.bin?url';
+import { SHOW_13 } from '../../app/release';
+import { buildSet, Dance13, parseMoves13, type Moves13 } from './motion13';
+import { Chooser13 } from './chooser13';
+import { EchoParticles } from './particles13';
+/** The private move set's URL in a desktop build that has it (vite.config.ts, D111), else ''. */
+declare const __ECHO_PRIVATE_MOVES__: string;
 
 /** Review renders only (never set in the app): ?echoVibe=<vibe> dances one vibe's moves, ?echoMoveEvery=<s> changes move that often. */
 const REVIEW = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 const REVIEW_VIBE = REVIEW?.get('echoVibe') ?? null;
 const REVIEW_EVERY = Number(REVIEW?.get('echoMoveEvery')) || 0;
+/** Review runs (the variety gate, the 3-minute runs): ?echoLog keeps every move danced on window.__echoMoves. */
+const MOVE_LOG: { t: number; move: string }[] | null = REVIEW?.has('echoLog') ? ((globalThis as { __echoMoves?: { t: number; move: string }[] }).__echoMoves = []) : null;
 import { createAndroid, type Android, type Skin } from './android';
 
 // ── Tuning ──────────────────────────────────────────────────────
@@ -129,9 +138,17 @@ precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag =
 const mixRgb = (a: readonly number[], b: readonly number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 let moves: Moves | null = null;
+/** 1.3 (D110, behind SHOW_13): the open set, plus the private set where the build has it, mirrors added. */
+let moves13: Moves13 | null = null;
 let loading: Promise<void> | null = null;
+async function load13(): Promise<void> {
+  const open = parseMoves13(await (await fetch(movesUrl13)).arrayBuffer());
+  const url = typeof __ECHO_PRIVATE_MOVES__ === 'string' ? __ECHO_PRIVATE_MOVES__ : '';
+  const priv = url ? await fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;
+  moves13 = buildSet(priv ? [open, parseMoves13(priv)] : [open]);
+}
 function loadMoves(): Promise<void> {
-  loading ??= trackAsset(fetch(movesUrl).then((r) => r.arrayBuffer()).then((buf) => { moves = parseMoves(buf); }));
+  loading ??= trackAsset(SHOW_13 ? load13() : fetch(movesUrl).then((r) => r.arrayBuffer()).then((buf) => { moves = parseMoves(buf); }));
   return loading;
 }
 
@@ -140,7 +157,7 @@ const optionDefault = (key: string): number => STYLE_OPTIONS.echo?.find((o) => o
 
 type Formation = 'trio' | 'ring';
 interface Slot { x: number; z: number; turn: number; k: number }
-type Look = 'glow' | 'trace' | Skin;
+type Look = 'glow' | 'trace' | Skin | 'silk' | 'smoke';
 
 const smooth01 = (x: number): number => x * x * (3 - 2 * x);
 /** Ease out with a slight overshoot (settles at 1). */
@@ -155,6 +172,8 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   let glowOpt = optionDefault('glow');
   let moveEvery = REVIEW_EVERY || optionDefault('moveEvery');
   let android: Android | null = null;
+  /** 1.3 prototypes (Silk, Smoke): the particle body. */
+  let parts: EchoParticles | null = null;
   let lastChangeT = 0;
   void loadMoves();
   const cap = makeProgram(gl, capsuleVert, capsuleFrag);
@@ -186,6 +205,8 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   // ── State ──
   let time = 0;
   let dance: Dance | null = null;
+  let dance13: Dance13 | null = null;
+  let chooser: Chooser13 | null = null;
   let beats = 0, prevPhase = 0;
   let kick = 0;
   /** Time since the drop's fan opened (s; -1: none). */
@@ -219,8 +240,13 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   };
   const moodNow = (ctx: StyleContext, section: string) => moodOf(ctx.frame.beat.bpm || 120, ctx.intensitySmoothed, section);
   /** On to a new move (another one, flowed into on a well-matched beat), leaning toward the music's mood now. */
-  function changeMoves(section: string, ctx: StyleContext): void {
+  function changeMoves(section: string, ctx: StyleContext, accent = false): void {
     lastChangeT = time;
+    if (dance13 && chooser) {
+      chooser.choose(section, accent);
+      dance13.request(dance13.set, beatSecOf(ctx), CHANGE_LOOKAHEAD_BEATS);
+      return;
+    }
     if (!dance) return;
     dance.setMood(moodNow(ctx, section));
     dance.set = allMoves();
@@ -250,13 +276,43 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   }
 
 
+  /** 1.3: the chooser picks the pool from the music, the planner the cleanest join in it (motion13.ts, chooser13.ts). */
+  function step13(ctx: StyleContext, loud: boolean): void {
+    const es = ctx.eventState, dt = ctx.dt, f = ctx.frame;
+    if (!dance13 || !chooser) {
+      dance13 = new Dance13(moves13!, rng);
+      chooser = new Chooser13(dance13, rng);
+      dance13.onTransition = (t) => { chooser!.danced(t.to); MOVE_LOG?.push({ t: time, move: dance13!.moves.clips[t.to].name }); };
+    }
+    chooser.update({ bpm: f.beat.bpm || 120, intensity: ctx.intensitySmoothed, rhythm: f.rhythm, motion_density: f.motion_density, mood: f.mood, presence: f.presence, vocal: f.elements.vocal.presence }, dt);
+    if (dance13.clip < 0) {
+      const pool = chooser.choose(es.section);
+      const first = pool.slice(0, 3);
+      const ci = first[Math.floor(rng() * first.length)] ?? 0;
+      dance13.start(ci, rng() * Math.PI * 2);
+      chooser.danced(ci);
+      MOVE_LOG?.push({ t: time, move: dance13.moves.clips[ci].name });
+      lastChangeT = time;
+    }
+    if (time - lastChangeT >= moveEvery && !dance13.pending && ctx.beatPhase < 0.2 && Math.floor(beats) % 4 === 0) {
+      changeMoves(loud ? 'drop' : es.section, ctx);
+    }
+    // Near its end a move loops into the pool the chooser set; refresh it for the music now.
+    if (!dance13.pending && dance13.beatsLeft < 6 && time - lastPoolT > 2) { chooser.choose(loud ? 'drop' : es.section); lastPoolT = time; }
+    const slow = es.section === 'silence' ? 0.2 : 0.35 + 0.65 * ctx.fadeInOut;
+    dance13.step(dt, { beatSec: beatSecOf(ctx), beats, confidence: ctx.beatConfidence }, slow);
+    hist.push({ t: time, p: dance13.out.slice() });
+    while (hist.length > 2 && time - hist[0].t > HISTORY_S) hist.shift();
+  }
+  let lastPoolT = -99;
+
   return {
     id: 'echo',
 
     onEvent(e: SonoraEvent, ctx: StyleContext): void {
       if (e.type === 'drop') { changeMoves('drop', ctx); dropT = 0; form = null; formBeat = beats; formIdx = 0; }
-      else if (e.type === 'breakdown') changeMoves('breakdown', ctx);
-      else if (e.type === 'trackChange') changeMoves(ctx.eventState.section, ctx);
+      else if (e.type === 'breakdown') changeMoves('breakdown', ctx, true);
+      else if (e.type === 'trackChange') { chooser?.trackChange(); changeMoves(ctx.eventState.section, ctx); }
     },
 
     update(ctx: StyleContext): void {
@@ -285,14 +341,17 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         formW[f] += ((form === f ? 1 : 0) - formW[f]) * kf;
         formP[f] = form === f ? Math.min(1, formP[f] + dt / FORM_IN) : Math.max(0, formP[f] - dt / FORM_OUT);
       }
+      if (SHOW_13) { if (moves13) step13(ctx, loud); return; }
       if (!moves) return;
       if (!dance) {
         dance = new Dance(moves, rng);
+        if (MOVE_LOG) dance.onTransition = (t) => { if (t.to !== t.from) MOVE_LOG.push({ t: time, move: dance!.moves.clips[t.to].name }); };
         // The first move: one that suits the music now (of the best few for its mood, at random).
         dance.setMood(moodNow(ctx, es.section));
         dance.set = allMoves();
         const fit = dance.moodFit().filter((i) => dance!.set.includes(i));
         dance.start(fit[Math.floor(rng() * Math.min(3, fit.length))] ?? 0, rng() * Math.PI * 2);
+        MOVE_LOG?.push({ t: time, move: dance.moves.clips[dance.clip].name });
         lastChangeT = time;
       }
       // Every `moveEvery` seconds (the option), on a bar line, on to a new move.
@@ -323,7 +382,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
       const dt = ctx.dt;
       const lowQ = quality.level === 'low';
       const L = light ? 'trace' : 'glow';
-      const isAnd = !light && look !== 'glow' && look !== 'trace';
+      const isAnd = !light && (look === 'visor' || look === 'mask');
       const g = glowOpt;
       const live = hist[hist.length - 1]?.p;
 
@@ -384,12 +443,14 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         return pts;
       };
       const addLines = (pts: P3[], col: RGB, inten: number, glow: number, rScale: number, minR = 0.8): void => {
-        if (!moves) return;
-        for (const [a, b] of moves.bones) { const r = (RADIUS[JOINTS[b]] ?? 0.04) * rScale; push(pts[a], pts[b], r, r * TAPER, col, inten, glow, minR); }
+        const bones = (moves13 ?? moves)?.bones;
+        if (!bones) return;
+        for (const [a, b] of bones) { const r = (RADIUS[JOINTS[b]] ?? 0.04) * rScale; push(pts[a], pts[b], r, r * TAPER, col, inten, glow, minR); }
       };
       const addBody = (pts: P3[], strength: number): void => {
-        if (!moves) return;
-        for (const [a, b] of moves.bones) { const r = RADIUS[JOINTS[b]] ?? 0.04; push(pts[a], pts[b], r, r * TAPER, [0, 0, 0], 0, strength); }
+        const bones = (moves13 ?? moves)?.bones;
+        if (!bones) return;
+        for (const [a, b] of bones) { const r = RADIUS[JOINTS[b]] ?? 0.04; push(pts[a], pts[b], r, r * TAPER, [0, 0, 0], 0, strength); }
         for (const [a, b, r] of FILL) push(pts[J[a]], pts[J[b]], r, r, [0, 0, 0], 0, strength);
       };
       const poseAt = (delay: number): Float32Array | null => {
@@ -500,6 +561,46 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         return;
       }
 
+      if (look === 'silk' || look === 'smoke') {
+        // ── 1.3 prototypes: a body of light ribbons (Silk) or of smoke (Smoke), particles13.ts. Silk draws into the
+        // smear buffer (the trails make the ribbons); Smoke into the figure layer. Echo lines stay, faint. ──
+        const smoke = look === 'smoke';
+        const bones = (moves13 ?? moves)?.bones ?? [];
+        parts ??= new EchoParticles(gl, bones, (b) => RADIUS[JOINTS[b]] ?? 0.04);
+        parts.setup(look, Math.round((smoke ? 3200 : 7000) * (lowQ ? 0.5 : quality.level === 'high' ? 1.3 : 1)), rng);
+        if (live) parts.update(live, dt, { kick, drop: es.dropEnvelope, beats, level: glowK, fade: fadeIn }, rng);
+        const xf: [number, number, number, number][] = live ? [[0, 0, 0, 1], ...sl.filter((q) => q.k > 0.02).map((q): [number, number, number, number] => [q.x, q.z, q.turn, q.k])] : [];
+        const root: [number, number] = live ? [live[0], live[2]] : [0, 0];
+        const fadeB = 0.45 + 0.55 * fadeIn;
+        gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 10);
+        bindTarget(gl, trailT);
+        gl.enable(gl.BLEND);
+        gl.useProgram(fade.prog);
+        gl.blendFunc(gl.ZERO, gl.CONSTANT_ALPHA);
+        gl.blendColor(0, 0, 0, Math.pow(smoke ? 0.8 : 0.9, dt * 60));
+        setUniforms(gl, fade, { u_color: [0, 0, 0, 0] });
+        drawQuad(gl, quadVAO);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        const silkCol = mixRgb(pal.primary, pal.highlight, 0.45);
+        if (!smoke) parts.draw(vp, root, H, [silkCol[0] * 0.4 * fadeB * (1 + kick), silkCol[1] * 0.4 * fadeB * (1 + kick), silkCol[2] * 0.4 * fadeB * (1 + kick)], xf, 2.6, 1);
+        else parts.draw(vp, root, H, [pal.secondary[0] * 0.15 * fadeB, pal.secondary[1] * 0.15 * fadeB, pal.secondary[2] * 0.15 * fadeB], xf, 10, 1);
+        bindTarget(gl, figT);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        drawCaps(cap, 0, n, 0.4, W, H, false);
+        const smokeCol = mixRgb(pal.secondary, pal.highlight, 0.25 + 0.4 * kick);
+        if (smoke) parts.draw(vp, root, H, [smokeCol[0] * 0.3 * fadeB, smokeCol[1] * 0.3 * fadeB, smokeCol[2] * 0.3 * fadeB], xf, 8, 1);
+        else parts.draw(vp, root, H, [silkCol[0] * 0.3 * fadeB, silkCol[1] * 0.3 * fadeB, silkCol[2] * 0.3 * fadeB], xf, 1.8, 0);
+        bindTarget(gl, bodyTT);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.BLEND);
+        display(ctx, project, focal, live, [0.04, 0.2], [0, 0, 0], [0, 0, 0], [0, 0, 0], trailT, figT, bodyTT, null, 1);
+        const post = ctx.post;
+        post.bloom = smoke ? 0.35 : 0.6; post.bloomThreshold = 0.8; post.vignette = 0.35; post.exposure = 0.85;
+        return;
+      }
+
       if (!light) {
         // ── Glow: the glowing body (a faint wide glow) and bright lines of light; in-sync dancers alike.
         // The Glow option (D102) scales the wide glow, the smear and the bloom; at 0 only crisp lines of light. ──
@@ -600,7 +701,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     },
 
     setQuality(q: QualityParams): void { quality = q; },
-    setVariant(id: string): void { look = (['trace', 'visor', 'mask'] as string[]).includes(id) ? id as Look : 'glow'; },
+    setVariant(id: string): void { look = (['trace', 'visor', 'mask', ...(SHOW_13 ? ['silk', 'smoke'] : [])] as string[]).includes(id) ? id as Look : 'glow'; },
     getVariant: () => look,
     setOption(key: string, value: number): void {
       if (key === 'glow') glowOpt = Math.max(0, Math.min(2, value));
@@ -608,6 +709,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     },
     dispose(): void {
       android?.dispose();
+      parts?.dispose();
       gl.deleteProgram(cap.prog); gl.deleteProgram(bodyP.prog); gl.deleteProgram(disp.prog); gl.deleteProgram(fade.prog);
       gl.deleteBuffer(corners); gl.deleteBuffer(ibuf); gl.deleteVertexArray(vao);
       deleteTarget(gl, trail); deleteTarget(gl, fig); deleteTarget(gl, bodyT);

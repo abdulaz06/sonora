@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 1.2 gate batches (one log per batch in verify/gates-1.2/):
-#   filters   Glyph and Reeded glass over every art style's default look: sync (house-124),
+#   filters   Glyph and Reeded glass (FILTERS="kaleido:6" for others) over every art style's default look: sync (house-124),
 #             flicker (dense-128 at Punchy), frame cost (1080p Medium, with vs without)
 #   motion    6 s sequences (480x270) on house-124 and the private ref-song: fine share, background step
 #   dt        frame-rate independence (60 / 120 / 165 fps) per new style
@@ -20,7 +20,7 @@ NEW=${NEW_COMBOS:-"silk:helix:flat silk:helix:depth glass:bubbles:flat glass:fin
 
 if [ "$batch" = filters ]; then
   log="$out/filters.log"; : > "$log"
-  for f in glyph reeded; do
+  for f in ${FILTERS:-glyph reeded}; do
     for c in $DEFAULTS; do
       IFS=: read -r style look view <<< "$c"
       vf=""; [ "$view" = flat ] && vf="--flat"

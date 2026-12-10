@@ -132,6 +132,12 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
       { id: 'mask', label: 'Mask', line: 'A sharp black suit, a full black visor in a chrome frame, glowing on the beat.', media: 'echo-mask' },
     ],
   },
+  // 1.3 prototypes: placeholders (no picker shows them until they are approved and finished).
+  cosmos: { id: 'cosmos', label: 'Cosmos', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
+  ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
+  meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
+  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
+  laser: { id: 'laser', label: 'Laser', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
   aura: {
     id: 'aura', label: 'Aura', line: 'The original rings, particles and glow from sonora 0.1.', more: 'Classic.', suits: 'nostalgia',
     looks: [],

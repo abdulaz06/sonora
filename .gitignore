@@ -73,3 +73,7 @@ local-media/
 
 # New-style reference frames (reels; local only, never shipped)
 DOCS/reference/new-styles/
+
+# Style references from other people's reels (1.3 brief): kept local, never shipped
+DOCS/reference/new-styles-1.3/
+__pycache__/

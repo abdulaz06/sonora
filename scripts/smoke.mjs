@@ -44,7 +44,7 @@ try {
   // This suite runs the dev server, which exposes every registered art style.
   const registered = await page.evaluate(async () => {
     const { STYLES } = await import('/src/styles/registry.ts');
-    return STYLES.filter((style) => style.category === 'art').map((style) => style.label.toLowerCase());
+    return STYLES.filter((style) => style.category === 'art' && !style.prototype).map((style) => style.label.toLowerCase());
   });
   const cards = await page.locator('.scard .name').allTextContents();
   check('one named card per registered art style in order',

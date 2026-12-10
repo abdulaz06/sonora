@@ -2,7 +2,7 @@
 // synced: step + GPU finish), at the house-124 drop, per quality. Runs each combo
 // ROUNDS times interleaved and reports the median, so a busy moment on a shared
 // GPU doesn't decide the number.
-//   node scripts/cost.mjs silk:silk:flat ... [--q low,medium] [--rounds 3] [--filter glyph]
+//   node scripts/cost.mjs silk:silk:flat ... [--q low,medium] [--rounds 3] [--size 2560x1600]
 //   combo = style:look:view[:filter]
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
@@ -11,6 +11,7 @@ const combos = args.filter((a) => !a.startsWith('--') && a.includes(':'));
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const qualities = opt('--q', 'medium,low').split(',');
 const rounds = Number(opt('--rounds', '3'));
+const [W, H] = opt('--size', '1920x1080').split('x').map(Number);
 const PORT = process.env.SONORA_HARNESS_PORT || 5199;
 const server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { shell: true, stdio: 'ignore', env: { ...process.env, SONORA_VITE_CACHE: process.env.SONORA_VITE_CACHE || 'node_modules/.vite-verify' } });
 const kill = () => { try { execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } };
@@ -21,7 +22,7 @@ try {
   for (let r = 0; r < rounds; r++) {
     for (const c of combos) {
       const [style, look, view, filter] = c.split(':');
-      const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+      const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
       p.on('pageerror', (e) => console.log('  [page exception]', e.message.slice(0, 300)));
       await p.goto(`http://localhost:${PORT}/web.html?harness=1${filter ? `&filter=${filter}` : ''}`);
       await p.waitForFunction(() => window.__sonora?.ready === true);

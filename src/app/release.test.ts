@@ -19,3 +19,16 @@ it.each([
   // Once 1.2 is released the deployed site shows the new styles too.
   expect(ART_STYLES).toEqual(RELEASED_12 ? [...original, 'glass', 'echo'] : styles);
 });
+
+it.each([
+  { hostname: 'sonoravisuals.com', dev: false, tauri: false, show: false },
+  { hostname: 'tauri.localhost', dev: false, tauri: true, show: false },
+  { hostname: 'localhost', dev: true, tauri: true, show: true },
+  { hostname: 'localhost', dev: false, tauri: false, show: true },
+])('1.3 shows on $hostname (dev=$dev, desktop=$tauri): $show', async ({ hostname, dev, tauri, show }) => {
+  vi.stubGlobal('location', { hostname, search: '' });
+  vi.stubGlobal('window', tauri ? { __TAURI_INTERNALS__: {} } : {});
+  vi.stubEnv('DEV', dev);
+  const { SHOW_13, RELEASED_13 } = await import('./release');
+  expect(SHOW_13).toBe(RELEASED_13 || show);
+});

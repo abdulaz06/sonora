@@ -11,6 +11,7 @@ import { DEFAULT_CAMERA_VIEW, defaultCameraView, FLAT_ZOOM_MAX, FLAT_ZOOM_MIN, G
 import { DEFAULT_DRIFT_PERIOD_S, MAX_DRIFT_PERIOD_S, MIN_DRIFT_PERIOD_S, PALETTES, paletteIndexByName } from '../engine/color-engine';
 import type { QualityPreset } from '../engine/quality';
 import { DEFAULT_FILTER, FLUTE_NAMED, type FilterSettings } from '../engine/filters/filters';
+import { SHOW_13 } from '../app/release';
 import { DEFAULT_STYLE, isStyleId, STYLES } from '../styles/registry';
 import type { LightMode, StyleId } from '../styles/visual-style';
 
@@ -513,11 +514,12 @@ export function parseFilter(raw: unknown): FilterSettings {
   const f = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const pick = <T extends string>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(v as T) ? v as T : d);
   return {
-    id: pick(f.id, ['none', 'glyph', 'reeded'] as const, DEFAULT_FILTER.id),
+    id: pick(f.id, SHOW_13 ? ['none', 'glyph', 'reeded', 'kaleido'] as const : ['none', 'glyph', 'reeded'] as const, DEFAULT_FILTER.id),
     glyphSize: pick(f.glyphSize, ['small', 'medium', 'large'] as const, DEFAULT_FILTER.glyphSize),
     fluteWidth: typeof f.fluteWidth === 'number' && Number.isFinite(f.fluteWidth) ? Math.min(1, Math.max(0, f.fluteWidth))
       : typeof f.fluteWidth === 'string' && f.fluteWidth in FLUTE_NAMED ? FLUTE_NAMED[f.fluteWidth] : DEFAULT_FILTER.fluteWidth,
     fluteAngle: pick(f.fluteAngle, ['vertical', 'angled', 'radial'] as const, DEFAULT_FILTER.fluteAngle),
+    kaleidoWays: [2, 4, 6, 8].includes(Number(f.kaleidoWays)) ? Number(f.kaleidoWays) : DEFAULT_FILTER.kaleidoWays,
   };
 }
 

@@ -6,7 +6,7 @@
 // second, default 60; the warm-up renders at the same rate), SEQ_QUALITY,
 // SEQ_PALETTE, SEQ_CAMERA, SEQ_RESP, SEQ_DEBUG (JSON debug flags, e.g.
 // '{"inkExp":{"veins":0}}'), SEQ_WARMUP (seconds rendered before the start, default 8),
-// SEQ_JPG=1 (JPEG frames, quality 0.95: videos).
+// SEQ_JPG=1 (JPEG frames, quality 0.95: videos), SEQ_QUERY (extra page query, e.g. echoVibe=grooves).
 // Run from another checkout (e.g. a baseline worktree) to render that code.
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
@@ -39,7 +39,7 @@ try {
   const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.log('  [page exception]', e.message));
-  await p.goto(`http://localhost:${process.env.SONORA_HARNESS_PORT || 5199}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}`);
+  await p.goto(`http://localhost:${process.env.SONORA_HARNESS_PORT || 5199}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}${process.env.SEQ_QUERY ? `&${process.env.SEQ_QUERY}` : ''}`);
   await p.waitForFunction(() => window.__sonora?.ready === true);
   await p.evaluate((c) => window.__sonora.configure(c), cfg);
   if (process.env.SEQ_COVER) {

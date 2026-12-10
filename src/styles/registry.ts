@@ -4,7 +4,7 @@ import { CAMERA_PRESETS, presetView, type CameraPreset } from '../engine/camera'
  * style by writing its module and appending a descriptor here.
  */
 
-import { ART_STYLES } from '../app/release';
+import { ART_STYLES, SHOW_13 } from '../app/release';
 import { STYLE_VARIANTS, type StyleCategory, type StyleDeps, type StyleDescriptor, type StyleId, type VisualStyle } from './visual-style';
 
 // Styles (their code and shaders) load on demand: the web page fetches only
@@ -21,6 +21,11 @@ const LOADERS: Record<StyleId, () => Promise<Factory>> = {
   echo: () => import('./echo/echo').then((m) => m.createEchoStyle),
   aura: () => import('./classic/aura').then((m) => m.createAuraStyle),
   halo: () => import('./classic/halo-spectrum').then((m) => m.createHaloStyle),
+  cosmos: () => import('./proto13/cosmos').then((m) => m.createCosmosStyle),
+  ferro: () => import('./proto13/ferro').then((m) => m.createFerroStyle),
+  meadow: () => import('./proto13/meadow').then((m) => m.createMeadowStyle),
+  monolith: () => import('./proto13/monolith').then((m) => m.createMonolithStyle),
+  laser: () => import('./proto13/laser').then((m) => m.createLaserStyle),
 };
 const factories: Partial<Record<StyleId, Factory>> = {};
 const loading: Partial<Record<StyleId, Promise<Factory>>> = {};
@@ -37,7 +42,9 @@ export function loadStyle(id: StyleId): Promise<Factory> {
 export const styleLoaded = (id: StyleId): boolean => !!factories[id];
 
 /** Load several styles (default: all). */
-export async function preloadStyles(ids: StyleId[] = Object.keys(LOADERS) as StyleId[]): Promise<void> {
+/** The 1.3 prototypes: loaded only where SHOW_13 is on (dev and local harness), never by a production app. */
+const PROTOTYPES: StyleId[] = ['cosmos', 'ferro', 'meadow', 'monolith', 'laser'];
+export async function preloadStyles(ids: StyleId[] = (Object.keys(LOADERS) as StyleId[]).filter((id) => SHOW_13 || !PROTOTYPES.includes(id))): Promise<void> {
   await Promise.all(ids.map((id) => loadStyle(id)));
 }
 
@@ -104,6 +111,13 @@ export const STYLES: StyleDescriptor[] = [
     create: lazy('halo'),
   },
 ];
+
+// 1.3 prototypes: in no picker (ART_STYLES leaves them out); the harness and the dev page reach them by id.
+const proto = (id: StyleId, label: string, defaultVariant: string): StyleDescriptor => ({
+  id, label, category: 'art', prototype: true, variants: STYLE_VARIANTS[id], defaultVariant,
+  supportsLight: false, supportsDepth: false, defaultDepth: false, create: lazy(id),
+});
+STYLES.push(proto('cosmos', 'Cosmos', 'nebula'), proto('ferro', 'Ferro', 'ferro'), proto('meadow', 'Meadow', 'meadow'), proto('monolith', 'Monolith', 'monolith'), proto('laser', 'Laser', 'laser'));
 
 export const DEFAULT_STYLE: StyleId = 'ink';
 

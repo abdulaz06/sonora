@@ -46,3 +46,30 @@ export function writeMoves(moves) {
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
+
+/** Version 2 (1.3, scripts/echo/build-moves-13.mjs): the clips, then u32 length + JSON { meta, graph }. Returns the
+ * clip bytes and the parsed trailer (null for a version-1 file). */
+export function splitTrailer(buf) {
+  const v = new DataView(buf);
+  let o = 8;
+  const nClips = v.getUint32(o, true), nJ = v.getUint32(o + 4, true), nB = v.getUint32(o + 8, true);
+  o = 20 + nB * 2;
+  for (let c = 0; c < nClips; c++) {
+    const len = v.getUint8(o); o += 1 + len;
+    const frames = v.getUint32(o + 4, true); o += 16 + frames * nJ * 3 * 2;
+  }
+  const body = new Uint8Array(buf, 0, o);
+  if (o + 4 > buf.byteLength) return { body, trailer: null };
+  const n = v.getUint32(o, true);
+  return { body, trailer: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, o + 4, n))) };
+}
+
+/** The same clips with a new trailer. */
+export function withTrailer(body, trailer) {
+  const json = new TextEncoder().encode(JSON.stringify(trailer));
+  const out = new Uint8Array(body.length + 4 + json.length);
+  out.set(body, 0);
+  new DataView(out.buffer).setUint32(body.length, json.length, true);
+  out.set(json, body.length + 4);
+  return out;
+}

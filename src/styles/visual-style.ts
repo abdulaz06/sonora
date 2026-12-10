@@ -25,9 +25,11 @@ import type { EventState, SonoraEvent } from '../engine/events';
 import type { FlashGuard } from '../engine/flash-guard';
 import type { GenerativeState } from '../engine/generative';
 import type { QualityParams } from '../engine/quality';
-import { SHOW_12 } from '../app/release';
+import { SHOW_12, SHOW_13 } from '../app/release';
 
-export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo';
+export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo'
+  // 1.3 prototypes (behind SHOW_13, harness and dev only until approved)
+  | 'cosmos' | 'ferro' | 'meadow' | 'monolith' | 'laser';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -72,6 +74,8 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
     // The android: a suited figure in one of two robot helmets (D102, D103).
     { id: 'visor', label: 'Visor', lightCapable: false },
     { id: 'mask', label: 'Mask', lightCapable: false },
+    // 1.3 prototypes: a body of light ribbons, a body of smoke.
+    ...(SHOW_13 ? [{ id: 'silk', label: 'Silk', lightCapable: false }, { id: 'smoke', label: 'Smoke', lightCapable: false }] : []),
   ],
   aura: [
     { id: 'circle', label: 'Circle' },
@@ -82,6 +86,11 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
     { id: 'soft', label: 'Soft' },
     { id: 'sharp', label: 'Sharp' },
   ],
+  cosmos: [{ id: 'nebula', label: 'Nebula', lightCapable: false }, { id: 'horizon', label: 'Horizon', lightCapable: false }],
+  ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
+  meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
+  monolith: [{ id: 'monolith', label: 'Monolith', lightCapable: false }],
+  laser: [{ id: 'laser', label: 'Laser', lightCapable: false }],
 };
 
 /** A style's own setting, shown as a slider in the settings sheet and the controller (D102). */
@@ -243,6 +252,8 @@ export interface StyleDescriptor {
   id: StyleId;
   label: string;
   category: StyleCategory;
+  /** A 1.3 prototype under review: registered for the harness, in no picker or menu. */
+  prototype?: boolean;
   variants: VariantOption[];
   defaultVariant: string;
   /** Offers a light (ink-on-paper) look. */
