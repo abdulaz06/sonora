@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PALETTES } from '../engine/color-engine';
-import { capIsEven, DEFAULT_SETTINGS, fpsCapChoices, mergeWithDefaults, migratePaletteIndex, SETTINGS_VERSION } from './settings';
+import { capIsEven, DEFAULT_SETTINGS, fpsCapChoices, GLOW_MAX, LOOK_GLOW, mergeWithDefaults, migratePaletteIndex, SETTINGS_VERSION } from './settings';
 import { optionValue, STYLE_OPTIONS } from '../styles/visual-style';
 
 describe('settings migration', () => {
@@ -199,5 +199,19 @@ describe('settings migration', () => {
   it('garbage in, defaults out', () => {
     expect(mergeWithDefaults(null).mode).toBe(DEFAULT_SETTINGS.mode);
     expect(mergeWithDefaults({ nowPlaying: { position: 'middle' } }).nowPlaying.position).toBe('bottom-left');
+  });
+});
+
+describe('glow per look (1.3)', () => {
+  it('keeps each look\'s glow, clamped; drops junk', () => {
+    const s = mergeWithDefaults({
+      settingsVersion: SETTINGS_VERSION,
+      styles: { echo: { looksGlow: { visor: 1.3, mask: 9, glow: 'x', silk: 0.7 } } },
+    });
+    expect(s.styles.echo?.looksGlow).toEqual({ visor: 1.3, mask: GLOW_MAX, silk: 0.7 });
+  });
+  it('Visor and Mask default to 115%', () => {
+    expect(LOOK_GLOW['echo:visor']).toBe(1.15);
+    expect(LOOK_GLOW['echo:mask']).toBe(1.15);
   });
 });

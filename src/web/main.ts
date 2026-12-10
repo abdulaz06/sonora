@@ -58,7 +58,7 @@ export interface HarnessApi {
   analyseOnly(seconds: number): number;
   /** Canvas as a data URL (PNG by default; 'image/jpeg' for videos). */
   snapshot(type?: string, quality?: number): string;
-  configure(opts: { style?: StyleId; variant?: string; depth?: boolean; light?: LightMode; quality?: QualityPreset; palette?: number; drift?: boolean; camera?: string; responsiveness?: number; debug?: Partial<DebugFlags>; options?: Record<string, number> }): Promise<void>;
+  configure(opts: { style?: StyleId; variant?: string; depth?: boolean; light?: LightMode; quality?: QualityPreset; palette?: number; drift?: boolean; camera?: string; responsiveness?: number; debug?: Partial<DebugFlags>; options?: Record<string, number>; glow?: number }): Promise<void>;
   /** Fire a trackChange with a title (as a media session would). */
   seedText(title: string): void;
   /** Reel tooling: mark a drop / build / breakdown now. */
@@ -364,6 +364,10 @@ function exposeHarness(renderer: ReturnType<typeof initRenderer>, source: WasmFr
       if (o.drift !== undefined) renderer.colorEngine.setAutoDrift(o.drift);
       if (o.responsiveness !== undefined) renderer.setResponsiveness(o.responsiveness);
       if (o.options && o.style) renderer.setStyleOptions(o.style, o.options);
+      // Glow: as given, or the page's ?glow= (gates on a look's default glow, e.g. Visor / Mask at 1.15).
+      const qGlow = Number(new URLSearchParams(location.search).get('glow') ?? NaN);
+      if (o.glow !== undefined) renderer.setGlow(o.glow);
+      else if (Number.isFinite(qGlow)) renderer.setGlow(qGlow);
       const preset = (o.style ? presetsFor(o.style) : CAMERA_PRESETS).find((p) => p.id === o.camera);
       // No camera named: the style's default (Planet), as in the app.
       if (preset) renderer.camera.setView(preset.view);

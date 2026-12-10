@@ -624,12 +624,14 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         gl.enable(gl.BLEND);
         gl.useProgram(fade.prog);
         gl.blendFunc(gl.ZERO, gl.CONSTANT_ALPHA);
-        gl.blendColor(0, 0, 0, Math.pow(0.9, dt * 60));
+        const keep = Math.pow(0.9, dt * 60);
+        gl.blendColor(0, 0, 0, keep);
         setUniforms(gl, fade, { u_color: [0, 0, 0, 0] });
         drawQuad(gl, quadVAO);
         gl.blendFunc(gl.ONE, gl.ONE);
         const silkCol = mixRgb(pal.primary, pal.highlight, 0.45);
-        const trailK = 0.34 * fadeB * (1 + kick) * gk;
+        // Each frame adds what the fade took away (as at 60 fps), so the trail is as bright at any frame rate.
+        const trailK = 0.34 * fadeB * (1 + kick) * gk * ((1 - keep) / 0.1);
         parts.draw(vp, root, H, [silkCol[0] * trailK, silkCol[1] * trailK, silkCol[2] * trailK], xf, 3.4, 1);
         // The figure layer (fresh each frame, so moving bodies never stack into outlines): the split dancers, MAX-blended
         // (where limbs overlap a body doesn't brighten: no dots, no bands), then the particles' crisp cores.

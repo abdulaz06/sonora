@@ -33,18 +33,24 @@ uniform vec2 u_res;
 uniform vec3 u_eye, u_fwd, u_right, u_up;
 uniform float u_tan, u_time, u_spinT, u_heat, u_ringK, u_wave, u_jet, u_skyK, u_pix, u_fade;
 uniform int u_steps;
-uniform vec3 u_hot, u_mid, u_cool, u_jetc;
+uniform vec3 u_hot, u_mid, u_cool, u_jetc, u_tint, u_dustc;
 uniform vec4 u_clump[${CLUMPS}];
 uniform sampler2D u_sky;
 uniform mat3 u_skyRot;
 out vec4 frag;
-const float RIN = 3.0, ROUT = 18.0, PI = 3.14159265, TAU = 6.2831853, SY = 26.0, PER = 20.0, CYCLE = 32.0;
+const float RIN = 3.0, ROUT = 26.0, RHALO = 48.0, PI = 3.14159265, TAU = 6.2831853, SY = 26.0, PER = 20.0, CYCLE = 32.0;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 /** Value noise, periodic in x (period per, whole cells). */
 float pn(vec2 p, float per) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   float x0 = mod(i.x, per), x1 = mod(i.x + 1.0, per);
   return mix(mix(h21(vec2(x0, i.y)), h21(vec2(x1, i.y)), u.x), mix(h21(vec2(x0, i.y + 1.0)), h21(vec2(x1, i.y + 1.0)), u.x), u.y);
+}
+float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p) {
+  vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), u.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), u.x), u.y),
+             mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), u.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), u.x), u.y), u.z);
 }
 vec3 ramp(float t) {
   vec3 c = mix(u_cool * 0.5, u_cool, smoothstep(0.0, 0.35, t));
@@ -88,15 +94,18 @@ float diskTex(float r, float phi, float foot) {
 }
 vec4 diskSample(vec3 p, vec3 rd, float foot) {
   float r = length(p.xz);
-  if (r < RIN || r > ROUT) return vec4(0.0);
+  if (r < RIN || r > RHALO) return vec4(0.0);
   float phi = atan(p.z, p.x);
   float tex = diskTex(r, phi, foot);
-  float radial = smoothstep(RIN, RIN + 0.35, r) * smoothstep(ROUT, ROUT * 0.55, r);
+  // The bright disk, and past it a faint dusty halo reaching much further out (the scale).
+  float radial = smoothstep(RIN, RIN + 0.35, r) * (smoothstep(ROUT, ROUT * 0.55, r) + 0.07 * smoothstep(RHALO, ROUT * 0.8, r));
   // Dark lanes: a few thin gaps in the disk (where the gas has been swept out), and fine ringlets.
   float lr = log(r);
-  float lanes = smoothstep(0.0, 0.35, abs(sin(lr * 7.1 + 0.6 + 0.15 * tex)));
-  float rings = 0.75 + 0.25 * sin(lr * 61.0 + 5.0 * tex);
-  float dens = radial * (0.06 + 1.6 * pow(tex, 1.8)) * rings * mix(0.15, 1.0, lanes);
+  // Lanes drift slowly inward, ringlets ripple inward, and two spiral density waves turn through the disk: never still.
+  float lanes = smoothstep(0.0, 0.35, abs(sin(lr * 7.1 + 0.6 + 0.15 * tex + u_spinT * 0.06)));
+  float rings = 0.72 + 0.28 * sin(lr * 61.0 + 5.0 * tex + u_spinT * 1.4);
+  float spiral = 0.7 + 0.3 * sin(2.0 * phi - 9.0 * lr + u_spinT * 0.35) * smoothstep(RIN * 1.3, RIN * 2.5, r);
+  float dens = radial * (0.06 + 1.6 * pow(tex, 1.8)) * rings * spiral * mix(0.15, 1.0, lanes);
   float T = pow(RIN / r, 0.75) * pow(max(1.0 - 0.96 * sqrt(RIN / r), 0.0), 0.25) * 2.3;
   float beta = sqrt(0.5 / r);
   vec3 v = normalize(vec3(-p.z, 0.0, p.x)) * beta;
@@ -129,23 +138,39 @@ void main() {
     if (r > 70.0 && dot(pos, vel) > 0.0) { esc = 1.0; break; }
     float dt = clamp(0.085 * r, 0.025, 3.5);
     float rc = length(pos.xz);
-    if (rc < ROUT * 1.4) dt = min(dt, max(0.05, abs(pos.y) * 0.45 + 0.04));
+    if (rc < RHALO * 1.05) dt = min(dt, max(0.05, abs(pos.y) * 0.45 + 0.04));
     vec3 prev = pos;
     vel += -1.5 * h2 * pos / pow(r, 5.0) * dt;
     pos += vel * dt;
     s += dt;
     // Soft glow above and below the disk.
-    if (rc > RIN * 0.9 && rc < ROUT * 1.25 && abs(pos.y) < 2.5) {
-      float hh = 0.08 + 0.035 * rc;
-      float dn = exp(-pos.y * pos.y / (hh * hh)) * smoothstep(RIN * 0.9, RIN * 1.4, rc) * smoothstep(ROUT * 1.25, ROUT * 0.4, rc);
-      col += trans * ramp(1.3 * pow(RIN / rc, 0.75) * (0.8 + 0.4 * u_heat)) * dn * dt * 0.05;
+    if (rc > RIN * 0.9 && rc < ROUT * 1.25 && abs(pos.y) < 4.0) {
+      float hh = 0.12 + 0.05 * rc;
+      float dn = exp(-pos.y * pos.y / (hh * hh)) * smoothstep(RIN * 0.9, RIN * 1.4, rc) * smoothstep(ROUT * 1.25, ROUT * 0.3, rc);
+      col += trans * ramp(1.3 * pow(RIN / rc, 0.75) * (0.8 + 0.4 * u_heat)) * dn * dt * (0.085 + 0.1 * u_ringK);
     }
-    // Jets (drop): lensed like everything else.
-    if (u_jet > 0.01 && abs(pos.y) > 1.3) {
-      float w = 0.16 + 0.055 * abs(pos.y), dj = length(pos.xz);
-      if (dj < 3.0 * w) {
-        float kn = 0.55 + 0.45 * pn(vec2(abs(pos.y) * 1.3 - u_time * 9.0, sign(pos.y) * 5.0), 4096.0);
-        col += trans * u_jetc * exp(-dj * dj / (w * w)) * exp(-abs(pos.y) / 40.0) * kn * u_jet * dt * 0.55;
+    // Dust round the hole, lit by the disk, turning slowly with it (inner faster): a 3D layer between the hole and
+    // the sky, bent by the lens like everything else, so the sky never reads as a flat picture.
+    if (r > 9.0 && r < 75.0) {
+      float om = u_spinT * 2.2 / pow(r, 1.5);
+      float co = cos(om), so = sin(om);
+      vec3 dp = vec3(co * pos.x - so * pos.z, pos.y * 1.6, so * pos.x + co * pos.z) * 0.07;
+      float n = vn3(dp) * 0.65 + vn3(dp * 2.7 + 4.1) * 0.35;
+      float dd = smoothstep(0.52, 0.85, n) * smoothstep(75.0, 40.0, r) * smoothstep(9.0, 16.0, r) * exp(-abs(pos.y) / (6.0 + 0.25 * r));
+      col += trans * u_dustc * dd * dt * (0.006 + 0.5 / (r * r)) * (0.8 + 0.4 * u_heat);
+      trans *= exp(-dd * dt * 0.012);
+    }
+    // Jets (drop): soft cones with a sheath, knots spiralling out, the axis precessing slowly; lensed like everything.
+    if (u_jet > 0.01 && r > 1.6) {
+      vec3 ax = normalize(vec3(0.1 * sin(u_time * 0.13), 1.0, 0.1 * cos(u_time * 0.13)));
+      float al = dot(pos, ax), ay = abs(al);
+      vec3 pp = pos - ax * al;
+      float dj = length(pp), w = 0.3 + 0.15 * ay;
+      if (dj < 3.0 * w && ay > 1.0) {
+        float core = exp(-dj * dj / (w * w * 0.1)) * 0.6, sheath = exp(-dj * dj / (w * w * 1.1)) * 0.55;
+        float kn = 0.45 + 0.55 * pn(vec2(ay * 1.1 - u_time * 8.0 + atan(pp.z, pp.x) * 0.5, sign(al) * 5.0), 4096.0);
+        float fall = exp(-ay / 18.0) * smoothstep(1.0, 4.0, ay);
+        col += trans * mix(u_jetc, u_hot, 0.4 * core) * (core * kn + sheath) * fall * u_jet * dt * 0.32;
       }
     }
     if (prev.y * pos.y < 0.0) {
@@ -162,6 +187,8 @@ void main() {
   float lod = log2(max(length(fwidth(d)) * 955.0, 1.0));
   vec3 sky = textureLod(u_sky, uv, lod).rgb;
   sky = sky * sky * u_skyK;
+  // The stars lean a little (20%) toward the palette.
+  sky = mix(sky, u_tint * dot(sky, vec3(0.2126, 0.7152, 0.0722)), 0.2);
   col += trans * esc * sky;
   // Photon ring: rays that skimmed the photon sphere (r = 1.5) glow, flaring on kicks.
   // (Exact: an escaping ray's impact parameter b = h, the critical one 3*sqrt(3)/2.)
@@ -169,7 +196,7 @@ void main() {
   col += mix(u_mid, u_hot, 0.7) * pr * (0.06 + 2.4 * u_ringK);
   // A soft shoulder: highlights roll off instead of clipping to flat white.
   float m = max(col.r, max(col.g, col.b));
-  col *= 1.0 / (1.0 + 0.35 * max(m - 0.8, 0.0));
+  col *= 1.0 / (1.0 + 0.7 * max(m - 0.65, 0.0));
   frag = vec4(col * (0.3 + 0.7 * u_fade), 1.0);
 }`;
 
@@ -181,6 +208,12 @@ out vec4 frag;
 void main() { frag = texture(u_t, gl_FragCoord.xy / u_res); }`;
 
 const V = (x: number, y: number, z: number): Vec3 => [x, y, z];
+/** The palette colour stars lean toward (its primary and highlight, at a luminance of 1). */
+function tintOf(p: StyleContext['palette']): [number, number, number] {
+  const c = [0, 1, 2].map((i) => 0.5 * rgb(p.primary)[i] + 0.5 * rgb(p.highlight)[i]);
+  const L = Math.max(1e-3, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]);
+  return [c[0] / L, c[1] / L, c[2] / L];
+}
 const ORIGIN = V(0, 0, 0);
 const DEG = Math.PI / 180;
 
@@ -191,7 +224,7 @@ function horizonShots(seed: number): Shot[] {
   const kepler = (m: number, e: number): number => { let E = m; for (let i = 0; i < 6; i++) E -= (E - e * Math.sin(E) - m) / (1 - e * Math.cos(E)); return E; };
   return [
     // The classic: a slow orbit a little above the disk's plane, the far side arched over the hole.
-    { name: 'orbit', calm: true, hold: [14, 22], at: (t) => { const a = a0 + t * 0.025, el = (7 + 4 * Math.sin(t * 0.05)) * DEG, d = 36; return { eye: V(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d), target: ORIGIN, roll: 0.05 * Math.sin(t * 0.07), fov: 34 * DEG }; } },
+    { name: 'orbit', calm: true, hold: [14, 22], at: (t) => { const a = a0 + t * 0.025, el = (7 + 4 * Math.sin(t * 0.05)) * DEG, d = 27; return { eye: V(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d), target: ORIGIN, roll: 0.05 * Math.sin(t * 0.07), fov: 42 * DEG }; } },
     // Skimming the disk: riding just above it round the orbit, looking ahead along the ring.
     { name: 'ring-skim', hold: [10, 16], at: (t) => {
       const a = a0 + t * 0.09, R = 9.5, y = 0.55 + 0.25 * Math.sin(t * 0.3);
@@ -201,16 +234,16 @@ function horizonShots(seed: number): Shot[] {
     // The dive: falling in toward the photon ring and pulling back out (a loop of 26 s).
     { name: 'photon-dive', hero: true, hold: [12, 18], at: (t) => {
       const ph = (t % 26) / 26, k = 0.5 - 0.5 * Math.cos(ph * Math.PI * 2);
-      const d = 30 - 25.2 * k, a = a0 + 0.6 + t * 0.04, el = (14 - 6 * k) * DEG;
+      const d = 26 - 21.2 * k, a = a0 + 0.6 + t * 0.04, el = (14 - 6 * k) * DEG;
       return { eye: V(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d), target: ORIGIN, roll: 0.35 * k * Math.sin(t * 0.15), fov: (40 + 38 * k) * DEG };
     } },
-    // From above, the disk a spiral, turning slowly.
-    { name: 'top-down', calm: true, hold: [12, 18], at: (t) => { const a = a0 + t * 0.02; return { eye: V(Math.cos(a) * 5, 30, Math.sin(a) * 5), target: ORIGIN, roll: t * 0.03, fov: 46 * DEG }; } },
+    // From high above (not overhead: the disk still reads in 3D), the spiral turning slowly; rarer and shorter.
+    { name: 'top-down', weight: 0.4, hold: [6, 9], at: (t) => { const a = a0 + t * 0.04, el = (30 + 5 * Math.sin(t * 0.09)) * DEG, d = 27; return { eye: V(Math.cos(a) * Math.cos(el) * d, Math.sin(el) * d, Math.sin(a) * Math.cos(el) * d), target: V(0, -1.5, 0), roll: 0.08 * Math.sin(t * 0.06), fov: 50 * DEG }; } },
     // Edge-on and close: the disk a blade of light across the frame, the far side a huge arc.
-    { name: 'edge-close', hero: true, hold: [10, 15], at: (t) => { const a = a0 + 2 + t * 0.03, d = 15.5, y = 0.3 + 0.15 * Math.sin(t * 0.17); return { eye: V(Math.cos(a) * d, y, Math.sin(a) * d), target: V(0, 0.4, 0), roll: 0.04 * Math.sin(t * 0.11), fov: 58 * DEG }; } },
+    { name: 'edge-close', hero: true, hold: [10, 15], at: (t) => { const a = a0 + 2 + t * 0.03, d = 12.5, y = 0.3 + 0.15 * Math.sin(t * 0.17); return { eye: V(Math.cos(a) * d, y, Math.sin(a) * d), target: V(0, 0.4, 0), roll: 0.04 * Math.sin(t * 0.11), fov: 58 * DEG }; } },
     // Slingshot: an eccentric orbit, slow and far, then whipping past the hole (Kepler's timing).
     { name: 'slingshot', hero: true, hold: [14, 20], at: (t) => {
-      const e = 0.72, aa = 17, E = kepler(a0 + t * 0.2, e);
+      const e = 0.72, aa = 21, E = kepler(a0 + t * 0.2, e);
       const x = aa * (Math.cos(E) - e), z = aa * Math.sqrt(1 - e * e) * Math.sin(E);
       const tilt = 18 * DEG, y = z * Math.sin(tilt), zz = z * Math.cos(tilt);
       const r = Math.hypot(x, y, zz);
@@ -257,6 +290,8 @@ export function createHorizon(deps: StyleDeps, rng: () => number): Horizon {
   const director = new Director(horizonShots(rng()), rng, ORIGIN, { blend: 5, heroBlend: 2 });
   const pin = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('camShot') : null;
   if (pin) { const i = director.shots.findIndex((s) => s.name === pin); if (i >= 0) director.pinned = i; }
+  /** Review strips only: jets on (as in a drop). */
+  const forceJet = typeof location !== 'undefined' && new URLSearchParams(location.search).has('hzJet');
   const clumps: { r: number; phi: number; len: number; s: number }[] = [];
   let cam: Cam = director.update({ dt: 0, energy: 0, kick: 0, drop: false, breakdown: false, calm: 0 });
   let spin = 1, spinT = 0, wave = 0, ring = 0, jet = 0;
@@ -278,7 +313,7 @@ export function createHorizon(deps: StyleDeps, rng: () => number): Horizon {
         if (c.r < 3.3) c.s *= Math.exp(-dt / 0.12);
       }
       for (let i = clumps.length - 1; i >= 0; i--) if (clumps[i].r < 2.8 || clumps[i].s < 0.02) clumps.splice(i, 1);
-      jet += ((ctx.eventState.section === 'drop' ? 1 : d.drop) - jet) * (1 - Math.exp(-dt / 0.4));
+      jet += ((ctx.eventState.section === 'drop' || forceJet ? 1 : d.drop) - jet) * (1 - Math.exp(-dt / 0.4));
     },
     render(ctx, d, time) {
       const p = ctx.palette;
@@ -298,6 +333,7 @@ export function createHorizon(deps: StyleDeps, rng: () => number): Horizon {
         u_heat: d.bass * 0.8 + d.drop * 0.6 + d.build * 0.4 - d.calm * 0.35, u_ringK: ring + 0.08 * d.bass, u_wave: wave, u_jet: jet,
         u_skyK: skyReady ? 2.6 : 0, u_pix: (2 * tan) / h, u_fade: d.fade, u_steps: steps,
         u_hot: rgb(p.highlight, 1.25), u_mid: rgb(p.accent, 1.05), u_cool: rgb(p.primary, 0.9), u_jetc: rgb(p.secondary, 1.2),
+        u_tint: tintOf(p), u_dustc: rgb(p.primary, 0.9).map((x, i) => 0.6 * x + 0.4 * rgb(p.accent)[i]),
         u_clump: cl, u_sky: sky, u_skyRot: skyRot,
       });
       drawQuad(gl, quadVAO);
@@ -305,7 +341,7 @@ export function createHorizon(deps: StyleDeps, rng: () => number): Horizon {
       gl.useProgram(blit.prog);
       setUniforms(gl, blit, { u_t: target.tex[0], u_res: [ctx.width, ctx.height] });
       drawQuad(gl, quadVAO);
-      ctx.post.bloom = 1.0; ctx.post.bloomThreshold = 0.75;
+      ctx.post.bloom = 1.15; ctx.post.bloomThreshold = 0.75;
     },
     setQuality(q) { quality = q; },
     dispose() { deleteTarget(gl, target); gl.deleteTexture(sky); gl.deleteProgram(trace.prog); gl.deleteProgram(blit.prog); },

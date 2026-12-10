@@ -133,7 +133,7 @@ try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error') console.log('  [page error]', m.text()); });
   page.on('pageerror', (e) => console.log('  [page exception]', e.message));
-  await page.goto(`http://localhost:${PORT}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}`);
+  await page.goto(`http://localhost:${PORT}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}${process.env.SONORA_QUERY ? `&${process.env.SONORA_QUERY}` : ''}`);
   await page.waitForFunction(() => window.__sonora?.ready === true, null, { timeout: 30000 });
 
   const gpu = await page.evaluate(() => window.__sonora.gpu());

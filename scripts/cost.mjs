@@ -2,7 +2,7 @@
 // synced: step + GPU finish), at the house-124 drop, per quality. Runs each combo
 // ROUNDS times interleaved and reports the median, so a busy moment on a shared
 // GPU doesn't decide the number.
-//   node scripts/cost.mjs silk:silk:flat ... [--q low,medium] [--rounds 3] [--size 2560x1600]
+//   node scripts/cost.mjs silk:silk:flat ... [--q low,medium] [--rounds 3] [--size 2560x1600] [--query a=b&c=d]
 //   combo = style:look:view[:filter]
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
@@ -24,7 +24,7 @@ try {
       const [style, look, view, filter] = c.split(':');
       const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
       p.on('pageerror', (e) => console.log('  [page exception]', e.message.slice(0, 300)));
-      await p.goto(`http://localhost:${PORT}/web.html?harness=1${filter ? `&filter=${filter}` : ''}`);
+      await p.goto(`http://localhost:${PORT}/web.html?harness=1${filter ? `&filter=${filter}` : ''}${opt('--query', '') ? `&${opt('--query', '')}` : ''}`);
       await p.waitForFunction(() => window.__sonora?.ready === true);
       for (const q of qualities) {
         await p.evaluate((o) => window.__sonora.configure({ style: o.style, variant: o.look, depth: o.view === 'depth', quality: o.q, palette: 0, drift: false }), { style, look, view, q });

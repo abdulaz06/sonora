@@ -22,6 +22,8 @@ export interface Shot {
   hero?: boolean;
   /** Preferred in a breakdown / intro. */
   calm?: boolean;
+  /** How often it's chosen next to the others (default 1). */
+  weight?: number;
 }
 
 export interface DirectorMusic { dt: number; energy: number; kick: number; drop: boolean; breakdown: boolean; calm: number }
@@ -65,7 +67,11 @@ export class Director {
     else if (m.calm > 0.6) { const c = pool.filter((i) => this.shots[i].calm); if (c.length) pool = c; }
     else { const nh = pool.filter((i) => !this.shots[i].hero); if (nh.length) pool = nh; }
     if (!pool.length) pool = [...Array(n).keys()].filter((i) => i !== this.cur);
-    return pool.length ? pool[Math.floor(this.rand() * pool.length)] : this.cur;
+    if (!pool.length) return this.cur;
+    const wsum = pool.reduce((a, i) => a + (this.shots[i].weight ?? 1), 0);
+    let x = this.rand() * wsum;
+    for (const i of pool) { x -= this.shots[i].weight ?? 1; if (x <= 0) return i; }
+    return pool[pool.length - 1];
   }
 
   private start(i: number, dur: number): void {

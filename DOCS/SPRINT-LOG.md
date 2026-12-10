@@ -26,6 +26,15 @@
 - [x] Batch 1 review page (`node scripts/review-13b.mjs` → `verify/review-1.3b/`, local only), gates all pass, committed, pushed, stop
 - [ ] Before the merge: keep unreleased prototype assets (cosmos images, ~30 MB) out of the site deploy (D116)
 
+### Batch 1 round 2 (Abdul's notes, 2026-12-10: D117)
+- [x] Echo: glow saved per look; Visor and Mask default to 115%
+- [x] Silk: split dancers as see-through light figures (each drawn alone, then added); bigger crisp particles over the glow; Smoke's drift, small
+- [x] Smoke removed; Trace hidden in 1.3 builds (a saved Trace opens as Glow)
+- [x] Nebula: a 3× bigger volume in two versions (web: 1.2M flowing points; fog: ray marched), local bursts on every hit, deep star field; `?nebMode=` for review
+- [x] Horizon: top-down 30° up, rarer and shorter; bigger disk and halo, closer cams; lensed dust in front of the sky; moving ringlets, lanes and spiral waves, more glow; soft precessing jets; stars tinted 20%
+- [x] Round 2 review page (`node scripts/review-13c.mjs` → `verify/review-1.3c/`, local only), gates all pass (fixes: Horizon highlight roll-off, Nebula burst picking on its own random stream, Silk trail per frame rate), committed, pushed, stop
+- [ ] Abdul picks Nebula web or fog; the other goes
+
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)
 - [x] `main` fast-forwarded to `origin/main` (1.2.2), branch `styles-1.3` cut from it

@@ -41,10 +41,12 @@ try {
   // Menu → detail → visual → menu.
   await page.goto(`${base}?fresh=1&onboarded=1&nolaunch=1&demo=1`);
   await page.waitForSelector('.scr-menu:not([hidden])');
-  // This suite runs the dev server, which exposes every registered art style.
+  // This suite runs the dev server, which exposes every registered art style (and, while 1.3 is unreleased, its
+  // prototypes: ART_STYLES, the list the menu shows).
   const registered = await page.evaluate(async () => {
     const { STYLES } = await import('/src/styles/registry.ts');
-    return STYLES.filter((style) => style.category === 'art' && !style.prototype).map((style) => style.label.toLowerCase());
+    const { ART_STYLES } = await import('/src/app/release.ts');
+    return STYLES.filter((style) => style.category === 'art' && (!style.prototype || ART_STYLES.includes(style.id))).map((style) => style.label.toLowerCase());
   });
   const cards = await page.locator('.scard .name').allTextContents();
   check('one named card per registered art style in order',
