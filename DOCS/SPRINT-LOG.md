@@ -1,3 +1,41 @@
+# 1.3: Echo moves + styles
+
+> Resume rule: read this section and `git log styles-1.3`, continue from the first unchecked item. Branch `styles-1.3` (push freely; nothing to `main` before sign-off, then behind `RELEASED_13`). Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit, `git log --format=%B origin/styles-1.3..HEAD` before every push. Never commit songs, renders, Mixamo files or anything derived from them, or files over ~5 MB. Fresh clone: `git config core.hooksPath .githooks`; Python tools run in `~/.venvs/sonora` (Pillow, numpy, scipy) with `PYTHONIOENCODING=utf-8`.
+
+**Summary (at the Review 1 stop, 2026-12-09):**
+- **Stopped for Review 1:** `verify/review-1.3a/index.html` (local: real-song clips; regenerate with `node scripts/review-13a.mjs` after the renders). Waiting on a yes / no per prototype and Echo notes.
+- **Echo (behind `RELEASED_13`; production keeps 1.2.2's dance):** 46 open moves (CMU + DeepDance CC BY 4.0) + 32 private Mixamo moves (desktop only), all mirrored: 92 on the web, 156 on the desktop (1.2.2: 17). The goofy move was the twist (CMU 141_12); the goofy score cuts at 0.8. Variety gate PASS on every test track (1.3: 24–29 distinct in 3 min, ≤ 2×; 1.2.2: 15–16, up to 9×). Real songs: 27–33 distinct (1.2.2: 13–15). Transitions: every move ≥ 6 clean exits from > 1 point at every tempo; the 27 teleporting joins and every other failing join are blocked in the move files. Gates green in all six looks.
+- **Prototypes:** Cosmos Nebula / Horizon, Ferro, Meadow, Monolith, Laser, Echo Silk / Smoke, the Kaleido filter. All within the Mac budget (D112) and all pass flicker (Laser after a fix, D114). Kaleido is fine over every style except Silk's own known inversion (D68). Weak spots: Echo under Kaleido shows 9/23 kicks; Horizon's kick pulse is small. No extra ideas this round.
+- **Needs Abdul:** the `PRIVATE_ASSETS_TOKEN` secret (a fine-grained, read-only token for `abdulaz06/sonora-private-assets`; steps on the page). The private repo exists and holds `echo/moves-mx.bin`; until the secret is set, release builds dance the open set.
+
+### Setup
+- [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)
+- [x] `main` fast-forwarded to `origin/main` (1.2.2), branch `styles-1.3` cut from it
+- [x] Reference stills and reels studied (notes in `verify/review-1.3a/reference-notes.md`, local). `DOCS/reference/new-styles-1.3/` stays untracked and git-ignored: frames from other people's reels, never shipped, and the repo is public
+- [x] Mac budget (D112): measured here (RTX 5060 Laptop, Medium): smooth on the Mac = Silk 2.30 / Ink 1.55 / Echo Glow 1.25 ms at 1080p (2.71 / 2.07 / 1.76 at 2560×1600); lagging = Voyage 3.8–4.0, Glass 2.9–4.4, Visor/Mask 6.2 (5.0–9.6). Limit for anything new: **≤ 2.0 ms at 1080p, ≤ 2.5 ms at 2560×1600**
+
+### Part A: Echo's new moves
+- [x] Sources: CMU (as 1.2.2), DeepDance (CC BY 4.0, verified, 162 one-minute solo improvisations, converted by `scripts/echo/convert-deepdance.py`), Mixamo (73 files in `local-media/mixamo`, private: `scripts/echo/fbx.py` + `convert-mixamo.py`), UCY not used (licence forbids commercial products; FAQ contradicts it)
+- [x] A1 goofy score (`scripts/echo/goofy-lib.mjs`, D110): knee-bounce, chicken / zombie arms, self-touch, crouch-walk, low, thrust, novelty names; rewards upright, extension, flow. Removed set ≥ 1.5, elegant ≤ 0.68, cut **0.8** after the near-cutoff sheet (`verify/echo-1.3/goofy-sheet.png`). Screenshot move = CMU 141_12 (the twist, 3.23): removed
+- [x] A2 new set (`scripts/echo/build-moves-13.mjs`): open 46 moves (CMU + DeepDance, incl. 4 connectors), private 32 (Mixamo: 4 slow, 20 grooves, 6 poses, 2 standouts; bboy moves over the goofy cut); every move mirrored at load: 92 open, 156 with the private set
+- [x] A2 private Mixamo file: vite emits `echo/moves-private.bin` only for desktop builds when the file is present (D111); private repo `abdulaz06/sonora-private-assets` holds `echo/moves-mx.bin`; release workflow step reads it with the `PRIVATE_ASSETS_TOKEN` secret (token: Abdul, steps on the review page). Desktop builds (`tauri build --no-bundle`): with the file 48.8 MB and it's inside, without 48.0 MB and no reference; web build: no file, no reference
+- [x] A3a transitions: `motion13.ts` (half-beat exits/entries, contact cost, connectors, poses, standouts, half/double time), `transitions13-lib.ts` (teleport / speed / accel / root step / slide / floor). Full run (`verify/echo-1.3/tt13.log`): 22,902 / 48,048 joins clean at 90/124/150/174 BPM, the rest blocked per tempo in the files' trailers (most: foot slide > 5 cm); all 27 teleporting joins blocked; **every move ≥ 6 clean exits from > 1 exit point at every tempo**. Transitions reel: Glow, a move every 4 s, desktop set
+- [x] A3 variety: `chooser13.ts` (ranked tags, music tracker, pool ≥ 12, novelty per song + session, standout / pose rations, 20% half/double time; amplitude variation not used: it changes bone lengths). Variety gate (`scripts/echo/variety-gate.mjs`, 3 min per test track) **PASS**: 1.3 open 24–29 distinct, ≤ 2×, shortest gap 59–96 s; with private 25–34; 1.2.2 15–16 distinct, up to 9×, gap 9–20 s
+- [x] A4: Echo gates (`verify/gates-1.3/`): sync 23/23 Glow / Visor / Mask / Silk / Smoke, Trace regional 23/23 (as 1.2.2), flicker PASS ×6, dt sweep (see log); 3-minute runs on real songs, desktop set (`scripts/echo/runs13.mjs`): calm-ish "Fired Up" 27 distinct, groovy "I've Been In Love" 33, upbeat "I Think She Likes It" 32, ≤ 2× (1.2.2 on the same: 13 / 15 / 15, up to 6×); on its feet throughout. No truly calm real song locally (the ambient pad is generated)
+
+### Part B: prototypes
+- [x] Cosmos: Nebula (Ink's fluid solver as emission-line gas), Horizon (screen-space thin-lens black hole)
+- [x] Ferro (displaced grid, hex Rosensweig spikes, softbox clear coat)
+- [x] Echo looks: Silk, Smoke (`particles13.ts`)
+- [x] Meadow (instanced blades, two LOD tiles, rings, pollen, fireflies)
+- [x] Monolith (instanced concrete canyon, analytic shafts, atrium on the drop)
+- [x] Laser (analytic beams in haze, fans / sheets / tunnel; beams at half resolution for the budget)
+- [x] Kaleido filter (2/4/6/8 wedges, drifting centre, < 0.1 ms)
+- [x] Extra ideas: none this round (time went to the dance engine; noted at the review)
+
+### Review 1
+- [x] `verify/review-1.3a/index.html` (`scripts/review-13a.mjs`), summary above, committed and pushed to `styles-1.3`, **stopped for review**
+
 # 1.2.1 / 1.2.2: attribution cleanup, Echo on its feet (1.2.1), Echo's dance expansion (1.2.2)
 
 > Resume rule: read this section and `git log`, continue from the first unchecked item. Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit. Fresh clone: `git config core.hooksPath .githooks`.

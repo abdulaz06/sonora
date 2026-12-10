@@ -111,6 +111,32 @@ converted form." Requested acknowledgement (shown in About):
 "The data used in this project was obtained from mocap.cs.cmu.edu. The
 database was created with funding from NSF EIA-0196217."
 
+## Echo motion data, 1.3 (`src/assets/echo/moves-13.bin`, behind RELEASED_13)
+
+The 1.3 open set (D110): CMU moves as above (the twist, 141_12, removed as goofy)
+plus phrases from the **DeepDance dataset**: Wallace, B., Nymoen, K., Martin,
+C. P., & Tørresen, J. (2022), *DeepDance: Motion capture data of improvised
+dance* (2019), Zenodo, https://doi.org/10.5281/zenodo.5838179, licensed
+**CC BY 4.0** (checked 2026-12-08 on the Zenodo record: "Creative Commons
+Attribution 4.0 International"). Marker positions converted to Echo's joints by
+`scripts/echo/convert-deepdance.py` and cut by `scripts/echo/build-moves-13.mjs`
+(standing, solo, in place, under the goofy cut). The raw TSV files stay in the
+git-ignored `local-media/`. Attribution (shown in About when 1.3 ships):
+"Dance motion from DeepDance (Wallace, Nymoen, Martin & Tørresen, 2022),
+CC BY 4.0." The dataset's music (Skarphedinsson & Wallace; LaClair) is not used.
+
+**Mixamo** (Adobe, mixamo.com): animations downloaded by Abdul into the
+git-ignored `local-media/mixamo/`; the converted moves (`moves-mx.bin`) are
+private (D111): never committed here, never in a web build, shipped only inside
+the desktop app when the build has the file (from the private
+`sonora-private-assets` repository). Adobe's terms allow Mixamo animations in
+products but not redistributing the animation files as such.
+
+Checked and **not used** (1.3):
+- **UCY Dance Motion Capture Database** (dancedb.eu): licensed for
+  non-commercial use only, and its FAQ and licence page disagree on
+  redistribution: not clear enough to bundle.
+
 ## Glyph filter characters
 
 Drawn at runtime from the bundled IBM Plex Mono SemiBold
