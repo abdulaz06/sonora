@@ -49,7 +49,7 @@ const SCENES: SceneDef[] = [
 ];
 /** World scale: the image spans 2S high (S× the Review 1 scale), its depth map DEPTH × dz × S deep. */
 const S = 3, DEPTH = 1.6;
-type Mode = 'web' | 'fog';
+export type NebMode = 'web' | 'fog';
 interface NebQ { parts: number; fogDiv: number; steps: number; stars: number; deep: number; maxPx: number }
 const NEB_Q: Record<QualityParams['level'], NebQ> = {
   low: { parts: 350_000, fogDiv: 4, steps: 28, stars: 1200, deep: 6000, maxPx: 16 },
@@ -342,7 +342,7 @@ function shots(seed: number, aspect: number, dz: number): Shot[] {
   ];
 }
 
-export interface Nebula { update(ctx: StyleContext, d: Drive, time: number): void; render(ctx: StyleContext, d: Drive, time: number): void; setQuality(q: QualityParams): void; dispose(): void; readonly shot: string }
+export interface Nebula { setMode(m: NebMode): void; update(ctx: StyleContext, d: Drive, time: number): void; render(ctx: StyleContext, d: Drive, time: number): void; setQuality(q: QualityParams): void; dispose(): void; readonly shot: string }
 
 export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
   const { gl, quadVAO } = deps;
@@ -353,7 +353,9 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
   const star = makeProgram(gl, STAR_VERT, STAR_FRAG);
   let quality = deps.quality;
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const mode: Mode = params?.get('nebMode') === 'fog' ? 'fog' : 'web';
+  // The look (Nebula Web / Nebula Fog) sets the mode; ?nebMode= pins it (gates, review renders).
+  const pinMode = params?.get('nebMode');
+  let mode: NebMode = pinMode === 'fog' ? 'fog' : 'web';
   const pinScene = params?.get('nebScene');
   let sceneIdx = Math.max(0, SCENES.findIndex((s) => s.id === pinScene));
   if (!pinScene) sceneIdx = Math.floor(rng() * SCENES.length);
@@ -584,6 +586,7 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
 
   return {
     get shot() { return `${SCENES[sceneIdx].id} (${mode}): ${director.shotName}`; },
+    setMode(m) { if (!pinMode) mode = m; },
     update(ctx, d) {
       const dt = ctx.dt;
       const cur = loaded.get(SCENES[sceneIdx].id);

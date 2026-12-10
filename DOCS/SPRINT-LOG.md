@@ -33,7 +33,7 @@
 - [x] Nebula: a 3× bigger volume in two versions (web: 1.2M flowing points; fog: ray marched), local bursts on every hit, deep star field; `?nebMode=` for review
 - [x] Horizon: top-down 30° up, rarer and shorter; bigger disk and halo, closer cams; lensed dust in front of the sky; moving ringlets, lanes and spiral waves, more glow; soft precessing jets; stars tinted 20%
 - [x] Round 2 review page (`node scripts/review-13c.mjs` → `verify/review-1.3c/`, local only), gates all pass (fixes: Horizon highlight roll-off, Nebula burst picking on its own random stream, Silk trail per frame rate), committed, pushed, stop
-- [ ] Abdul picks Nebula web or fog; the other goes
+- [x] Nebula Web and Nebula Fog as separate Cosmos looks in the app (for testing in `npm run tauri dev`); Abdul is leaning to ship both
 
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)

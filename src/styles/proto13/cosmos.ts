@@ -12,7 +12,8 @@ import { createNebula, type Nebula } from './nebula';
 
 export function createCosmosStyle(deps: StyleDeps): VisualStyle {
   const rng = createRng(deps.seed ^ 0xc05);
-  let look: 'nebula' | 'horizon' = 'nebula';
+  /** Looks: Nebula Web ('nebula', the first, so older saves keep it), Nebula Fog, Horizon. */
+  let look: 'nebula' | 'fog' | 'horizon' = 'nebula';
   const drive = new Drive();
   let horizon: Horizon | null = null;
   let nebula: Nebula | null = null;
@@ -25,7 +26,11 @@ export function createCosmosStyle(deps: StyleDeps): VisualStyle {
     id: 'cosmos',
     update(ctx) { time += ctx.dt; drive.update(ctx); cur().update(ctx, drive, time); },
     render(ctx) { cur().render(ctx, drive, time); },
-    setVariant(id) { look = id === 'horizon' ? 'horizon' : 'nebula'; cur(); },
+    setVariant(id) {
+      look = id === 'horizon' ? 'horizon' : id === 'fog' ? 'fog' : 'nebula';
+      if (look !== 'horizon') nb().setMode(look === 'fog' ? 'fog' : 'web');
+      cur();
+    },
     getVariant: () => look,
     setQuality(q) { horizon?.setQuality(q); nebula?.setQuality(q); },
     dispose() { horizon?.dispose(); nebula?.dispose(); },

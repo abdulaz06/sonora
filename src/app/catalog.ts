@@ -140,7 +140,8 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
     id: 'cosmos', label: 'Cosmos', line: 'Prototype: fly into Webb and Hubble nebulae, or round a ray-traced black hole.',
     more: 'Prototype (1.3 batch 1).', suits: 'electronic, ambient, cinematic',
     looks: [
-      { id: 'nebula', label: 'Nebula', line: 'Webb and Hubble images in 3D: flares, shock fronts and jets on the beat.', media: 'cosmos-nebula' },
+      { id: 'nebula', label: 'Nebula Web', line: 'Webb and Hubble nebulae as a million flowing points of gas that burst on the beat.', media: 'cosmos-nebula' },
+      { id: 'fog', label: 'Nebula Fog', line: 'Webb and Hubble nebulae as a glowing fog of strands that bursts on the beat.', media: 'cosmos-nebula' },
       { id: 'horizon', label: 'Horizon', line: 'A black hole ray traced through curved space, the Milky Way bent round it.', media: 'cosmos-horizon' },
     ],
   },

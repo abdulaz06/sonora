@@ -87,7 +87,7 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
     { id: 'soft', label: 'Soft' },
     { id: 'sharp', label: 'Sharp' },
   ],
-  cosmos: [{ id: 'nebula', label: 'Nebula', lightCapable: false }, { id: 'horizon', label: 'Horizon', lightCapable: false }],
+  cosmos: [{ id: 'nebula', label: 'Nebula Web', lightCapable: false }, { id: 'fog', label: 'Nebula Fog', lightCapable: false }, { id: 'horizon', label: 'Horizon', lightCapable: false }],
   ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
   meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
   monolith: [{ id: 'monolith', label: 'Monolith', lightCapable: false }],
