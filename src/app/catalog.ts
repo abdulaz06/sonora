@@ -10,7 +10,7 @@
 
 import type { MediaSrc } from '../ui/ds/components';
 import type { StyleId } from '../styles/visual-style';
-import { ART_STYLES, SHOW_12 } from './release';
+import { ART_STYLES, SHOW_12, SHOW_13 } from './release';
 export { ART_STYLES, NEW_STYLES_12 } from './release';
 
 const FILES = import.meta.glob('../assets/media/*.{webp,webm}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -130,13 +130,24 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
       { id: 'trace', label: 'Trace', line: 'Red and violet echoes on a bright ground.', media: 'echo-trace' },
       { id: 'visor', label: 'Visor', line: 'A sharp black suit, a chrome helmet with a visor band, glowing on the beat.', media: 'echo-visor' },
       { id: 'mask', label: 'Mask', line: 'A sharp black suit, a full black visor in a chrome frame, glowing on the beat.', media: 'echo-mask' },
+      ...(SHOW_13 ? [
+        { id: 'silk', label: 'Silk', line: 'Prototype: a body of light ribbons, glowing echoes.', media: 'echo-silk' },
+        { id: 'smoke', label: 'Smoke', line: 'Prototype: a body of smoke that blows off on the beat.', media: 'echo-smoke' },
+      ] : []),
     ],
   },
-  // 1.3 prototypes: placeholders (no picker shows them until they are approved and finished).
-  cosmos: { id: 'cosmos', label: 'Cosmos', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
-  ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
-  meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
-  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
+  // 1.3 prototypes: in the menu only where SHOW_13 is on (local builds), no stills yet.
+  cosmos: {
+    id: 'cosmos', label: 'Cosmos', line: 'Prototype: fly into Webb and Hubble nebulae, or round a ray-traced black hole.',
+    more: 'Prototype (1.3 batch 1).', suits: 'electronic, ambient, cinematic',
+    looks: [
+      { id: 'nebula', label: 'Nebula', line: 'Webb and Hubble images in 3D: flares, shock fronts and jets on the beat.', media: 'cosmos-nebula' },
+      { id: 'horizon', label: 'Horizon', line: 'A black hole ray traced through curved space, the Milky Way bent round it.', media: 'cosmos-horizon' },
+    ],
+  },
+  ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype (Review 1 version; rebuilt in batch 3).', more: 'Prototype.', suits: '', looks: [] },
+  meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype (Review 1 version; rebuilt in batch 2).', more: 'Prototype.', suits: '', looks: [] },
+  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype (Review 1 version; rebuilt in batch 2).', more: 'Prototype.', suits: '', looks: [] },
   aura: {
     id: 'aura', label: 'Aura', line: 'The original rings, particles and glow from sonora 0.1.', more: 'Classic.', suits: 'nostalgia',
     looks: [],

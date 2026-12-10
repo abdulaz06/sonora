@@ -198,6 +198,7 @@
 .s-media { position: relative; overflow: hidden; background: #050506; }
 .s-media > img, .s-media > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .s-media > video { opacity: 0; transition: opacity var(--d3) var(--ease); }
+.s-media.no-still { background: radial-gradient(ellipse at 50% 60%, rgba(236,231,223,.07), transparent 70%), #050506; }
 .s-media.is-playing > video { opacity: 1; }
 
 /* ── Thumbnail card ── */

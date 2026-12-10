@@ -125,13 +125,15 @@ export function media(src: MediaSrc, opts: { large?: boolean; eager?: boolean } 
   const build = (s: MediaSrc): void => {
     cur = s;
     img = h('img', { alt: s.alt ?? '', decoding: 'async', loading: opts.eager ? 'eager' : 'lazy', draggable: 'false', fetchpriority: opts.large && opts.eager ? 'high' : null });
-    img.src = !opts.large && s.stillSmall ? s.stillSmall : s.still;
+    // No still yet (a 1.3 prototype in a local build): a quiet placeholder, not a broken image.
+    el.classList.toggle('no-still', !s.still);
+    if (s.still) img.src = !opts.large && s.stillSmall ? s.stillSmall : s.still;
     if (s.stillSmall && s.stillW && s.stillSmallW && s.stillW > s.stillSmallW) {
       img.srcset = `${s.stillSmall} ${s.stillSmallW}w, ${s.still} ${s.stillW}w`;
       img.sizes = opts.large ? '60vw' : '30vw';
     }
     video = null;
-    el.replaceChildren(img);
+    if (s.still) el.replaceChildren(img); else el.replaceChildren();
     if (wantPlay) play();
   };
   function play(): void {

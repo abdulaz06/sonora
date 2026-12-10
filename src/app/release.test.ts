@@ -14,10 +14,11 @@ it.each([
 ])('selects the intended styles for $hostname with dev=$dev', async ({ hostname, dev, styles }) => {
   vi.stubGlobal('location', { hostname });
   vi.stubEnv('DEV', dev);
-  const { ART_STYLES, SHOWCASE_STYLES, RELEASED_12 } = await import('./release');
+  const { ART_STYLES, SHOWCASE_STYLES, RELEASED_12, SHOW_13, PROTO_STYLES_13 } = await import('./release');
   expect(SHOWCASE_STYLES).toEqual(original);
-  // Once 1.2 is released the deployed site shows the new styles too.
-  expect(ART_STYLES).toEqual(RELEASED_12 ? [...original, 'glass', 'echo'] : styles);
+  // Once 1.2 is released the deployed site shows the new styles too; local builds add the 1.3 prototypes.
+  expect(ART_STYLES).toEqual([...(RELEASED_12 ? [...original, 'glass', 'echo'] : styles), ...(SHOW_13 ? PROTO_STYLES_13 : [])]);
+  if (hostname === 'sonoravisuals.com') expect(ART_STYLES.some((s) => PROTO_STYLES_13.includes(s))).toBe(false);
 });
 
 it.each([

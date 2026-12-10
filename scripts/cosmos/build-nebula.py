@@ -1,6 +1,6 @@
 """Cosmos Nebula (1.3, D116): split a real Webb / Hubble image into layers the style flies through.
 
-  python scripts/cosmos/build-nebula.py <scene> <source.jpg> [--width 6144] [--spikes 90,30,150] [--warm 1.0]
+  python scripts/cosmos/build-nebula.py <scene> <source.jpg> [--width 6144] [--spikes 90,30,150] [--warm 1.0] [--halos]
 
 Writes to src/assets/cosmos/:
   neb-<scene>-a.jpg, -b.jpg   the gas with the stars taken out (left and right halves, each under ~5 MB)
@@ -27,6 +27,7 @@ ap.add_argument('--spikes', default='90,30,150', help='diffraction spike angles 
 ap.add_argument('--warm', type=float, default=1.0, help='how much warmth (dust) means near')
 ap.add_argument('--stars', type=int, default=5000)
 ap.add_argument('--out', default='src/assets/cosmos')
+ap.add_argument('--halos', action='store_true', help='mask the brightest stars out to their halos (Hubble images)')
 a = ap.parse_args()
 
 im = Image.open(a.src).convert('RGB')
@@ -84,9 +85,39 @@ mask = ndi.binary_dilation(core, iterations=2)
 yy, xx = np.mgrid[0:H, 0:W]
 angles = [np.deg2rad(float(s)) for s in a.spikes.split(',') if s]
 fmax = sf[0] if len(sf) else 1
+
+def halo_radius(i):
+    """How far a bright star's halo (and its ghost rings) reaches: the outermost ring, out to 5% of the frame for the 12 brightest (3% for the rest), that is
+    brighter than a background ring by 0.02 and roughly as bright all the way round (a halo is round; the glow round a
+    pillar tip is one-sided, so it never counts). Per ring: the 8 sectors' means; 25th percentile over the background,
+    and the dimmest sector at least 28% of the brightest."""
+    Rm = int((0.06 if i < 12 else 0.035) * W)
+    x0, y0 = sx[i], sy[i]
+    ys, xs = slice(max(0, int(y0) - Rm - 4), min(H, int(y0) + Rm + 4)), slice(max(0, int(x0) - Rm - 4), min(W, int(x0) + Rm + 4))
+    dx, dy = xx[ys, xs] - x0, yy[ys, xs] - y0
+    d = np.hypot(dx, dy); sec = ((np.arctan2(dy, dx) + np.pi) / (2 * np.pi) * 8).astype(int) % 8
+    patch = L[ys, xs]
+    def ring(r0, r1):
+        m = (d >= r0) & (d < r1)
+        return np.array([patch[m & (sec == k)].mean() for k in range(8) if (m & (sec == k)).sum() > 3])
+    bgv = ring(Rm * 0.85, Rm)
+    if len(bgv) < 6: return 0.0
+    bg = np.percentile(bgv, 25)
+    step = max(2, W // 1500)
+    last = 0.0
+    for rr in range(4, int(Rm * 0.85), step):
+        v = ring(rr, rr + step)
+        if len(v) < 6: continue
+        e = v - bg
+        if np.percentile(e, 25) >= 0.02 and e.min() > 0.28 * e.max(): last = rr + step
+    return last
+
 for i in range(len(sf)):
     # Disc: well past the core (halo included); spikes for the bright ones.
     r = min(2.0 + 3.2 * np.sqrt(sa[i] / np.pi) + 18 * np.sqrt(sf[i] / fmax) * (W / 6144), 0.008 * W)
+    # --halos (Hubble: its bright stars wear wide halos and ghost rings; Webb's don't, and there bright even gas would
+    # pass for halo): the brightest stars are masked as far as their halo reaches.
+    if a.halos and i < 80: r = max(r, 1.15 * halo_radius(i))
     if r < 4.5 and i > 1500: continue
     x0, y0 = int(sx[i]), int(sy[i])
     R = int(r * (14 if i < 25 else 7))
