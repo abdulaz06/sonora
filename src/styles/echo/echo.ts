@@ -282,6 +282,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     if (!dance13 || !chooser) {
       dance13 = new Dance13(moves13!, rng);
       chooser = new Chooser13(dance13, rng);
+      chooser.reviewFloor = REVIEW?.has('echoFloor') ?? false;
       dance13.onTransition = (t) => { chooser!.danced(t.to); MOVE_LOG?.push({ t: time, move: dance13!.moves.clips[t.to].name }); };
     }
     chooser.update({ bpm: f.beat.bpm || 120, intensity: ctx.intensitySmoothed, rhythm: f.rhythm, motion_density: f.motion_density, mood: f.mood, presence: f.presence, vocal: f.elements.vocal.presence }, dt);
@@ -447,6 +448,13 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         if (!bones) return;
         for (const [a, b] of bones) { const r = (RADIUS[JOINTS[b]] ?? 0.04) * rScale; push(pts[a], pts[b], r, r * TAPER, col, inten, glow, minR); }
       };
+      /** Silk / Smoke: a soft body of light (soft capsules, MAX-blended): limbs plus a full torso and head. */
+      const softBody = (pts: P3[], col: RGB, inten: number, sc: number): void => {
+        addLines(pts, col, inten, 0.9, sc, 1);
+        push(pts[J.root], pts[J.thorax], 0.16 * sc, 0.17 * sc, col, inten * 0.9, 0.9, 1);
+        push(pts[J.lhipjoint], pts[J.rhipjoint], 0.11 * sc, 0.11 * sc, col, inten * 0.9, 0.9, 1);
+        push(pts[J.upperneck], pts[J.head], 0.1 * sc, 0.11 * sc, col, inten, 0.9, 1);
+      };
       const addBody = (pts: P3[], strength: number): void => {
         const bones = (moves13 ?? moves)?.bones;
         if (!bones) return;
@@ -490,7 +498,12 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         if (vis < 0.01) continue;
         if (isAnd) { ghosts.push({ p, dx: right[0] * side * FAN_SPREAD * fan, dz: right[1] * side * FAN_SPREAD * fan, turn: side * FAN_TURN * fan, k, vis }); continue; }
         const pts = place(p, right[0] * side * FAN_SPREAD * fan, right[1] * side * FAN_SPREAD * fan, side * FAN_TURN * fan, 1);
-        if (light) addLines(pts, ramp(k), vis * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn), Math.min(1, 0.5 * (1 - 0.75 * k) * (1 + 1.6 * kick)), 0.95 - 0.15 * k);
+        if (look === 'silk' || look === 'smoke') {
+          // A glowing body: a wide dim halo and a bright thin core (drawn with MAX, so they never stack into dots).
+          const ei = vis * (1 - k * 0.6) * (0.4 + 0.6 * fadeIn) * (1 + kick);
+          softBody(pts, mixRgb(ramp(k), pal.highlight, 0.25), 0.5 * ei, 0.95 - 0.2 * k);
+        }
+        else if (light) addLines(pts, ramp(k), vis * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn), Math.min(1, 0.5 * (1 - 0.75 * k) * (1 + 1.6 * kick)), 0.95 - 0.15 * k);
         else addLines(pts, ramp(k), vis * 0.42 * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn) * (isAnd ? 0.45 + 0.55 * Math.min(1.3, g) : 1), 0.35 * Math.min(1.2, g), 0.38 - 0.12 * k, 1);
       }
       /** A pose's joints in the world (as place(), unprojected). */
@@ -563,15 +576,23 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
 
       if (look === 'silk' || look === 'smoke') {
         // ── 1.3 prototypes: a body of light ribbons (Silk) or of smoke (Smoke), particles13.ts. Silk draws into the
-        // smear buffer (the trails make the ribbons); Smoke into the figure layer. Echo lines stay, faint. ──
+        // smear buffer (the trails make the ribbons); Smoke into the figure layer. Every other dancer (time echoes and
+        // in-sync dancers) is a soft glowing body in the smear buffer: no crisp lines, no joints (Review 1). ──
         const smoke = look === 'smoke';
         const bones = (moves13 ?? moves)?.bones ?? [];
         parts ??= new EchoParticles(gl, bones, (b) => RADIUS[JOINTS[b]] ?? 0.04);
         parts.setup(look, Math.round((smoke ? 3200 : 7000) * (lowQ ? 0.5 : quality.level === 'high' ? 1.3 : 1)), rng);
         if (live) parts.update(live, dt, { kick, drop: es.dropEnvelope, beats, level: glowK, fade: fadeIn }, rng);
-        const xf: [number, number, number, number][] = live ? [[0, 0, 0, 1], ...sl.filter((q) => q.k > 0.02).map((q): [number, number, number, number] => [q.x, q.z, q.turn, q.k])] : [];
+        const xf: [number, number, number, number][] = live ? [[0, 0, 0, 1]] : [];
         const root: [number, number] = live ? [live[0], live[2]] : [0, 0];
         const fadeB = 0.45 + 0.55 * fadeIn;
+        // In-sync dancers: a wide soft glow and a softer core, the look's colour (silk) or smoke's.
+        const bodyCol = smoke ? mixRgb(pal.secondary, pal.highlight, 0.3) : mixRgb(pal.primary, pal.highlight, 0.45);
+        if (live) for (const q of sl) {
+          if (q.k <= 0.02) continue;
+          const pts = place(live, q.x, q.z, q.turn, 1);
+          softBody(pts, mixRgb(bodyCol, pal.highlight, 0.25), 0.55 * q.k * fadeB * (1 + kick), smoke ? 1.05 : 0.95);
+        }
         gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 10);
         bindTarget(gl, trailT);
@@ -582,13 +603,17 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         setUniforms(gl, fade, { u_color: [0, 0, 0, 0] });
         drawQuad(gl, quadVAO);
         gl.blendFunc(gl.ONE, gl.ONE);
+        // Every echo and in-sync dancer, soft, into the smear (it blurs them into glowing bodies). MAX, not add: where
+        // limbs overlap (the joints) the body doesn't brighten, so no dots and no bands, one even glow.
+        gl.blendEquation(gl.MAX);
+        drawCaps(cap, 0, n, 0.95, W, H, false, true);
+        gl.blendEquation(gl.FUNC_ADD);
         const silkCol = mixRgb(pal.primary, pal.highlight, 0.45);
         if (!smoke) parts.draw(vp, root, H, [silkCol[0] * 0.4 * fadeB * (1 + kick), silkCol[1] * 0.4 * fadeB * (1 + kick), silkCol[2] * 0.4 * fadeB * (1 + kick)], xf, 2.6, 1);
         else parts.draw(vp, root, H, [pal.secondary[0] * 0.15 * fadeB, pal.secondary[1] * 0.15 * fadeB, pal.secondary[2] * 0.15 * fadeB], xf, 10, 1);
         bindTarget(gl, figT);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        drawCaps(cap, 0, n, 0.4, W, H, false);
         const smokeCol = mixRgb(pal.secondary, pal.highlight, 0.25 + 0.4 * kick);
         if (smoke) parts.draw(vp, root, H, [smokeCol[0] * 0.3 * fadeB, smokeCol[1] * 0.3 * fadeB, smokeCol[2] * 0.3 * fadeB], xf, 8, 1);
         else parts.draw(vp, root, H, [silkCol[0] * 0.3 * fadeB, silkCol[1] * 0.3 * fadeB, silkCol[2] * 0.3 * fadeB], xf, 1.8, 0);
@@ -716,10 +741,10 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     },
   };
 
-  function drawCaps(prog: typeof cap, first: number, count: number, glowReach: number, W: number, H: number, light: boolean): void {
+  function drawCaps(prog: typeof cap, first: number, count: number, glowReach: number, W: number, H: number, light: boolean, soft = false): void {
     if (count <= 0) return;
     gl.useProgram(prog.prog);
-    setUniforms(gl, prog, { u_res: [W, H], u_glow: glowReach, u_light: light });
+    setUniforms(gl, prog, { u_res: [W, H], u_glow: glowReach, u_light: light, u_soft: soft ? 1 : 0 });
     gl.bindVertexArray(vao);
     const off = first * 40;
     gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);

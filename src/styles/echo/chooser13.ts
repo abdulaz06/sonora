@@ -21,9 +21,14 @@ const POOL_SHARE = 0.35;
 const W = { energy: 1.0, bounce: 0.6, smooth: 0.5, arms: 0.35, vibe: 0.8, song: 0.25, recent: 1.2 };
 /** Scale from chooser cost to the planner's (pose-distance) cost. */
 const PLAN_K = 0.35;
+/** Plays of one move (mirror included) in a song before it sits out, while enough others are left. */
+const SONG_MAX = 2;
+const RATION_S = 180;
 /** Standouts: at most one per drop, then not for this long (s). Poses: at most once per POSE_GAP (s). */
 const STANDOUT_COOLDOWN = 150;
 const POSE_GAP = 45;
+/** Moves with floor work (D116): only when the music has some energy, and then not again for this long (s). */
+const FLOOR_GAP = 75, FLOOR_ENERGY = 0.45;
 /** Music features are followed over this time constant (s). */
 const MUSIC_TAU = 5;
 /** Chance a change dances its move in half or double time (where natural speed allows). */
@@ -90,11 +95,16 @@ export class Chooser13 {
   private readonly meta: Meta13[];
   /** Ranked tags per clip. */
   private readonly tag: { energy: number; bounce: number; smooth: number; arms: number }[];
+  /** Review runs only (?echoFloor): the pool is the floor moves, any time, to show them. */
+  reviewFloor = false;
   private readonly songCount = new Map<string, number>();
+  /** Every move danced lately (base name, time), across songs: the ration window. */
+  private readonly plays: { k: string; t: number }[] = [];
   private readonly sessionCount = new Map<string, number>();
   private time = 0;
   private lastStandout = -Infinity;
   private lastPose = -Infinity;
+  private lastFloor = -Infinity;
   readonly music = new MusicTracker();
   /** Last pool and costs (debugging, the review page). */
   lastPool: number[] = [];
@@ -117,9 +127,12 @@ export class Chooser13 {
   danced(ci: number): void {
     const k = this.base(ci);
     this.songCount.set(k, (this.songCount.get(k) ?? 0) + 1);
+    this.plays.push({ k, t: this.time });
+    while (this.plays.length && this.plays[0].t < this.time - RATION_S) this.plays.shift();
     this.sessionCount.set(k, (this.sessionCount.get(k) ?? 0) + 1);
     if (this.meta[ci].kind === 'standout') this.lastStandout = this.time;
     if (this.meta[ci].kind === 'pose') this.lastPose = this.time;
+    if (this.meta[ci].floor?.length) this.lastFloor = this.time;
   }
 
   /** Costs and pool for a change now; sets the dance's pool, bias and time variation. `accent`: a stop or breakdown. */
@@ -129,10 +142,18 @@ export class Chooser13 {
     const standoutOk = drop && this.time - this.lastStandout > STANDOUT_COOLDOWN;
     const poseOk = accent && this.time - this.lastPose > POSE_GAP;
     const kindOk = (k: Kind13): boolean => k !== 'connector' && (k !== 'standout' || standoutOk) && (k !== 'pose' || poseOk);
-    const eligible: number[] = [];
-    for (let i = 0; i < N; i++) if (kindOk(this.meta[i].kind)) eligible.push(i);
-    // Recency: the moves danced lately (by base name), scaled by the pool size.
+    const floorOk = tgt.energy >= FLOOR_ENERGY && section !== 'breakdown' && this.time - this.lastFloor > FLOOR_GAP;
+    let eligible: number[] = [];
+    for (let i = 0; i < N; i++) if (kindOk(this.meta[i].kind) && (floorOk || !this.meta[i].floor?.length)) eligible.push(i);
+    if (this.reviewFloor) eligible = this.meta.map((m, i) => (m.floor?.length ? i : -1)).filter((i) => i >= 0);
     const poolN = Math.max(MIN_POOL, Math.ceil(POOL_SHARE * eligible.length));
+    // Twice in a song, or in the last three minutes across songs, is plenty: a move danced twice (either way round)
+    // sits out while enough others are left.
+    const lately = new Map<string, number>();
+    for (const p of this.plays) if (p.t >= this.time - RATION_S) lately.set(p.k, (lately.get(p.k) ?? 0) + 1);
+    const fresh = eligible.filter((i) => Math.max(this.songCount.get(this.base(i)) ?? 0, lately.get(this.base(i)) ?? 0) < SONG_MAX);
+    if (fresh.length >= poolN) eligible = fresh;
+    // Recency: the moves danced lately (by base name), scaled by the pool size.
     const gap = Math.max(3, Math.round(poolN / 3));
     const recentBases = d.recent.slice(-gap).map((c) => this.base(c));
     const cost = new Float32Array(N).fill(Infinity);

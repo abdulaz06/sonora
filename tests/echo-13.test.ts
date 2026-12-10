@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildSet, Dance13, mirrorClip, parseMoves13 } from '../src/styles/echo/motion13';
 import { Chooser13, MIN_POOL, type MusicInput } from '../src/styles/echo/chooser13';
@@ -11,7 +11,12 @@ import { goofyFeatures, goofyScore, GOOFY_CUT } from '../scripts/echo/goofy-lib.
 // dance never repeats a move or its mirror back to back, never plans a blocked join and never teleports.
 const buf = readFileSync(new URL('../src/assets/echo/moves-13.bin', import.meta.url));
 const open = parseMoves13(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-const moves = buildSet([open]);
+// The private set (desktop only, git-ignored) joins the dance tests when it's here: floor moves are mostly in it.
+const privUrl = new URL('../local-media/private-assets/moves-mx.bin', import.meta.url);
+const privBuf = existsSync(privUrl) ? readFileSync(privUrl) : null;
+const priv = privBuf ? parseMoves13(privBuf.buffer.slice(privBuf.byteOffset, privBuf.byteOffset + privBuf.byteLength)) : null;
+const moves = buildSet(priv ? [open, priv] : [open]);
+const nOwn = open.clips.length + (priv?.clips.length ?? 0);
 
 describe('Echo 1.3 moves', () => {
   it('carries metadata and a tested graph for every clip', () => {
@@ -19,11 +24,13 @@ describe('Echo 1.3 moves', () => {
     expect(open.graph.tempos).toEqual([90, 124, 150, 174]);
   });
 
-  it('every clip stands and is under the goofy cut', () => {
-    const bad = open.clips.map((c) => ({ c, v: verdict(measureClip(c, open.joints)) })).filter((x) => x.v.kind !== 'standing');
+  it('every clip stands (floor moves: only where marked, briefly) and is under the goofy cut', () => {
+    // A floor move (D116) declares its floor half-beats and stands at both ends; the builder enforced the limits.
+    const bad = open.clips.map((c, i) => ({ c, i, v: verdict(measureClip(c, open.joints)) }))
+      .filter((x) => x.v.kind !== 'standing' && !(open.meta[x.i].floor?.length && (open.meta[x.i].floorShare ?? 1) <= 0.35));
     expect(bad.map((x) => `${x.c.name}: ${x.v.why.join('; ')}`)).toEqual([]);
     for (const [i, c] of open.clips.entries()) {
-      if (open.meta[i].kind === 'pose') continue;
+      if (open.meta[i].kind === 'pose' || open.meta[i].floor?.length) continue;
       const s = goofyScore(goofyFeatures(c, open.joints, 0, c.frames), c.name);
       expect(s, c.name).toBeLessThan(GOOFY_CUT + 0.25);
     }
@@ -35,8 +42,8 @@ describe('Echo 1.3 moves', () => {
     // Left wrist of the mirror = right wrist of the original, x negated.
     expect(m.data[9 * 3]).toBe(-c.data[14 * 3]);
     expect(m.data[9 * 3 + 1]).toBe(c.data[14 * 3 + 1]);
-    expect(moves.clips.length).toBe(2 * open.clips.length);
-    expect(moves.meta[open.clips.length].mirrorOf).toBe(0);
+    expect(moves.clips.length).toBe(2 * nOwn);
+    expect(moves.meta[nOwn].mirrorOf).toBe(0);
   });
 
   const music = (bpm: number, intensity: number): MusicInput => ({
@@ -53,14 +60,20 @@ describe('Echo 1.3 moves', () => {
     const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const d = new Dance13(moves, rand), ch = new Chooser13(d, rand);
     const seq: number[] = [];
-    d.onTransition = (t) => { if (t.to !== t.from) seq.push(t.to); ch.danced(t.to); };
+    const floorJoins: string[] = [];
+    const onFloor = (ci: number, h: number): boolean => (moves.meta[ci].floor ?? []).some((x) => Math.abs(x - h) <= 1);
+    d.onTransition = (t) => {
+      if (t.to !== t.from) seq.push(t.to);
+      ch.danced(t.to);
+      if (onFloor(t.from, t.exitHalf) || onFloor(t.to, t.entryHalf)) floorJoins.push(`${moves.meta[t.from].name}@${t.exitHalf} > ${moves.meta[t.to].name}@${t.entryHalf}`);
+    };
     ch.update(music(bpm, intensity), 1);
     const pool = ch.choose(section);
     expect(pool.length).toBeGreaterThanOrEqual(Math.min(MIN_POOL, moves.clips.length));
     d.start(pool[0]);
     seq.push(pool[0]);
     const blocked = new Set(moves.graph.blocked.filter(([, , t]) => t.includes([90, 124, 150, 174].reduce((x, y) => (Math.abs(y - bpm) < Math.abs(x - bpm) ? y : x)))).map(([a, b]) => `${a}>${b}`));
-    let beats = 0, maxStep = 0, minPelvis = Infinity;
+    let beats = 0, maxStep = 0, minPelvis = Infinity, minPelvisFloor = Infinity;
     const prev = new Float32Array(d.out.length);
     for (let f = 0; f < 6 * 60 * 60; f++) {
       beats += dt / beatSec;
@@ -69,7 +82,9 @@ describe('Echo 1.3 moves', () => {
       prev.set(d.out);
       d.step(dt, { beatSec, beats, confidence: 1 });
       if (f > 0) for (let j = 0; j < moves.joints; j++) maxStep = Math.max(maxStep, Math.hypot(d.out[j * 3] - prev[j * 3], d.out[j * 3 + 1] - prev[j * 3 + 1], d.out[j * 3 + 2] - prev[j * 3 + 2]));
-      minPelvis = Math.min(minPelvis, d.out[1]);
+      // Standing moves keep the pelvis up; floor moves may go down (briefly, by the stand test), never through the floor.
+      if (d.clip >= 0 && moves.meta[d.clip].floor?.length) minPelvisFloor = Math.min(minPelvisFloor, d.out[1]);
+      else minPelvis = Math.min(minPelvis, d.out[1]);
     }
     for (let i = 1; i < seq.length; i++) {
       expect(seq[i], 'same move twice').not.toBe(seq[i - 1]);
@@ -77,7 +92,10 @@ describe('Echo 1.3 moves', () => {
       expect(blocked.has(`${moves.clips[seq[i - 1]].name}>${moves.clips[seq[i]].name}`), 'blocked join').toBe(false);
     }
     expect(seq.length).toBeGreaterThan(20);
+    expect(floorJoins, 'a join on the floor').toEqual([]);
+    if (section === 'breakdown') expect(seq.filter((c) => moves.meta[c].floor?.length).map((c) => moves.meta[c].name), 'floor work in a breakdown').toEqual([]);
     expect(maxStep).toBeLessThan(0.25);
     expect(minPelvis).toBeGreaterThan(0.5);
+    expect(minPelvisFloor).toBeGreaterThan(0.12);
   });
 });

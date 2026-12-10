@@ -5,8 +5,7 @@
  * Owns keyboard shortcuts (consolidated here) and arrow-key navigation.
  */
 
-import { SHOW_12, SHOW_13 } from './release';
-import type { FilterId } from '../engine/filters/filters';
+import { SHOW_12 } from './release';
 import { ART_STYLES, STYLE_INFO } from './catalog';
 import type { Controller } from './controller';
 import type { Platform } from './platform';
@@ -297,10 +296,10 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
       else if (lower === 'c') ctl.cycleCameraPreset();
       else if (lower === 'p') { ctl.setShowFps(!s.showFps); toast(s.showFps ? 'fps on' : 'fps off', { ms: 900 }); }
       else if (lower === 'g' && SHOW_12) {
-        const order: FilterId[] = ['none', 'glyph', 'reeded', ...(SHOW_13 ? ['kaleido' as const] : [])];
+        const order = ['none', 'glyph', 'reeded'] as const;
         const nx = order[(order.indexOf(s.filter.id) + 1) % order.length];
         ctl.setFilter({ id: nx });
-        toast(nx === 'none' ? 'no filter' : nx === 'glyph' ? 'glyph' : nx === 'kaleido' ? 'kaleido' : 'reeded glass', { ms: 1000 });
+        toast(nx === 'none' ? 'no filter' : nx === 'glyph' ? 'glyph' : 'reeded glass', { ms: 1000 });
       }
       else if (/^[1-9]$/.test(k)) ctl.setPalette(Number(k) - 1);
       else if (k === '0') ctl.setPalette(9);

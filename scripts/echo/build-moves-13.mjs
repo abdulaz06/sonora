@@ -21,6 +21,8 @@ const BAR = 4;
  * repeating phrase, so a fixed length keeps moves comparable). Mixamo: the whole (tiled) clip, at least 1 bar. */
 const MIN_BEATS = 8, MIN_S = 4, MAX_S = 40, DD_BEATS = 16, MX_MAX_S = 24;
 const DRIFT_M = 0.9, DRIFT_V = 0.35;
+/** Hype moves (uprocks) step in and out fast by nature: same distance cap, a faster sway allowed. */
+const DRIFT_V_HYPE = 0.7;
 /** Standouts may travel (a moonwalk): kept to at most this far from where they start, then the leash brings them back. */
 const STANDOUT_TRAVEL = 2.8;
 const JERK_X = 20;
@@ -31,6 +33,9 @@ const DD_MAX = 26, DD_PER_DANCER = 4, DD_PER_TAKE = 1;
 const CONNECTORS = 4, CONNECTOR_BEATS = 8;
 /** A pose is held this many beats (at its own 0.5 s beat), breathing. */
 const POSE_BEATS = 8;
+/** Floor work (Review 1, D116): a phrase may go down to the floor briefly: each stretch on the floor at most FLOOR_RUN_S,
+ * at most FLOOR_SHARE of the phrase, standing for its first and last beat (joins only happen standing). */
+const FLOOR_RUN_S = 2.0, FLOOR_SHARE = 0.35, FLOOR_MIN = 0.03;
 /** CMU trials and their vibe (1.2.2's table; 141_12, the twist, is still a candidate: the goofy score removes it). */
 const CMU_VIBE = {
   '05_02': 'contemporary', '05_03': 'ballet', '05_04': 'contemporary', '05_05': 'ballet', '05_06': 'ballet', '05_07': 'ballet',
@@ -160,7 +165,51 @@ function segment(c, nJ, src, info) {
     }
     f = g;
   }
-  return { phrases: out, rejected, counts };
+  // Second pass: stretches broken only by jumps, partners or glitches (the floor allowed), as whole bars, trimmed to
+  // stand for a beat at each end; kept when they hold some floor work within the limits.
+  const floor = new Uint8Array(F);
+  for (let f = 0; f < F; f++) floor[f] = fl.low[f] || fl.ground[f] ? 1 : 0;
+  const hard = new Uint8Array(F), hw = new Uint8Array(F);
+  for (let f = 0; f < F; f++) hard[f] = fl.air[f] || (info.partner ? info.partner[f] === 1 : 0) || jk[f] > JERK_X * med ? 1 : 0;
+  for (let f = 0; f < F; f++) if (hard[f]) for (let k = Math.max(0, f - M); k <= Math.min(F - 1, f + M); k++) hw[k] = 1;
+  const beatHasFloor = (b) => { const a = Math.max(0, Math.round((first + (b - 0.5) * period) * fps)), z = Math.min(F, Math.round((first + (b + 0.5) * period) * fps)); for (let f = a; f < z; f++) if (floor[f]) return true; return a >= z; };
+  const floorPh = [];
+  for (let f = 0; f < F;) {
+    if (hw[f]) { f++; continue; }
+    let g = f;
+    while (g < F && !hw[g]) g++;
+    let b = Math.ceil((f / fps + period / 2 - first) / period);
+    let e = Math.floor((g / fps - period / 2 - first) / period);
+    while (b < e && beatHasFloor(b)) b++;
+    while (e > b && beatHasFloor(e - 1)) e--;
+    const maxBeats = Math.floor((src === 'mixamo' ? MX_MAX_S : MAX_S) / period);
+    let span = src === 'deepdance' ? DD_BEATS : Math.min(e - b, maxBeats) - (Math.min(e - b, maxBeats) % BAR);
+    // Whole bars that end standing: shorten bar by bar until the last beat is off the floor.
+    if (src !== 'deepdance') while (span >= BAR && beatHasFloor(b + span - 1)) span -= BAR;
+    for (let b0 = b; span >= BAR && b0 + span <= e; b0 += span) {
+      if (beatHasFloor(b0) || beatHasFloor(b0 + span - 1)) continue;
+      const t0 = first + b0 * period - period / 2, t1 = first + (b0 + span) * period + period / 2;
+      const f0 = Math.max(0, Math.round(t0 * fps)), f1 = Math.min(F, Math.round(t1 * fps));
+      let n = 0, run = 0, longest = 0;
+      for (let k = f0; k < f1; k++) { if (floor[k]) { n++; run++; longest = Math.max(longest, run); } else run = 0; }
+      const share = n / Math.max(1, f1 - f0);
+      if (share < FLOOR_MIN) continue;
+      if (longest / fps > FLOOR_RUN_S || share > FLOOR_SHARE) { rej('floor-long'); continue; }
+      // Floor half-beats (the planner never leaves or enters a move on one): halves from the phrase's first beat.
+      const ph0First = first + b0 * period - f0 / fps, halves = [];
+      for (let h = 0; h <= span * 2; h++) {
+        const tc = f0 / fps + ph0First + (h / 2) * period, a = Math.max(0, Math.round((tc - period / 2) * fps)), z = Math.min(F, Math.round((tc + period / 2) * fps));
+        for (let k = a; k < z; k++) if (floor[k]) { halves.push(h); break; }
+      }
+      floorPh.push({ f0, f1, beats: span, first: ph0First, floor: { share: +share.toFixed(3), longest: +(longest / fps).toFixed(2), halves } });
+      if (src === 'deepdance') continue;
+      break;
+    }
+    f = g;
+  }
+  // A floor phrase replaces the standing phrases it overlaps (the same material, more of it).
+  const kept = out.filter((a) => !floorPh.some((x) => a.f0 < x.f1 && x.f0 < a.f1));
+  return { phrases: [...kept, ...floorPh], rejected, counts };
 }
 
 /** Measure a phrase and decide; returns a candidate or a reason. */
@@ -170,9 +219,11 @@ function judge(c, nJ, src, info, ph, name) {
   const g = kind === 'pose' ? { score: goofyScore(goofyFeatures(c, nJ, f0, f1), name), g: goofyFeatures(c, nJ, f0, f1) } : goofyOf(c, nJ, f0, f1, name);
   const why = [];
   if (kind === 'standout') { if (dr.fromStart > STANDOUT_TRAVEL) why.push(`travel ${dr.fromStart.toFixed(2)} m`); }
-  else if (kind !== 'pose' && (dr.far > DRIFT_M || dr.speed > DRIFT_V)) why.push(`drift ${dr.far.toFixed(2)} m / ${dr.speed.toFixed(2)} m/s`);
+  else if (kind !== 'pose' && (dr.far > DRIFT_M || dr.speed > (kind === 'hype' ? DRIFT_V_HYPE : DRIFT_V))) why.push(`drift ${dr.far.toFixed(2)} m / ${dr.speed.toFixed(2)} m/s`);
   if (kind !== 'pose' && (en < MIN_ENERGY || rg < MIN_RANGE)) why.push('still');
-  if (g.score > GOOFY_CUT) why.push(`goofy ${g.score.toFixed(2)}`);
+  // Goofy cuts the open datasets only: the Mixamo moves were picked by hand (Review 1), and floor phrases score as
+  // "low" by nature (their limits are the floor rules instead).
+  if (g.score > GOOFY_CUT && src !== 'mixamo' && !ph.floor) why.push(`goofy ${g.score.toFixed(2)}`);
   const tags = {
     energy: +en.toFixed(3), range: +rg.toFixed(3),
     bounce: +g.g.bobRms.toFixed(4), smooth: +g.g.flow.toFixed(3), sharp: +g.g.jerkRatio.toFixed(2),
@@ -235,7 +286,7 @@ function run(src, binFile, jsonFile, infoOf) {
       const ph = info.kind === 'standout' ? trimTravel(c, m.joints, ph0) : ph0;
       const name = `${info.prefix}-${String.fromCharCode(97 + k)}`;
       const j = judge(c, m.joints, src, info, ph, `${name} ${info.title ?? ''}`);
-      const cand = { name, src, vibe: info.vibe, kind: info.kind ?? 'dance', trial: c.name, subject: info.subject, take: c.name, t0: +(ph.f0 / c.fps).toFixed(2), t1: +(ph.f1 / c.fps).toFixed(2), beats: ph.beats, period: c.period, goofy: j.goofy, tags: j.tags, g: j.g, ok: !j.why.length, why: j.why,
+      const cand = { name, src, vibe: info.vibe, kind: info.kind ?? 'dance', trial: c.name, subject: info.subject, take: c.name, t0: +(ph.f0 / c.fps).toFixed(2), t1: +(ph.f1 / c.fps).toFixed(2), beats: ph.beats, period: c.period, goofy: j.goofy, tags: j.tags, g: j.g, ok: !j.why.length, why: j.why, floor: ph.floor,
         clip: info.kind === 'pose' ? { name, ...poseClip(c, m.joints) } : { name, fps: c.fps, frames: ph.f1 - ph.f0, period: c.period, first: ph.first, data: c.data.slice(ph.f0 * m.joints * 3, ph.f1 * m.joints * 3) } };
       all.push(cand);
       if (cand.ok) kept++; else for (const w of j.why) why[w.split(' ')[0]] = (why[w.split(' ')[0]] ?? 0) + 1;
@@ -245,6 +296,8 @@ function run(src, binFile, jsonFile, infoOf) {
   return m;
 }
 const cmu = run('cmu', V + 'cmu.bin', V + 'cmu.json', (t) => { const v = cmuVibe(t); return v && { vibe: v, prefix: `${v}-${t}`, title: CMU_TITLE[t], subject: 'cmu' + t.split('_')[0], kind: 'dance' }; });
+// 1.2.1's breakdance (90_28) comes back for its standing-to-floor-and-up phrases (Review 1: brief floor work is fine).
+run('cmu', V + 'cmu-removed.bin', V + 'cmu-removed.json', (t) => (t === '90_28' ? { vibe: 'grooves', prefix: 'breakdance-90_28', title: 'breakdance', subject: 'cmu90', kind: 'dance' } : null));
 run('deepdance', V + 'deepdance.bin', V + 'deepdance.json', (t, s) => ({ vibe: 'contemporary', prefix: t, subject: s.subject, kind: 'dance' }));
 const mx = run('mixamo', V + 'mixamo.bin', V + 'mixamo.json', (t, s) => ({ vibe: s.vibe === 'pose' ? 'contemporary' : s.vibe, prefix: t, title: s.file, subject: 'mixamo', kind: s.kind === 'groove' ? 'groove' : s.kind }));
 
@@ -272,7 +325,7 @@ const conn = dd.filter((x) => !ddSet.includes(x) && x.tags.upright > 0.95 && x.g
 const mxSet = pass.filter((x) => x.src === 'mixamo');
 const openSet = [...cmuSet, ...ddSet, ...conn];
 
-const metaOf = (x) => ({ name: x.name, src: x.src, vibe: x.vibe, kind: x.kind, source: x.trial, t0: x.t0, t1: x.t1, beats: x.beats, goofy: x.goofy, tags: x.tags });
+const metaOf = (x) => ({ name: x.name, src: x.src, vibe: x.vibe, kind: x.kind, source: x.trial, t0: x.t0, t1: x.t1, beats: x.beats, goofy: x.goofy, tags: x.tags, ...(x.floor ? { floor: x.floor.halves, floorShare: x.floor.share } : {}) });
 function write(file, set, base) {
   const moves = { version: 2, joints: base.joints, bones: base.bones, clips: set.map((x) => x.clip) };
   const body = writeMoves(moves);
@@ -292,7 +345,7 @@ const tally = (set) => set.reduce((t, x) => { const k = `${x.vibe}/${x.kind}`; t
 const rejectedMx = all.filter((x) => x.src === 'mixamo' && !x.ok).map((x) => ({ name: x.name, file: x.trial, why: x.why, goofy: x.goofy }));
 writeFileSync(report, JSON.stringify({
   open: openSet.map(metaOf), private: mxSet.map(metaOf), rejectedMixamo: rejectedMx, sources: log,
-  candidates: all.map((x) => ({ name: x.name, src: x.src, ok: x.ok, why: x.why, goofy: x.goofy, quality: x.src === 'deepdance' ? +quality(x).toFixed(3) : undefined, picked: openSet.includes(x) || mxSet.includes(x), t0: x.t0, t1: x.t1, beats: x.beats, kind: x.kind, vibe: x.vibe, tags: x.tags })),
+  candidates: all.map((x) => ({ name: x.name, src: x.src, ok: x.ok, floor: x.floor, why: x.why, goofy: x.goofy, quality: x.src === 'deepdance' ? +quality(x).toFixed(3) : undefined, picked: openSet.includes(x) || mxSet.includes(x), t0: x.t0, t1: x.t1, beats: x.beats, kind: x.kind, vibe: x.vibe, tags: x.tags })),
 }, null, 1));
 console.log(`open: ${openSet.length} moves (${(openBytes / 1048576).toFixed(2)} MB) ${JSON.stringify(tally(openSet))}`);
 console.log(`private: ${mxSet.length} moves (${(privBytes / 1048576).toFixed(2)} MB) ${JSON.stringify(tally(mxSet))}`);

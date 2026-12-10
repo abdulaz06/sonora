@@ -3,7 +3,8 @@
 //   node scripts/proto13.mjs <id> <style> <look> <song> <start> <secs> [stillAt]
 // <song>: a WAV under local-media/songs/_cache (name without .wav) or a test track name.
 // Writes verify/review-1.3a/<id>-clip.mp4 (960×540, 30 fps, the song's audio) and <id>-916.jpg (9:16 at stillAt).
-// Env: P13_QUERY (extra page query), P13_FILTER (filter=...), P13_OPTS (JSON style options).
+// Env: P13_QUERY (extra page query), P13_FILTER (filter=...), P13_OPTS (JSON style options), P13_SIZE (WxH, default
+// 960x540), P13_QUALITY (low / medium / high, default medium), P13_OUT (output folder).
 import { chromium } from 'playwright';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -11,7 +12,8 @@ import { join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 
 const [id, style, look, song, startS, secsS, stillS] = process.argv.slice(2);
-const OUT = 'verify/review-1.3a';
+const OUT = process.env.P13_OUT || 'verify/review-1.3a';
+const [CW, CH] = (process.env.P13_SIZE || '960x540').split('x').map(Number);
 const start = Number(startS), secs = Number(secsS), stillAt = Number(stillS ?? start + secs * 0.6);
 const PORT = process.env.SONORA_HARNESS_PORT || 5207;
 const scratch = join(process.env.TEMP || '/tmp', `sonora-p13-${id}`);
@@ -25,7 +27,7 @@ async function page(b, W, H) {
   p.on('pageerror', (e) => console.log('  [page exception]', e.message.slice(0, 300)));
   await p.goto(`http://localhost:${PORT}/web.html?harness=1${process.env.P13_FILTER ? `&filter=${process.env.P13_FILTER}` : ''}${process.env.P13_QUERY ? `&${process.env.P13_QUERY}` : ''}`);
   await p.waitForFunction(() => window.__sonora?.ready === true);
-  await p.evaluate((c) => window.__sonora.configure(c), { style, variant: look, quality: 'medium', palette: Number(process.env.P13_PALETTE ?? 0), drift: false, options: process.env.P13_OPTS ? JSON.parse(process.env.P13_OPTS) : undefined });
+  await p.evaluate((c) => window.__sonora.configure(c), { style, variant: look, quality: process.env.P13_QUALITY || 'medium', palette: Number(process.env.P13_PALETTE ?? 0), drift: false, options: process.env.P13_OPTS ? JSON.parse(process.env.P13_OPTS) : undefined });
   if (songWav) await p.evaluate((u) => window.__sonora.loadTrackUrl(u), `/${songWav}`); else await p.evaluate((n) => window.__sonora.loadTrack(n), song);
   return p;
 }
@@ -40,7 +42,7 @@ try {
   const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   // Clip.
   rmSync(scratch, { recursive: true, force: true }); mkdirSync(scratch, { recursive: true });
-  let p = await page(b, 960, 540);
+  let p = await page(b, CW, CH);
   await seek(p, start);
   const n = Math.round(secs * FPS);
   for (let f = 0; f < n; f++) {
@@ -52,7 +54,7 @@ try {
   spawnSync(ffmpegPath, ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(scratch, 'f%05d.jpg'), '-ss', String(start), '-t', String(secs), '-i', audio,
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', join(OUT, `${id}-clip.mp4`)], { stdio: 'inherit' });
   // 9:16 still.
-  p = await page(b, 540, 960);
+  p = await page(b, Math.round(CH * 9 / 16) * 2 > 1200 ? 608 : 540, Math.round(CH * 9 / 16) * 2 > 1200 ? 1080 : 960);
   await seek(p, stillAt);
   const url = await p.evaluate(() => window.__sonora.snapshot('image/jpeg', 0.92));
   writeFileSync(join(OUT, `${id}-916.jpg`), Buffer.from(url.split(',')[1], 'base64'));

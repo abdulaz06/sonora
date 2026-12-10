@@ -1,0 +1,147 @@
+/**
+ * Camera director (1.3, D116): free "action cams" for any 3D style.
+ *
+ * A style gives a set of shots. A shot is a camera path that loops on its own (an orbit, a skim along a ring, a dive
+ * and pull-out), a function of its own clock. The director plays one shot, holds it for a while (longer when the
+ * music is calm), then blends into the next over a few seconds: both shots keep moving during the blend, the eye
+ * travels round a pivot (spherical blend: radius on a log scale, direction slerped) so it never cuts through the
+ * subject, the target and lens ease across. A drop switches to a "hero" shot right away (a faster blend); a
+ * breakdown prefers calm shots. Beats add a small roll and lens punch on top.
+ */
+import type { Vec3 } from '../../engine/math';
+
+export interface Cam { eye: Vec3; target: Vec3; /** Roll round the view axis (rad). */ roll: number; /** Vertical field of view (rad). */ fov: number }
+
+export interface Shot {
+  name: string;
+  /** Where the camera is `t` seconds into the shot (it loops by itself). `e` is the music (energy 0..1). */
+  at(t: number, e: number): Cam;
+  /** Hold range (s); the director picks within it (shorter with energy). */
+  hold?: [number, number];
+  /** Played on a drop. */
+  hero?: boolean;
+  /** Preferred in a breakdown / intro. */
+  calm?: boolean;
+}
+
+export interface DirectorMusic { dt: number; energy: number; kick: number; drop: boolean; breakdown: boolean; calm: number }
+
+const smoother = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10); };
+
+export class Director {
+  private cur = 0;
+  private next = -1;
+  private tCur = 0;
+  private tNext = 0;
+  private held = 0;
+  private hold = 12;
+  private blend = 0;
+  private blendDur = 4;
+  private roll = 0;
+  private punch = 0;
+  private recent: number[] = [];
+  /** Pin one shot (the review page's shot strips); null = directed. */
+  pinned: number | null = null;
+
+  constructor(readonly shots: Shot[], private readonly rand: () => number, private readonly pivot: Vec3 = [0, 0, 0],
+    private readonly opts: { blend?: number; heroBlend?: number } = {}) {
+    this.cur = Math.floor(rand() * shots.length);
+    this.tCur = rand() * 20;
+    this.hold = this.pickHold(0.5);
+  }
+
+  get shotName(): string { return this.shots[this.cur].name + (this.next >= 0 ? ` → ${this.shots[this.next].name}` : ''); }
+
+  private pickHold(e: number): number {
+    const [a, b] = this.shots[this.cur].hold ?? [10, 18];
+    return (a + (b - a) * this.rand()) * (1.25 - 0.5 * e);
+  }
+
+  private choose(m: DirectorMusic): number {
+    const n = this.shots.length;
+    const ok = (i: number): boolean => i !== this.cur && !this.recent.slice(-Math.min(2, n - 2)).includes(i);
+    let pool = [...Array(n).keys()].filter(ok);
+    if (m.drop) { const h = pool.filter((i) => this.shots[i].hero); if (h.length) pool = h; }
+    else if (m.calm > 0.6) { const c = pool.filter((i) => this.shots[i].calm); if (c.length) pool = c; }
+    else { const nh = pool.filter((i) => !this.shots[i].hero); if (nh.length) pool = nh; }
+    if (!pool.length) pool = [...Array(n).keys()].filter((i) => i !== this.cur);
+    return pool.length ? pool[Math.floor(this.rand() * pool.length)] : this.cur;
+  }
+
+  private start(i: number, dur: number): void {
+    if (i === this.cur) return;
+    this.next = i; this.tNext = this.rand() * 8; this.blend = 0; this.blendDur = dur;
+  }
+
+  update(m: DirectorMusic): Cam {
+    const dt = m.dt;
+    this.tCur += dt;
+    this.held += dt;
+    if (this.pinned !== null) {
+      if (this.pinned !== this.cur) { this.cur = this.pinned; this.next = -1; this.tCur = 0; }
+    } else if (this.next < 0) {
+      if (m.drop && !this.shots[this.cur].hero) this.start(this.choose(m), this.opts.heroBlend ?? 1.6);
+      else if (this.held > this.hold) this.start(this.choose(m), this.opts.blend ?? 4.5);
+    }
+    let cam = this.shots[this.cur].at(this.tCur, m.energy);
+    if (this.next >= 0) {
+      this.tNext += dt;
+      this.blend += dt / this.blendDur;
+      const b = this.shots[this.next].at(this.tNext, m.energy);
+      if (this.blend >= 1) {
+        this.recent.push(this.cur); if (this.recent.length > 6) this.recent.shift();
+        this.cur = this.next; this.tCur = this.tNext; this.next = -1; this.held = 0; this.hold = this.pickHold(m.energy);
+        cam = b;
+      } else cam = blendCams(cam, b, smoother(this.blend), this.pivot);
+    }
+    // Beat feel: a little roll that alternates per kick, and a lens punch.
+    if (m.kick > 0.6) this.punch = Math.max(this.punch, m.kick);
+    this.punch *= Math.exp(-dt / 0.18);
+    this.roll += (0 - this.roll) * (1 - Math.exp(-dt / 0.4));
+    return { eye: cam.eye, target: cam.target, roll: cam.roll + this.roll, fov: cam.fov * (1 + 0.035 * this.punch) };
+  }
+}
+
+/** Blend two cameras: the eye in spherical coordinates round `pivot` (never through it), the rest linearly. */
+export function blendCams(a: Cam, b: Cam, k: number, pivot: Vec3): Cam {
+  const da: Vec3 = [a.eye[0] - pivot[0], a.eye[1] - pivot[1], a.eye[2] - pivot[2]];
+  const db: Vec3 = [b.eye[0] - pivot[0], b.eye[1] - pivot[1], b.eye[2] - pivot[2]];
+  const ra = Math.hypot(...da) || 1e-6, rb = Math.hypot(...db) || 1e-6;
+  const ua = da.map((x) => x / ra) as Vec3, ub = db.map((x) => x / rb) as Vec3;
+  const dot = Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1] + ua[2] * ub[2]));
+  const om = Math.acos(dot);
+  let u: Vec3;
+  if (om < 1e-3) u = [ua[0] + (ub[0] - ua[0]) * k, ua[1] + (ub[1] - ua[1]) * k, ua[2] + (ub[2] - ua[2]) * k];
+  else if (om > Math.PI - 1e-3) {
+    // Opposite sides: go over the top (+y), not through the pivot.
+    const s = Math.sin(k * Math.PI);
+    u = [ua[0] * (1 - k) + ub[0] * k, ua[1] * (1 - k) + ub[1] * k + s, ua[2] * (1 - k) + ub[2] * k];
+  } else {
+    const sa = Math.sin((1 - k) * om) / Math.sin(om), sb = Math.sin(k * om) / Math.sin(om);
+    u = [ua[0] * sa + ub[0] * sb, ua[1] * sa + ub[1] * sb, ua[2] * sa + ub[2] * sb];
+  }
+  const ul = Math.hypot(...u) || 1;
+  const r = Math.exp(Math.log(ra) + (Math.log(rb) - Math.log(ra)) * k);
+  const L = (x: number, y: number): number => x + (y - x) * k;
+  return {
+    eye: [pivot[0] + (u[0] / ul) * r, pivot[1] + (u[1] / ul) * r, pivot[2] + (u[2] / ul) * r],
+    target: [L(a.target[0], b.target[0]), L(a.target[1], b.target[1]), L(a.target[2], b.target[2])],
+    roll: L(a.roll, b.roll), fov: L(a.fov, b.fov),
+  };
+}
+
+/** Camera basis for a ray-traced style: forward, right, up (with roll). */
+export function camBasis(c: Cam): { fwd: Vec3; right: Vec3; up: Vec3 } {
+  const f: Vec3 = [c.target[0] - c.eye[0], c.target[1] - c.eye[1], c.target[2] - c.eye[2]];
+  const fl = Math.hypot(...f) || 1;
+  const fwd = f.map((x) => x / fl) as Vec3;
+  let wup: Vec3 = [0, 1, 0];
+  if (Math.abs(fwd[1]) > 0.995) wup = [0, 0, 1];
+  let r: Vec3 = [fwd[1] * wup[2] - fwd[2] * wup[1], fwd[2] * wup[0] - fwd[0] * wup[2], fwd[0] * wup[1] - fwd[1] * wup[0]];
+  const rl = Math.hypot(...r) || 1; r = r.map((x) => x / rl) as Vec3;
+  let u: Vec3 = [r[1] * fwd[2] - r[2] * fwd[1], r[2] * fwd[0] - r[0] * fwd[2], r[0] * fwd[1] - r[1] * fwd[0]];
+  const cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+  const right: Vec3 = [r[0] * cr + u[0] * sr, r[1] * cr + u[1] * sr, r[2] * cr + u[2] * sr];
+  u = [u[0] * cr - r[0] * sr, u[1] * cr - r[1] * sr, u[2] * cr - r[2] * sr];
+  return { fwd, right, up: u };
+}

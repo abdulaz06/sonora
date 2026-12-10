@@ -137,7 +137,6 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
   ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
   meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
   monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
-  laser: { id: 'laser', label: 'Laser', line: 'Prototype.', more: 'Prototype.', suits: '', looks: [] },
   aura: {
     id: 'aura', label: 'Aura', line: 'The original rings, particles and glow from sonora 0.1.', more: 'Classic.', suits: 'nostalgia',
     looks: [],

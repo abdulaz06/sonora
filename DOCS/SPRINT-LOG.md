@@ -8,6 +8,24 @@
 - **Prototypes:** Cosmos Nebula / Horizon, Ferro, Meadow, Monolith, Laser, Echo Silk / Smoke, the Kaleido filter. All within the Mac budget (D112) and all pass flicker (Laser after a fix, D114). Kaleido is fine over every style except Silk's own known inversion (D68). Weak spots: Echo under Kaleido shows 9/23 kicks; Horizon's kick pulse is small. No extra ideas this round.
 - **Needs Abdul:** the `PRIVATE_ASSETS_TOKEN` secret (a fine-grained, read-only token for `abdulaz06/sonora-private-assets`; steps on the page). The private repo exists and holds `echo/moves-mx.bin`; until the secret is set, release builds dance the open set.
 
+### Review 1 outcome (Abdul, 2026-12-10) and Part C plan
+- **Direction:** quality first. The Mac budget (D112) no longer caps design: target 60 fps at High on this PC, research optimisation and add more quality presets than Low / Medium / High / Auto; styles that don't fit the Mac stay out of the Mac release (D115).
+- **Every style gets action cams:** free cameras that fly close through its world, loop and blend between modes (as Ink / Silk Depth), exaggerated scale and distortion; Voyage too, closer.
+- **Echo:** keep the Mixamo moves rejected only as goofy (Abdul picked them by hand); allow brief floor work (the breakdance), never stuck down there; Silk / Smoke echoes lose their skeleton dots: glowy bodies.
+- **Prototypes:** Horizon loved (more extraordinary, mind-blowing textures, close cams); Nebula rebuilt from real Hubble / Webb images in depth layers with real reactivity (not Ink-like flowing dye); Ferro yes (more reactivity, a bigger world, HD textures, cams); Meadow and Monolith missed the references (rebuild: Meadow photo-real 2.5D with the radial breathing warp; Monolith a hyper-real descent through a kitbashed megastructure); Laser and Kaleido scrapped (removed); the smoke-mass reel becomes a new standalone style, Fibre.
+- **Assets:** real imagery may add up to ~300 MB (CC0 Poly Haven / ambientCG; NASA public domain; ESA / Webb / Hubble CC BY 4.0, credited).
+- **Reviews in batches:** 1) Echo fixes, Horizon + action cams, Nebula; 2) Monolith, Meadow; 3) Ferro, Fibre, quality presets.
+
+### Part C batch 1
+- [x] Laser and Kaleido removed
+- [x] Echo: Mixamo moves rejected only for goofy restored (private 32 → 56); brief floor work (≤ 2 s down, ≤ 35%, never joined on the floor, once per 75 s); transition test (82,416 joins) and variety gate re-run, both pass; private repo updated
+- [x] Echo Silk / Smoke: echoes as glowing bodies, no skeleton dots (soft capsules, MAX-blended: D116)
+- [x] Camera director: looping action cams per style that blend into each other (`shared/director.ts`; Horizon and Nebula use it, the rest follow in later batches)
+- [x] Horizon: ray traced through curved space, high-detail disk, ESO Milky Way lensed, six close shots (orbit, ring-skim, photon-dive, top-down, edge-close, slingshot)
+- [x] Nebula: Webb Cosmic Cliffs, Webb Tarantula, Hubble Pillars split into gas / depth / stars; emission lines, shock fronts, protostar flares, jets, light echo; five fly-in shots
+- [x] Batch 1 review page (`node scripts/review-13b.mjs` → `verify/review-1.3b/`, local only), gates all pass, committed, pushed, stop
+- [ ] Before the merge: keep unreleased prototype assets (cosmos images, ~30 MB) out of the site deploy (D116)
+
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)
 - [x] `main` fast-forwarded to `origin/main` (1.2.2), branch `styles-1.3` cut from it

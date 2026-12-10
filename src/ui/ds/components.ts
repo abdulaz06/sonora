@@ -195,7 +195,7 @@ export function keyList(rows: [string[], string][]): HTMLDivElement {
 export interface Meter { el: HTMLDivElement; set(level: number): void }
 export function meter(segments = 18): Meter {
   const bars = Array.from({ length: segments }, () => h('i'));
-  const el = h('div', { class: 's-meter', role: 'meter', 'aria-label': 'audio level', 'aria-valuemin': 0, 'aria-valuemax': 1 }, ...bars);
+  const el = h('div', { class: 's-meter', role: 'meter', 'aria-label': 'audio level', 'aria-valuemin': 0, 'aria-valuemax': 1, 'aria-valuenow': 0 }, ...bars);
   let last = -1;
   return {
     el,
@@ -203,6 +203,7 @@ export function meter(segments = 18): Meter {
       const n = Math.round(Math.max(0, Math.min(1, level)) * segments);
       if (n === last) return;
       last = n;
+      el.setAttribute('aria-valuenow', (n / segments).toFixed(2));
       bars.forEach((b, i) => b.classList.toggle('on', i < n));
     },
   };

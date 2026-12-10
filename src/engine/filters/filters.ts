@@ -22,10 +22,8 @@ import fullscreenVert from '../shaders/fullscreen.vert?raw';
 import cellsFrag from './shaders/glyph-cells.frag?raw';
 import drawFrag from './shaders/glyph-draw.frag?raw';
 import reededFrag from './shaders/reeded.frag?raw';
-import kaleidoFrag from './shaders/kaleido.frag?raw';
 
-/** 'kaleido' is a 1.3 prototype (behind SHOW_13: settings.ts only accepts it there). */
-export type FilterId = 'none' | 'glyph' | 'reeded' | 'kaleido';
+export type FilterId = 'none' | 'glyph' | 'reeded';
 export type GlyphSize = 'small' | 'medium' | 'large';
 export type FluteAngle = 'vertical' | 'angled' | 'radial';
 
@@ -35,13 +33,9 @@ export interface FilterSettings {
   /** Rib width, 0 (very fine: the default and the narrowest) to 1 (wide). */
   fluteWidth: number;
   fluteAngle: FluteAngle;
-  /** Kaleido: mirrored wedges (2, 4, 6 or 8). */
-  kaleidoWays?: number;
 }
 
-export const DEFAULT_FILTER: FilterSettings = { id: 'none', glyphSize: 'medium', fluteWidth: 0, fluteAngle: 'radial', kaleidoWays: 6 };
-/** Kaleido: the centre wanders this far from the middle (share of the short side) and this fast (rad/s); wedges turn at KALEIDO_TURN. */
-const KALEIDO_DRIFT = 0.12, KALEIDO_RATE = 0.05, KALEIDO_TURN = 0.03;
+export const DEFAULT_FILTER: FilterSettings = { id: 'none', glyphSize: 'medium', fluteWidth: 0, fluteAngle: 'radial' };
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Character cell height (px) at 1080 px on the frame's short side; width = height × GLYPH_ASPECT. */
@@ -111,16 +105,14 @@ export interface FilterFrame {
   light: boolean;
   /** Bass-hit envelope (0–1): Glyph's characters answer each kick on the hit frame. */
   pulse: number;
-  /** Seconds (the renderer's clock: exports stay deterministic). */
-  time?: number;
 }
 
 export class FilterPass {
   private gl: WebGL2RenderingContext;
   private quadVAO: WebGLVertexArrayObject;
   private src: Rt | null = null;
-  private progs: { cells: WebGLProgram; draw: WebGLProgram; reeded: WebGLProgram; kaleido: WebGLProgram } | null = null;
-  private u: { cells: U; draw: U; reeded: U; kaleido: U } | null = null;
+  private progs: { cells: WebGLProgram; draw: WebGLProgram; reeded: WebGLProgram } | null = null;
+  private u: { cells: U; draw: U; reeded: U } | null = null;
   private cells: [Rt, Rt] | null = null;
   private cellsReset = true;
   private atlasTex: WebGLTexture | null = null;
@@ -136,7 +128,7 @@ export class FilterPass {
   /** Whether this filter draws now (the glyph atlas may still be loading). */
   active(f: FilterSettings): boolean {
     if (f.id === 'glyph') return glyphAtlas() !== null;
-    return f.id === 'reeded' || f.id === 'kaleido';
+    return f.id === 'reeded';
   }
 
   /** The target the composite draws into while a filter is on (output size). */
@@ -155,13 +147,11 @@ export class FilterPass {
     const cells = buildProgram(gl, fullscreenVert, cellsFrag);
     const draw = buildProgram(gl, fullscreenVert, drawFrag);
     const reeded = buildProgram(gl, fullscreenVert, reededFrag);
-    const kaleido = buildProgram(gl, fullscreenVert, kaleidoFrag);
-    this.progs = { cells, draw, reeded, kaleido };
+    this.progs = { cells, draw, reeded };
     this.u = {
       cells: locs(gl, cells, ['u_src', 'u_prev', 'u_cell', 'u_res', 'u_levels', 'u_light', 'u_reset', 'u_hyst', 'u_edge']),
       draw: locs(gl, draw, ['u_state', 'u_colour', 'u_atlas', 'u_cell', 'u_count', 'u_levels', 'u_cov', 'u_tint', 'u_paper', 'u_light', 'u_fill', 'u_pulse']),
       reeded: locs(gl, reeded, ['u_src', 'u_res', 'u_w', 'u_mode', 'u_angle', 'u_tint', 'u_light']),
-      kaleido: locs(gl, kaleido, ['u_src', 'u_res', 'u_ways', 'u_centre', 'u_turn']),
     };
   }
 
@@ -265,19 +255,6 @@ export class FilterPass {
       gl.uniform1f(U.reeded.u_angle, f.fluteAngle === 'angled' ? FLUTE_ANGLE : 0);
       gl.uniform3fv(U.reeded.u_tint, fr.palette.highlight);
       gl.uniform1f(U.reeded.u_light, fr.light ? 1 : 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    } else if (f.id === 'kaleido') {
-      this.wasGlyph = false;
-      const t = fr.time ?? 0, m = Math.min(W, H) * KALEIDO_DRIFT;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, W, H);
-      gl.useProgram(P.kaleido);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex[0]);
-      gl.uniform1i(U.kaleido.u_src, 0);
-      gl.uniform2f(U.kaleido.u_res, W, H);
-      gl.uniform1f(U.kaleido.u_ways, [2, 4, 6, 8].includes(f.kaleidoWays ?? 6) ? f.kaleidoWays ?? 6 : 6);
-      gl.uniform2f(U.kaleido.u_centre, W / 2 + Math.sin(t * KALEIDO_RATE * 1.3) * m, H / 2 + Math.sin(t * KALEIDO_RATE + 1.7) * m * 0.7);
-      gl.uniform1f(U.kaleido.u_turn, t * KALEIDO_TURN);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
     for (let i = 2; i >= 0; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }

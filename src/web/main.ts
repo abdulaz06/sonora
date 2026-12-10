@@ -182,7 +182,7 @@ async function main(): Promise<void> {
     const fp = params.get('filter');
     if (fp) {
       const [id, a, b] = fp.split(':');
-      const f = parseFilter({ id, glyphSize: a, fluteAngle: a, fluteWidth: b, kaleidoWays: a });
+      const f = parseFilter({ id, glyphSize: a, fluteAngle: a, fluteWidth: b });
       controller.setFilter(f);
       await filtersReady();
     }

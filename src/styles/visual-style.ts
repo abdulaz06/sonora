@@ -29,7 +29,7 @@ import { SHOW_12, SHOW_13 } from '../app/release';
 
 export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo'
   // 1.3 prototypes (behind SHOW_13, harness and dev only until approved)
-  | 'cosmos' | 'ferro' | 'meadow' | 'monolith' | 'laser';
+  | 'cosmos' | 'ferro' | 'meadow' | 'monolith';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -90,7 +90,6 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
   ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
   meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
   monolith: [{ id: 'monolith', label: 'Monolith', lightCapable: false }],
-  laser: [{ id: 'laser', label: 'Laser', lightCapable: false }],
 };
 
 /** A style's own setting, shown as a slider in the settings sheet and the controller (D102). */

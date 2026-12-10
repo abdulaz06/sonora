@@ -142,3 +142,21 @@ Checked and **not used** (1.3):
 Drawn at runtime from the bundled IBM Plex Mono SemiBold
 (`src/assets/fonts/ibm-plex-mono-latin-600-normal.woff2`, SIL Open Font
 License 1.1, already listed with the fonts above); no new file.
+
+## Cosmos imagery, 1.3 (`src/assets/cosmos/`, behind RELEASED_13)
+
+Real space images, resized and processed by `scripts/cosmos/build-nebula.py`
+(Nebula: the stars taken out of the gas and kept as a star list, a depth map
+estimated) or recompressed (Horizon's sky). Sources are downloaded into the
+git-ignored `local-media/space-src/`. All **CC BY 4.0**; credit lines as the
+publishers ask:
+
+| File | Image | Credit |
+|---|---|---|
+| `milkyway.jpg` (6000×3000) | The Milky Way panorama (eso0932a) | ESO/S. Brunier |
+| `neb-cliffs-*` | NIRCam image of the "Cosmic Cliffs" in Carina (weic2205a) | NASA, ESA, CSA, and STScI |
+| `neb-tarantula-*` | Tarantula Nebula, NIRCam (weic2212a) | NASA, ESA, CSA, STScI, Webb ERO Production Team |
+| `neb-pillars-*` | New view of the Pillars of Creation, visible (heic1501a) | NASA, ESA/Hubble and the Hubble Heritage Team |
+
+Each processed file stays under 5 MB (the gas is split into two halves, `-a`
+and `-b`, joined into one texture at load).

@@ -8,6 +8,7 @@ flat in vec2 v_r;
 flat in vec4 v_col;
 uniform float u_glow;
 uniform float u_light;           // paper: coverage only from the core
+uniform float u_soft;            // 1: a glowing body (Silk / Smoke echoes): no hard edge, brightest along the bone
 out vec4 frag;
 void main() {
   vec2 a = v_seg.xy, b = v_seg.zw;
@@ -21,6 +22,13 @@ void main() {
   if (u_light > 0.5) {
     float a = clamp(core * v_col.a + exp(-max(d - r, 0.0) / max(r * 0.8, 1.0)) * v_col.a * 0.12, 0.0, 1.0);
     frag = vec4(v_col.rgb * a, a);
+    return;
+  }
+  if (u_soft > 0.5) {
+    // Gaussian across the limb plus a long tail: a soft body of light, drawn with MAX so joints never stack.
+    float q = d / max(r, 1.0);
+    float k = exp(-q * q * 1.6) * 1.15 + exp(-q * 0.9) * 0.35;
+    frag = vec4(v_col.rgb * k, min(k, 1.0));
     return;
   }
   float k = core + glow * 0.6;

@@ -20,7 +20,8 @@ import { beatsPerClipBeat, type Clip, type Moves, type Tempo, type Transition } 
 export type Vibe13 = 'contemporary' | 'ballet' | 'grooves' | 'latin' | 'swing';
 export type Kind13 = 'dance' | 'groove' | 'slow' | 'hype' | 'standout' | 'pose' | 'connector';
 export interface Tags13 { energy: number; range: number; bounce: number; smooth: number; sharp: number; arms: number; feet: number; upright: number; extension: number; travel: number }
-export interface Meta13 { name: string; src: string; vibe: Vibe13; kind: Kind13; source: string; beats: number; goofy: number; tags: Tags13; mirrorOf?: number }
+/** `floor`: half-beats (from the clip's first beat) where the dancer is down on the floor: never a join point (D116). */
+export interface Meta13 { name: string; src: string; vibe: Vibe13; kind: Kind13; source: string; beats: number; goofy: number; tags: Tags13; mirrorOf?: number; floor?: number[]; floorShare?: number }
 export interface Graph13 { tempos: number[]; blocked: [string, string, number[]][] }
 export interface Moves13 extends Moves { meta: Meta13[]; graph: Graph13 }
 
@@ -169,6 +170,7 @@ interface Plan { exit: number; ci: number; entry: number; cost: number }
 export class Dance13 {
   readonly moves: Moves13;
   private readonly prep: Prep[];
+  private readonly floorHalf: Uint8Array[];
   private readonly nJ: number;
   private readonly rand: () => number;
   clip = -1;
@@ -219,6 +221,12 @@ export class Dance13 {
     this.nJ = moves.joints;
     this.rand = rand;
     this.prep = moves.clips.map((c) => prepare(c, moves.joints));
+    // Floor half-beats (plus one either side) can't be left or entered: a join from the floor would pop the body up.
+    this.floorHalf = moves.clips.map((_, i) => {
+      const m = new Uint8Array(this.prep[i].lastHalf + 2);
+      for (const h of moves.meta[i]?.floor ?? []) for (let k = h - 1; k <= h + 1; k++) if (k >= 0 && k < m.length) m[k] = 1;
+      return m;
+    });
     this.offset = new Float32Array(this.nJ * 3);
     this.offVel = new Float32Array(this.nJ * 3);
     this.out = new Float32Array(this.nJ * 3);
@@ -472,12 +480,16 @@ export class Dance13 {
     const exitPose = new Float32Array(S), exitVel = new Float32Array(S), pose = new Float32Array(S), vel = new Float32Array(S);
     const rateFrom = this.rateOf(from, this.beatSec, this.mul);
     const cands: Plan[] = [];
+    const fromFloor = this.floorHalf[from];
     for (let e = h0; e <= h1; e++) {
+      if (fromFloor[e]) continue;
       const exitC = this.canonAt(from, (cur.first + (e / 2) * cur.period) * cur.fps, rateFrom, exitPose, exitVel);
       for (const ci of pool) {
         const c = this.moves.clips[ci], P = this.prep[ci], rate = this.rateOf(ci, this.beatSec);
         // Same half of the beat on both sides (an exit on a beat enters on a beat): the step stays on the music.
+        const toFloor = this.floorHalf[ci];
         for (let k = e % 2; k <= P.lastHalf - 2 * RUNWAY_BEATS; k += 2) {
+          if (toFloor[k]) continue;
           if (ci === from && (loop ? k >= e - 2 : Math.abs(k - e) < 8)) continue;
           const ct = this.canonAt(ci, (c.first + (k / 2) * c.period) * c.fps, rate, pose, vel);
           let cost = WAIT_COST * (e - h0) * 0.5 + (ct !== exitC ? CONTACT_W : 0);
@@ -496,7 +508,11 @@ export class Dance13 {
     if (!cands.length) return null;
     const best = Math.min(...cands.map((x) => x.cost));
     const good = cands.filter((x) => x.cost <= best * (1 + MATCH_SLACK) + 1e-6);
-    const ageOf = (ci: number): number => { const i = this.recent.lastIndexOf(ci); return i < 0 ? Infinity : this.recent.length - 1 - i; };
+    // Least recently danced, a move and its mirror counting as one (else a move danced twice mirrored looks new).
+    const ageOf = (ci: number): number => {
+      const m = this.mirrorOf(ci), i = Math.max(this.recent.lastIndexOf(ci), m >= 0 ? this.recent.lastIndexOf(m) : -1);
+      return i < 0 ? Infinity : this.recent.length - 1 - i;
+    };
     const oldest = Math.max(...good.map((x) => ageOf(x.ci)));
     const lru = good.filter((x) => ageOf(x.ci) === oldest);
     return lru[Math.floor(this.rand() * lru.length)];
