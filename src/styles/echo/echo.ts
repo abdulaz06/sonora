@@ -135,6 +135,10 @@ const POST_DROP_S = 75;
 type P3 = [number, number, number];
 const FADE_FRAG = `#version 300 es
 precision highp float; uniform vec4 u_color; out vec4 frag; void main() { frag = u_color; }`;
+/** Silk: one ghost body, copied (added) into the figure layer. */
+const COPY_FRAG = `#version 300 es
+precision highp float; uniform sampler2D u_tex; uniform vec2 u_res; out vec4 frag;
+void main() { frag = texture(u_tex, gl_FragCoord.xy / u_res); }`;
 const mixRgb = (a: readonly number[], b: readonly number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 let moves: Moves | null = null;
@@ -157,7 +161,7 @@ const optionDefault = (key: string): number => STYLE_OPTIONS.echo?.find((o) => o
 
 type Formation = 'trio' | 'ring';
 interface Slot { x: number; z: number; turn: number; k: number }
-type Look = 'glow' | 'trace' | Skin | 'silk' | 'smoke';
+type Look = 'glow' | 'trace' | Skin | 'silk';
 
 const smooth01 = (x: number): number => x * x * (3 - 2 * x);
 /** Ease out with a slight overshoot (settles at 1). */
@@ -172,7 +176,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   let glowOpt = optionDefault('glow');
   let moveEvery = REVIEW_EVERY || optionDefault('moveEvery');
   let android: Android | null = null;
-  /** 1.3 prototypes (Silk, Smoke): the particle body. */
+  /** 1.3 (Silk): the particle body. */
   let parts: EchoParticles | null = null;
   let lastChangeT = 0;
   void loadMoves();
@@ -180,6 +184,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   const bodyP = makeProgram(gl, capsuleVert, bodyFrag);
   const disp = makeProgram(gl, fullscreenVert, displayFrag);
   const fade = makeProgram(gl, fullscreenVert, FADE_FRAG);
+  const copyP = makeProgram(gl, fullscreenVert, COPY_FRAG);
   // Instanced capsules (bodies, lines, trails share one buffer in ranges).
   const MAX_INST = 3072;
   const inst = new Float32Array(MAX_INST * 10);
@@ -201,6 +206,10 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
   let trail: Target | null = null;
   let fig: Target | null = null;
   let bodyT: Target | null = null;
+  /** Silk: one ghost body at a time (MAX inside a body, then added: bodies see through each other). */
+  let ghostT: Target | null = null;
+  /** Silk: each ghost body's instance range and screen box (x0, y0, x1, y1). */
+  const ghostSpans: { a: number; b: number; box: [number, number, number, number] }[] = [];
 
   // ── State ──
   let time = 0;
@@ -368,7 +377,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     render(ctx: StyleContext): void {
       const W = ctx.width, H = ctx.height;
       if (!trail || trail.w !== W || trail.h !== H) {
-        deleteTarget(gl, trail); deleteTarget(gl, fig); deleteTarget(gl, bodyT);
+        deleteTarget(gl, trail); deleteTarget(gl, fig); deleteTarget(gl, bodyT); deleteTarget(gl, ghostT); deleteTarget(gl, ghostT); ghostT = null;
         trail = createTarget(gl, W, H, { internal: gl.RGBA16F });
         fig = createTarget(gl, W, H, { internal: gl.RGBA16F });
         bodyT = createTarget(gl, W, H, { internal: gl.RGBA16F });
@@ -448,12 +457,26 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         if (!bones) return;
         for (const [a, b] of bones) { const r = (RADIUS[JOINTS[b]] ?? 0.04) * rScale; push(pts[a], pts[b], r, r * TAPER, col, inten, glow, minR); }
       };
-      /** Silk / Smoke: a soft body of light (soft capsules, MAX-blended): limbs plus a full torso and head. */
-      const softBody = (pts: P3[], col: RGB, inten: number, sc: number): void => {
-        addLines(pts, col, inten, 0.9, sc, 1);
-        push(pts[J.root], pts[J.thorax], 0.16 * sc, 0.17 * sc, col, inten * 0.9, 0.9, 1);
-        push(pts[J.lhipjoint], pts[J.rhipjoint], 0.11 * sc, 0.11 * sc, col, inten * 0.9, 0.9, 1);
-        push(pts[J.upperneck], pts[J.head], 0.1 * sc, 0.11 * sc, col, inten, 0.9, 1);
+      /** Silk's split dancers (echoes, in-sync dancers): see-through light, as Glow's body is, without the bones: a
+       *  wide soft halo that carries the body and a soft (not crisp) inner glow, fuller at the torso and head. Drawn one
+       *  body at a time: MAX inside a body (overlapping limbs never brighten, so no joint dots), then added, so bodies
+       *  see through each other. Records the body's range and screen box for that pass. */
+      const ghostBody = (pts: P3[], col: RGB, inten: number, sc: number): void => {
+        const a = n;
+        // Halo: the body's volume (limbs, and the torso filled in as a body is: FILL, the Trace body's volumes).
+        addLines(pts, col, inten * 0.22, 0.9, 0.95 * sc, 1);
+        for (const [ja, jb, rr] of FILL) push(pts[J[ja]], pts[J[jb]], rr * 1.25 * sc, rr * 1.25 * sc, col, inten * 0.2, 0.9, 1);
+        // Inner glow: soft, a little brighter along the limbs and the chest.
+        addLines(pts, col, inten * 0.36, 0.9, 0.45 * sc, 1);
+        for (const [ja, jb, rr] of FILL) push(pts[J[ja]], pts[J[jb]], rr * 0.6 * sc, rr * 0.6 * sc, col, inten * 0.3, 0.9, 1);
+        if (n <= a) return;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let q = a; q < n; q++) {
+          const o = q * 10, rr = Math.max(inst[o + 4], inst[o + 5]) * 1.95 + 3;
+          x0 = Math.min(x0, inst[o] - rr, inst[o + 2] - rr); x1 = Math.max(x1, inst[o] + rr, inst[o + 2] + rr);
+          y0 = Math.min(y0, inst[o + 1] - rr, inst[o + 3] - rr); y1 = Math.max(y1, inst[o + 1] + rr, inst[o + 3] + rr);
+        }
+        ghostSpans.push({ a, b: n, box: [x0, y0, x1, y1] });
       };
       const addBody = (pts: P3[], strength: number): void => {
         const bones = (moves13 ?? moves)?.bones;
@@ -475,6 +498,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         return hist[0]?.p ?? null;
       };
 
+      ghostSpans.length = 0;
       // 1. Time echoes behind the dancer, fanned out sideways after a drop (oldest first).
       const drop = es.section === 'drop' && es.sinceDrop < DROP_ECHO_S;
       const E = ECHOES[L];
@@ -498,10 +522,11 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         if (vis < 0.01) continue;
         if (isAnd) { ghosts.push({ p, dx: right[0] * side * FAN_SPREAD * fan, dz: right[1] * side * FAN_SPREAD * fan, turn: side * FAN_TURN * fan, k, vis }); continue; }
         const pts = place(p, right[0] * side * FAN_SPREAD * fan, right[1] * side * FAN_SPREAD * fan, side * FAN_TURN * fan, 1);
-        if (look === 'silk' || look === 'smoke') {
-          // A glowing body: a wide dim halo and a bright thin core (drawn with MAX, so they never stack into dots).
-          const ei = vis * (1 - k * 0.6) * (0.4 + 0.6 * fadeIn) * (1 + kick);
-          softBody(pts, mixRgb(ramp(k), pal.highlight, 0.25), 0.5 * ei, 0.95 - 0.2 * k);
+        if (look === 'silk') {
+          // On the dancer (not fanned out) an echo is a faint time trail: stacked there they'd add into a glow that
+          // swamps the particles. Fanned out (a drop) each is a full see-through body.
+          const ei = vis * (1 - k * 0.6) * (0.4 + 0.6 * fadeIn) * (1 + kick) * (0.5 + 0.5 * Math.min(1.3, g)) * (0.22 + 0.78 * clamp01(Math.abs(fan)));
+          ghostBody(pts, mixRgb(ramp(k), pal.highlight, 0.25), 0.75 * ei, 0.95 - 0.15 * k);
         }
         else if (light) addLines(pts, ramp(k), vis * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn), Math.min(1, 0.5 * (1 - 0.75 * k) * (1 + 1.6 * kick)), 0.95 - 0.15 * k);
         else addLines(pts, ramp(k), vis * 0.42 * (1 - k * 0.7) * (0.4 + 0.6 * fadeIn) * (isAnd ? 0.45 + 0.55 * Math.min(1.3, g) : 1), 0.35 * Math.min(1.2, g), 0.38 - 0.12 * k, 1);
@@ -574,24 +599,22 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         return;
       }
 
-      if (look === 'silk' || look === 'smoke') {
-        // ── 1.3 prototypes: a body of light ribbons (Silk) or of smoke (Smoke), particles13.ts. Silk draws into the
-        // smear buffer (the trails make the ribbons); Smoke into the figure layer. Every other dancer (time echoes and
-        // in-sync dancers) is a soft glowing body in the smear buffer: no crisp lines, no joints (Review 1). ──
-        const smoke = look === 'smoke';
+      if (look === 'silk') {
+        // ── 1.3: a body of light ribbons (particles13.ts) drawn into the smear buffer (the trails make the ribbons) and,
+        // crisper, into the figure layer. Every other dancer (time echoes, in-sync dancers) is see-through light
+        // (ghostBody). Batch 1 review: bigger particles that carry the look, the glow under them, not over them. ──
         const bones = (moves13 ?? moves)?.bones ?? [];
         parts ??= new EchoParticles(gl, bones, (b) => RADIUS[JOINTS[b]] ?? 0.04);
-        parts.setup(look, Math.round((smoke ? 3200 : 7000) * (lowQ ? 0.5 : quality.level === 'high' ? 1.3 : 1)), rng);
+        parts.setup(Math.round(7000 * (lowQ ? 0.5 : quality.level === 'high' ? 1.3 : 1)), rng);
         if (live) parts.update(live, dt, { kick, drop: es.dropEnvelope, beats, level: glowK, fade: fadeIn }, rng);
         const xf: [number, number, number, number][] = live ? [[0, 0, 0, 1]] : [];
         const root: [number, number] = live ? [live[0], live[2]] : [0, 0];
         const fadeB = 0.45 + 0.55 * fadeIn;
-        // In-sync dancers: a wide soft glow and a softer core, the look's colour (silk) or smoke's.
-        const bodyCol = smoke ? mixRgb(pal.secondary, pal.highlight, 0.3) : mixRgb(pal.primary, pal.highlight, 0.45);
+        const gk = 0.5 + 0.5 * Math.min(1.3, g);
+        const bodyCol = mixRgb(pal.primary, pal.highlight, 0.45);
         if (live) for (const q of sl) {
           if (q.k <= 0.02) continue;
-          const pts = place(live, q.x, q.z, q.turn, 1);
-          softBody(pts, mixRgb(bodyCol, pal.highlight, 0.25), 0.55 * q.k * fadeB * (1 + kick), smoke ? 1.05 : 0.95);
+          ghostBody(place(live, q.x, q.z, q.turn, 1), mixRgb(bodyCol, pal.highlight, 0.25), 0.8 * q.k * fadeB * (1 + kick) * gk, 1);
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 10);
@@ -599,30 +622,48 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
         gl.enable(gl.BLEND);
         gl.useProgram(fade.prog);
         gl.blendFunc(gl.ZERO, gl.CONSTANT_ALPHA);
-        gl.blendColor(0, 0, 0, Math.pow(smoke ? 0.8 : 0.9, dt * 60));
+        gl.blendColor(0, 0, 0, Math.pow(0.9, dt * 60));
         setUniforms(gl, fade, { u_color: [0, 0, 0, 0] });
         drawQuad(gl, quadVAO);
         gl.blendFunc(gl.ONE, gl.ONE);
-        // Every echo and in-sync dancer, soft, into the smear (it blurs them into glowing bodies). MAX, not add: where
-        // limbs overlap (the joints) the body doesn't brighten, so no dots and no bands, one even glow.
-        gl.blendEquation(gl.MAX);
-        drawCaps(cap, 0, n, 0.95, W, H, false, true);
-        gl.blendEquation(gl.FUNC_ADD);
         const silkCol = mixRgb(pal.primary, pal.highlight, 0.45);
-        if (!smoke) parts.draw(vp, root, H, [silkCol[0] * 0.4 * fadeB * (1 + kick), silkCol[1] * 0.4 * fadeB * (1 + kick), silkCol[2] * 0.4 * fadeB * (1 + kick)], xf, 2.6, 1);
-        else parts.draw(vp, root, H, [pal.secondary[0] * 0.15 * fadeB, pal.secondary[1] * 0.15 * fadeB, pal.secondary[2] * 0.15 * fadeB], xf, 10, 1);
+        const trailK = 0.34 * fadeB * (1 + kick) * gk;
+        parts.draw(vp, root, H, [silkCol[0] * trailK, silkCol[1] * trailK, silkCol[2] * trailK], xf, 3.4, 1);
+        // The figure layer (fresh each frame, so moving bodies never stack into outlines): the split dancers, MAX-blended
+        // (where limbs overlap a body doesn't brighten: no dots, no bands), then the particles' crisp cores.
         bindTarget(gl, figT);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        const smokeCol = mixRgb(pal.secondary, pal.highlight, 0.25 + 0.4 * kick);
-        if (smoke) parts.draw(vp, root, H, [smokeCol[0] * 0.3 * fadeB, smokeCol[1] * 0.3 * fadeB, smokeCol[2] * 0.3 * fadeB], xf, 8, 1);
-        else parts.draw(vp, root, H, [silkCol[0] * 0.3 * fadeB, silkCol[1] * 0.3 * fadeB, silkCol[2] * 0.3 * fadeB], xf, 1.8, 0);
+        if (ghostSpans.length) {
+          ghostT ??= createTarget(gl, W, H, { internal: gl.RGBA16F });
+          gl.enable(gl.SCISSOR_TEST);
+          for (const sp of ghostSpans) {
+            const bx = Math.max(0, Math.floor(sp.box[0])), by = Math.max(0, Math.floor(sp.box[1]));
+            const bw = Math.min(W, Math.ceil(sp.box[2])) - bx, bh = Math.min(H, Math.ceil(sp.box[3])) - by;
+            if (bw <= 0 || bh <= 0) continue;
+            gl.scissor(bx, by, bw, bh);
+            bindTarget(gl, ghostT);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.blendEquation(gl.MAX);
+            drawCaps(cap, sp.a, sp.b - sp.a, 0.95, W, H, false, true);
+            gl.blendEquation(gl.FUNC_ADD);
+            bindTarget(gl, figT);
+            gl.useProgram(copyP.prog);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, ghostT.tex[0]);
+            setUniforms(gl, copyP, { u_tex: 0, u_res: [W, H] });
+            drawQuad(gl, quadVAO);
+          }
+          gl.disable(gl.SCISSOR_TEST);
+        }
+        const figK = 0.62 * fadeB * (1 + 0.5 * kick);
+        parts.draw(vp, root, H, [silkCol[0] * figK, silkCol[1] * figK, silkCol[2] * figK], xf, 2.8, 0);
         bindTarget(gl, bodyTT);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.disable(gl.BLEND);
         display(ctx, project, focal, live, [0.04, 0.2], [0, 0, 0], [0, 0, 0], [0, 0, 0], trailT, figT, bodyTT, null, 1);
         const post = ctx.post;
-        post.bloom = smoke ? 0.35 : 0.6; post.bloomThreshold = 0.8; post.vignette = 0.35; post.exposure = 0.85;
+        post.bloom = 0.42 * gk; post.bloomThreshold = 0.85; post.vignette = 0.35; post.exposure = 0.85;
         return;
       }
 
@@ -726,7 +767,7 @@ export function createEchoStyle(deps: StyleDeps): VisualStyle {
     },
 
     setQuality(q: QualityParams): void { quality = q; },
-    setVariant(id: string): void { look = (['trace', 'visor', 'mask', ...(SHOW_13 ? ['silk', 'smoke'] : [])] as string[]).includes(id) ? id as Look : 'glow'; },
+    setVariant(id: string): void { look = ([...(SHOW_13 ? ['silk'] : ['trace']), 'visor', 'mask'] as string[]).includes(id) ? id as Look : 'glow'; },
     getVariant: () => look,
     setOption(key: string, value: number): void {
       if (key === 'glow') glowOpt = Math.max(0, Math.min(2, value));

@@ -1,13 +1,12 @@
 /**
- * Echo's particle bodies (1.3 prototypes, behind SHOW_13): Silk and Smoke.
+ * Echo Silk's particle body (1.3, behind SHOW_13).
  *
- * Every particle belongs to a bone (a point along it, a little off its axis).
- *   Silk   each particle chases its point on a spring of its own stiffness, so the slow ones trail behind the moving
- *          limbs; drawn into Echo's smear buffer they leave flowing ribbons along the bones. Kicks loosen the springs
- *          (the ribbons stretch); a drop flings them outward before they settle back.
- *   Smoke  particles sit on the body as a soft cloud; on each beat a share blows off and drifts on curl noise, rising
- *          and thinning, then returns to the body. A drop disperses all of it; it re-forms over a few seconds.
- * A small CPU simulation (a few thousand points), uploaded once per frame; in-sync dancers draw the same cloud moved.
+ * Every particle belongs to a bone (a point along it, a little off its axis) and chases it on a spring of its own
+ * stiffness, so the slow ones trail behind the moving limbs; drawn into Echo's smear buffer they leave flowing ribbons
+ * along the bones. Kicks loosen the springs (the ribbons stretch); a drop flings them outward before they settle back.
+ * Drift (from Smoke, Batch 1 review): on each beat a small share lets go and floats round the dancer on swirling noise,
+ * pulled back toward its place as it goes, then rejoins its spring; a drop lets a third go.
+ * A small CPU simulation (a few thousand points), uploaded once per frame.
  */
 import { simplex3 } from '../../engine/noise';
 import { makeProgram, setUniforms } from '../shared/gl';
@@ -56,12 +55,13 @@ export class EchoParticles {
   private k = new Float32Array(0);
   private pos = new Float32Array(0);
   private vel = new Float32Array(0);
-  private free = new Float32Array(0);   // smoke: seconds left loose (0 = on the body)
+  private free = new Float32Array(0);   // seconds left drifting (0 = on its spring)
+  private freeLen = new Float32Array(0);
   private out = new Float32Array(0);
   private time = 0;
   private lastBeat = -1;
   private started = false;
-  private mode: 'silk' | 'smoke' = 'silk';
+  private dropped = false;
 
   constructor(gl: WebGL2RenderingContext, private readonly bones: [number, number][], private readonly radius: (b: number) => number) {
     this.gl = gl;
@@ -75,22 +75,22 @@ export class EchoParticles {
     gl.bindVertexArray(null);
   }
 
-  /** (Re)build for a look and a particle count. */
-  setup(mode: 'silk' | 'smoke', count: number, rand: () => number): void {
-    if (this.mode === mode && this.n === count) return;
-    this.mode = mode; this.n = count; this.started = false;
+  /** (Re)build for a particle count. */
+  setup(count: number, rand: () => number): void {
+    if (this.n === count) return;
+    this.n = count; this.started = false;
     this.bone = new Uint8Array(count); this.t = new Float32Array(count); this.off = new Float32Array(count * 3);
     this.k = new Float32Array(count); this.pos = new Float32Array(count * 3); this.vel = new Float32Array(count * 3);
-    this.free = new Float32Array(count); this.out = new Float32Array(count * 4);
+    this.free = new Float32Array(count); this.freeLen = new Float32Array(count); this.out = new Float32Array(count * 4);
     // Bones weighted by length-ish (limbs get more), skipping the tiny neck links.
     for (let i = 0; i < count; i++) {
       this.bone[i] = Math.floor(rand() * this.bones.length);
       this.t[i] = rand();
-      const r = this.radius(this.bones[this.bone[i]][1]) * (mode === 'smoke' ? 1.6 : 0.9) * Math.sqrt(rand());
+      const r = this.radius(this.bones[this.bone[i]][1]) * 0.9 * Math.sqrt(rand());
       const a = rand() * Math.PI * 2, z = rand() * 2 - 1, s = Math.sqrt(1 - z * z);
       this.off[i * 3] = Math.cos(a) * s * r; this.off[i * 3 + 1] = z * r; this.off[i * 3 + 2] = Math.sin(a) * s * r;
       // Silk: a spread of stiffness (stiff points hug the bone, loose ones trail as ribbons).
-      this.k[i] = mode === 'silk' ? 4 + 40 * Math.pow(rand(), 2) : 18 + 10 * rand();
+      this.k[i] = 4 + 40 * Math.pow(rand(), 2);
     }
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);
     this.gl.bufferData(this.gl.ARRAY_BUFFER, this.out.byteLength, this.gl.DYNAMIC_DRAW);
@@ -100,45 +100,49 @@ export class EchoParticles {
     if (!this.n) return;
     this.time += dt;
     const h = Math.min(dt, 1 / 30);
-    const smoke = this.mode === 'smoke';
-    // Smoke: on each beat a share blows off (more with the kick); a drop lets all of it go.
+    // Drift: on each beat a small share lets go (more with the kick); a drop lets a third go, once.
     const beat = Math.floor(d.beats);
     let blow = 0;
-    if (smoke && beat !== this.lastBeat && this.lastBeat >= 0) blow = 0.04 + 0.22 * d.kick * (0.5 + d.level);
-    if (smoke && d.drop > 0.95) blow = 1;
+    if (beat !== this.lastBeat && this.lastBeat >= 0) blow = 0.012 + 0.05 * d.kick * (0.5 + d.level);
+    if (d.drop > 0.95 && !this.dropped) { blow = 0.33; this.dropped = true; }
+    if (d.drop < 0.5) this.dropped = false;
     this.lastBeat = beat;
     const fling = d.drop * 2.2;
+    const cx = pose[0], cy = pose[1], cz = pose[2];
     for (let i = 0; i < this.n; i++) {
       const [a, b] = this.bones[this.bone[i]], t = this.t[i], o = i * 3;
       const tx = pose[a * 3] + (pose[b * 3] - pose[a * 3]) * t + this.off[o];
       const ty = pose[a * 3 + 1] + (pose[b * 3 + 1] - pose[a * 3 + 1]) * t + this.off[o + 1];
       const tz = pose[a * 3 + 2] + (pose[b * 3 + 2] - pose[a * 3 + 2]) * t + this.off[o + 2];
       if (!this.started) { this.pos[o] = tx; this.pos[o + 1] = ty; this.pos[o + 2] = tz; }
-      let ax: number, ay: number, az: number;
-      if (smoke && blow > 0 && this.free[i] <= 0 && rand() < blow) {
-        this.free[i] = 1.2 + rand() * (blow >= 1 ? 2.5 : 1.5);
-        this.vel[o] += (rand() - 0.5) * 0.6; this.vel[o + 1] += rand() * 0.5; this.vel[o + 2] += (rand() - 0.5) * 0.6;
+      if (blow > 0 && this.free[i] <= 0 && rand() < blow) {
+        const len = 1.0 + rand() * (blow > 0.2 ? 2.2 : 1.5);
+        this.free[i] = len; this.freeLen[i] = len;
+        // Out from the body's centre line, a little up.
+        const rx = this.pos[o] - cx, rz = this.pos[o + 2] - cz, rl = Math.hypot(rx, rz) + 0.05;
+        this.vel[o] += rx / rl * (0.4 + rand() * 0.5); this.vel[o + 1] += 0.1 + rand() * 0.3; this.vel[o + 2] += rz / rl * (0.4 + rand() * 0.5);
       }
-      if (smoke && this.free[i] > 0) {
-        // Loose smoke: curl-ish noise (gradient of offset noise fields), rising, damped.
+      let ax: number, ay: number, az: number;
+      if (this.free[i] > 0) {
+        // Floating: swirling noise (three offset fields), pulled back toward its place harder as its time runs out,
+        // and loosely toward the body's centre, so it circles the dancer rather than leaving.
         this.free[i] -= h;
-        const s = 1.6, x = this.pos[o] * s, y = this.pos[o + 1] * s, z = this.pos[o + 2] * s, tt = this.time * 0.3;
-        // Three noise fields as a swirling drift (cheaper than a true curl: three reads, not six).
-        ax = simplex3(y + tt, z, 3.1);
-        ay = simplex3(z + tt, x, 11.3) * 0.7 + 0.6;
-        az = simplex3(x, y + tt, 5.5);
-        ax *= 2.5; ay *= 1.5; az *= 2.5;
-        const damp = Math.exp(-h * 1.5);
+        const back = 1 - this.free[i] / this.freeLen[i];
+        const sN = 1.4, x = this.pos[o] * sN, y = this.pos[o + 1] * sN, z = this.pos[o + 2] * sN, tt = this.time * 0.35;
+        ax = simplex3(y + tt, z, 3.1) * 1.8 + (tx - this.pos[o]) * (0.6 + 6 * back * back) + (cx - this.pos[o]) * 0.5;
+        ay = simplex3(z + tt, x, 11.3) * 1.2 + (ty - this.pos[o + 1]) * (0.6 + 6 * back * back) + (cy + 0.2 - this.pos[o + 1]) * 0.3;
+        az = simplex3(x, y + tt, 5.5) * 1.8 + (tz - this.pos[o + 2]) * (0.6 + 6 * back * back) + (cz - this.pos[o + 2]) * 0.5;
+        const damp = Math.exp(-h * 1.8);
         this.vel[o] = (this.vel[o] + ax * h) * damp; this.vel[o + 1] = (this.vel[o + 1] + ay * h) * damp; this.vel[o + 2] = (this.vel[o + 2] + az * h) * damp;
       } else {
         // Spring to the bone point (critically damped; loose when kicked, flung outward on a drop).
-        const k = this.k[i] * (1 - 0.6 * d.kick) * (smoke ? 1 : 1 - 0.5 * d.drop);
+        const k = this.k[i] * (1 - 0.6 * d.kick) * (1 - 0.5 * d.drop);
         const c = 2 * Math.sqrt(k);
         ax = (tx - this.pos[o]) * k - this.vel[o] * c;
         ay = (ty - this.pos[o + 1]) * k - this.vel[o + 1] * c;
         az = (tz - this.pos[o + 2]) * k - this.vel[o + 2] * c;
-        if (fling > 0 && !smoke) {
-          const rx = this.pos[o] - pose[0], rz = this.pos[o + 2] - pose[2], rl = Math.hypot(rx, rz) + 0.1;
+        if (fling > 0) {
+          const rx = this.pos[o] - cx, rz = this.pos[o + 2] - cz, rl = Math.hypot(rx, rz) + 0.1;
           ax += rx / rl * fling; az += rz / rl * fling; ay += fling * 0.3;
         }
         this.vel[o] += ax * h; this.vel[o + 1] += ay * h; this.vel[o + 2] += az * h;
@@ -146,7 +150,8 @@ export class EchoParticles {
       this.pos[o] += this.vel[o] * h; this.pos[o + 1] = Math.max(0, this.pos[o + 1] + this.vel[o + 1] * h); this.pos[o + 2] += this.vel[o + 2] * h;
       const q = i * 4;
       this.out[q] = this.pos[o]; this.out[q + 1] = this.pos[o + 1]; this.out[q + 2] = this.pos[o + 2];
-      this.out[q + 3] = smoke ? (this.free[i] > 0 ? Math.min(1, this.free[i]) * 0.55 : 1) : 0.5 + 0.5 * Math.min(1, 10 / this.k[i]);
+      const base = 0.5 + 0.5 * Math.min(1, 10 / this.k[i]);
+      this.out[q + 3] = this.free[i] > 0 ? Math.max(base, 0.85) : base;
     }
     this.started = true;
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.buf);

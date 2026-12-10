@@ -70,12 +70,13 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
   ],
   echo: [
     { id: 'glow', label: 'Glow' },
-    { id: 'trace', label: 'Trace', defaultLight: true },
+    // Trace goes at 1.3 (Batch 1 review): a saved Trace falls back to Glow there; Glow in light mode still draws it.
+    ...(SHOW_13 ? [] : [{ id: 'trace', label: 'Trace', defaultLight: true }]),
     // The android: a suited figure in one of two robot helmets (D102, D103).
     { id: 'visor', label: 'Visor', lightCapable: false },
     { id: 'mask', label: 'Mask', lightCapable: false },
-    // 1.3 prototypes: a body of light ribbons, a body of smoke.
-    ...(SHOW_13 ? [{ id: 'silk', label: 'Silk', lightCapable: false }, { id: 'smoke', label: 'Smoke', lightCapable: false }] : []),
+    // 1.3: a body of light ribbons.
+    ...(SHOW_13 ? [{ id: 'silk', label: 'Silk', lightCapable: false }] : []),
   ],
   aura: [
     { id: 'circle', label: 'Circle' },

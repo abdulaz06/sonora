@@ -263,7 +263,7 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
     pFeel.replaceChildren(
       panelHead('feel', h('span', { class: 's-micro' }, `for ${STYLE_INFO[id].label.toLowerCase()}`)),
       row('responsiveness', slider({ min: 0, max: 100, value: Math.round(s.responsiveness * 100), tick: 60, ends: ['smooth', 'punchy'], ariaLabel: 'Responsiveness', onInput: (v) => ctl.setResponsiveness(v / 100) }).el),
-      row('glow', slider({ min: Math.round(GLOW_MIN * 100), max: Math.round(GLOW_MAX * 100), value: Math.round(s.glow * 100), tick: 100, ends: ['less', 'more'], ariaLabel: 'Glow', onInput: (v) => ctl.setGlow(Math.abs(v - 100) <= 3 ? 1 : v / 100), onReset: () => ctl.setGlow(1) }).el,
+      row('glow', slider({ min: Math.round(GLOW_MIN * 100), max: Math.round(GLOW_MAX * 100), value: Math.round(s.glow * 100), tick: Math.round((s.glowDefault ?? 1) * 100), ends: ['less', 'more'], ariaLabel: 'Glow', onInput: (v) => { const d = s.glowDefault ?? 1; ctl.setGlow(Math.abs(v - d * 100) <= 3 ? d : v / 100); }, onReset: () => ctl.setGlow(s.glowDefault ?? 1) }).el,
         infoButton({ title: 'glow', scope: `for ${STYLE_INFO[id].label.toLowerCase()}`, body: ['How much light blooms around the brightest parts. The middle is the style as designed; brightness on hits stays within the same safe limits.'] })),
       // The style's own settings (D102).
       ...optionsFor(id, ctl.variantFor(id)).map((o) => {

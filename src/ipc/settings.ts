@@ -48,8 +48,10 @@ export interface StylePrefs {
   responsiveness: number;
   camera: CameraView;
   flatZoom: number;
-  /** Glow (bloom) amount, 1 = the style as designed (v9). */
+  /** Glow (bloom) amount, 1 = the style as designed (v9). From 1.3 the last glow set on any of the style's looks. */
   glow: number;
+  /** 1.3: glow per look (look id → amount); a look without one takes its default (LOOK_GLOW). */
+  looksGlow?: Record<string, number>;
   /** The style's own settings (STYLE_OPTIONS, by key; absent = default). */
   options: Record<string, number>;
 }
@@ -57,6 +59,8 @@ export interface StylePrefs {
 /** Glow range offered (bloom multiplier). */
 export const GLOW_MIN = 0.4;
 export const GLOW_MAX = 1.5;
+/** 1.3: looks whose default glow isn't 1 (style:look). */
+export const LOOK_GLOW: Record<string, number> = { 'echo:visor': 1.15, 'echo:mask': 1.15 };
 
 /** Where the now-playing overlay sits. */
 export type Corner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
@@ -161,8 +165,10 @@ export interface PersistedSettings {
   albumColours: boolean;
   /** Show the one-time "new: colours from your album art" toast (users updating from ≤ 1.0.1). */
   albumIntro: boolean;
-  /** Mirrors the active style's glow (StylePrefs.glow). */
+  /** Mirrors the active style's glow (StylePrefs.glow; from 1.3 the active look's). */
   glow: number;
+  /** Mirrors the active look's default glow (what Reset goes back to). */
+  glowDefault?: number;
   /** The controller (second screen) has been offered once. */
   controllerOffered: boolean;
   // ── 1.2 (no version bump: a missing field takes the default) ──
@@ -562,6 +568,8 @@ function parseStylePrefs(raw: unknown, fallback: StylePrefs, version: number): S
     },
     flatZoom: num(p.flatZoom, FLAT_ZOOM_MIN, FLAT_ZOOM_MAX, fallback.flatZoom),
     glow: num(p.glow, GLOW_MIN, GLOW_MAX, 1),
+    ...(p.looksGlow && typeof p.looksGlow === 'object' ? { looksGlow: Object.fromEntries(Object.entries(p.looksGlow as Record<string, unknown>)
+      .filter(([, v]) => typeof v === 'number' && Number.isFinite(v)).map(([k, v]) => [k, clamp(v as number, GLOW_MIN, GLOW_MAX)])) } : {}),
     options: parseOptions(p.options),
   };
 }

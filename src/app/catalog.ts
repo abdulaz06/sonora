@@ -127,12 +127,11 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
     suits: 'dance, pop, R&B',
     looks: [
       { id: 'glow', label: 'Glow', line: 'Light on black.', media: 'echo-glow' },
-      { id: 'trace', label: 'Trace', line: 'Red and violet echoes on a bright ground.', media: 'echo-trace' },
+      ...(SHOW_13 ? [] : [{ id: 'trace', label: 'Trace', line: 'Red and violet echoes on a bright ground.', media: 'echo-trace' }]),
       { id: 'visor', label: 'Visor', line: 'A sharp black suit, a chrome helmet with a visor band, glowing on the beat.', media: 'echo-visor' },
       { id: 'mask', label: 'Mask', line: 'A sharp black suit, a full black visor in a chrome frame, glowing on the beat.', media: 'echo-mask' },
       ...(SHOW_13 ? [
-        { id: 'silk', label: 'Silk', line: 'Prototype: a body of light ribbons, glowing echoes.', media: 'echo-silk' },
-        { id: 'smoke', label: 'Smoke', line: 'Prototype: a body of smoke that blows off on the beat.', media: 'echo-smoke' },
+        { id: 'silk', label: 'Silk', line: 'Prototype: a body of light ribbons, see-through glowing echoes.', media: 'echo-silk' },
       ] : []),
     ],
   },
@@ -199,7 +198,7 @@ const PIECES_12: Piece[] = [
   { id: 'glass:slats', style: 'glass', look: 'slats', label: 'Glass · Slats', views: ['flat'], energy: 0.5, media: 'glass-slats' },
   { id: 'glass:chrome', style: 'glass', look: 'chrome', label: 'Glass · Chrome', views: ['flat'], energy: 0.6, media: 'glass-chrome' },
   { id: 'echo:glow', style: 'echo', look: 'glow', label: 'Echo · Glow', views: ['flat'], energy: 0.6, media: 'echo-glow' },
-  { id: 'echo:trace', style: 'echo', look: 'trace', label: 'Echo · Trace', views: ['flat'], energy: 0.45, media: 'echo-trace' },
+  ...(SHOW_13 ? [] : [{ id: 'echo:trace', style: 'echo' as StyleId, look: 'trace', label: 'Echo · Trace', views: ['flat'] as ('flat' | 'depth')[], energy: 0.45, media: 'echo-trace' }]),
   { id: 'echo:visor', style: 'echo', look: 'visor', label: 'Echo · Visor', views: ['flat'], energy: 0.6, media: 'echo-visor' },
   { id: 'echo:mask', style: 'echo', look: 'mask', label: 'Echo · Mask', views: ['flat'], energy: 0.6, media: 'echo-mask' },
 ];

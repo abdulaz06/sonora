@@ -11,7 +11,8 @@ import type { QualityPreset } from '../engine/quality';
 import { setDefaultFilter, type FilterSettings } from '../engine/filters/filters';
 import { setCoverArt } from '../engine/cover-art';
 import type { Renderer } from '../engine/renderer';
-import { defaultStylePrefs, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
+import { defaultStylePrefs, LOOK_GLOW, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
+import { SHOW_13 } from './release';
 import { getStyle, presetsFor } from '../styles/registry';
 import { optionValue, STYLE_OPTIONS, type LightMode, type StyleId } from '../styles/visual-style';
 import { toggleDebugOverlay, updateDebugOverlay } from '../ui/debug-overlay';
@@ -111,6 +112,20 @@ export function initController(opts: ControllerOptions): Controller {
 
   // ── Per-style preferences ──
   const prefsOf = (id: StyleId): StylePrefs => (settings.styles[id] ??= defaultStylePrefs(id));
+  // ── Glow per look (1.3; before, one glow per style) ──
+  const glowDefaultOf = (id: StyleId, look: string): number => (SHOW_13 ? LOOK_GLOW[`${id}:${look}`] ?? 1 : 1);
+  /** The per-look map, made on first use: a style whose glow was set before 1.3 keeps it on every look. */
+  const looksGlowOf = (id: StyleId): Record<string, number> => {
+    const p = prefsOf(id);
+    if (!p.looksGlow) p.looksGlow = p.glow !== 1 ? Object.fromEntries(getStyle(id).variants.map((v) => [v.id, p.glow])) : {};
+    return p.looksGlow;
+  };
+  const glowOf = (id: StyleId, look = variantFor(id)): number => (SHOW_13 ? looksGlowOf(id)[look] ?? glowDefaultOf(id, look) : prefsOf(id).glow);
+  function applyGlow(id: StyleId): void {
+    settings.glow = glowOf(id);
+    settings.glowDefault = glowDefaultOf(id, variantFor(id));
+    renderer.setGlow(settings.glow);
+  }
   // Album colours follow now playing (the cover drives the palette while on).
   const album = createAlbumColours(renderer.colorEngine, () => settings.albumColours);
   nowPlaying.subscribe((m) => album.feed(m));
@@ -148,9 +163,8 @@ export function initController(opts: ControllerOptions): Controller {
     settings.responsiveness = p.responsiveness;
     settings.camera = { ...p.camera };
     settings.flatZoom = p.flatZoom;
-    settings.glow = p.glow;
     applyColours();
-    renderer.setGlow(settings.glow);
+    applyGlow(id);
     renderer.setStyleOptions(id, optionValuesOf(id));
     renderer.setResponsiveness(settings.responsiveness);
     renderer.camera.setView(settings.camera);
@@ -212,6 +226,7 @@ export function initController(opts: ControllerOptions): Controller {
     setVariant(v: string): void {
       renderer.setVariant(v);
       settings.variants = { ...settings.variants, [settings.mode]: v };
+      applyGlow(settings.mode);
       changed();
     },
     setDepth(on: boolean): void {
@@ -271,6 +286,7 @@ export function initController(opts: ControllerOptions): Controller {
       renderer.setGlow(g);
       settings.glow = g;
       prefsOf(settings.mode).glow = g;
+      if (SHOW_13) looksGlowOf(settings.mode)[variantFor(settings.mode)] = g;
       changed();
     },
     setStyleOption(key: string, value: number): void {
