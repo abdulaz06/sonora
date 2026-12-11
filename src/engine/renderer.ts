@@ -18,6 +18,7 @@ import {
   resolveLight,
   type LightMode,
   type PostControls,
+  type SceneControl,
   type StyleContext,
   type StyleDescriptor,
   type StyleId,
@@ -190,6 +191,10 @@ export interface Renderer {
   addFrameHook(cb: (gl: WebGL2RenderingContext, timeMs: number) => void): () => void;
   onEvent(cb: (e: SonoraEvent) => void): () => void;
   stats(): RendererStats;
+  /** 1.3: the current look's scene picker (places / camera shots), or null. */
+  scenes(): SceneControl | null;
+  /** 1.3: where each style's look should start (a saved scene and Auto), applied whenever a style is made or its look changes. */
+  setScenePrefs(fn: ((style: StyleId, look: string) => { id?: string; auto: boolean } | undefined) | null): void;
 }
 
 function sizeCanvas(canvas: HTMLCanvasElement, maxPixelRatio = Infinity): void {
@@ -280,8 +285,15 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     s.setVariant?.(variant);
     if (ringCount !== null) s.setRingCount?.(ringCount);
     for (const [k, v] of Object.entries(styleOptions[d.id] ?? {})) s.setOption?.(k, v);
+    applyScenePref(s, d.id);
     return s;
   };
+  let scenePref: ((style: StyleId, look: string) => { id?: string; auto: boolean } | undefined) | null = null;
+  function applyScenePref(s: VisualStyle, id: StyleId): void {
+    const sc = s.scenes?.(), pr = scenePref?.(id, variant);
+    if (!sc || !pr) return;
+    sc.set({ auto: pr.auto, ...(pr.id && sc.list().some((x) => x.id === pr.id) ? { id: pr.id, instant: true } : {}) });
+  }
   let style = makeStyle(descriptor);
   quality.onChange((q) => style.setQuality?.(q));
 
@@ -648,7 +660,10 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     setVariant(id: string): void {
       variant = id;
       style.setVariant?.(id);
+      applyScenePref(style, descriptor.id);
     },
+    scenes: () => (pending ? null : style.scenes?.() ?? null),
+    setScenePrefs(fn) { scenePref = fn; },
     getVariant: () => style.getVariant?.() ?? variant,
     setLightMode(m: LightMode): void { lightMode = m; },
     getLightMode: () => lightMode,

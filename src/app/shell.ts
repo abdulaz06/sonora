@@ -294,6 +294,7 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
         toast(STYLE_INFO[nx].label.toLowerCase(), { ms: 1200 });
       } else if (lower === 'v') nextLook();
       else if (lower === 'c') ctl.cycleCameraPreset();
+      else if (lower === 'n') hud.toggleScenes();
       else if (lower === 'p') { ctl.setShowFps(!s.showFps); toast(s.showFps ? 'fps on' : 'fps off', { ms: 900 }); }
       else if (lower === 'g' && SHOW_12) {
         const order = ['none', 'glyph', 'reeded'] as const;

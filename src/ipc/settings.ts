@@ -54,6 +54,8 @@ export interface StylePrefs {
   looksGlow?: Record<string, number>;
   /** The style's own settings (STYLE_OPTIONS, by key; absent = default). */
   options: Record<string, number>;
+  /** 1.3: per look, the scene picker's state: Auto, and the scene to stay on when it's off. */
+  scenes?: Record<string, { auto: boolean; id?: string }>;
 }
 
 /** Glow range offered (bloom multiplier). */
@@ -571,7 +573,18 @@ function parseStylePrefs(raw: unknown, fallback: StylePrefs, version: number): S
     ...(p.looksGlow && typeof p.looksGlow === 'object' ? { looksGlow: Object.fromEntries(Object.entries(p.looksGlow as Record<string, unknown>)
       .filter(([, v]) => typeof v === 'number' && Number.isFinite(v)).map(([k, v]) => [k, clamp(v as number, GLOW_MIN, GLOW_MAX)])) } : {}),
     options: parseOptions(p.options),
+    ...(p.scenes && typeof p.scenes === 'object' ? { scenes: parseScenes(p.scenes) } : {}),
   };
+}
+
+function parseScenes(raw: object): Record<string, { auto: boolean; id?: string }> {
+  const out: Record<string, { auto: boolean; id?: string }> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (k.length > 32 || !v || typeof v !== 'object') continue;
+    const o = v as { auto?: unknown; id?: unknown };
+    out[k] = { auto: o.auto !== false, ...(typeof o.id === 'string' && o.id.length <= 32 ? { id: o.id } : {}) };
+  }
+  return out;
 }
 
 function parseOptions(raw: unknown): Record<string, number> {

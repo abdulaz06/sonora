@@ -22,7 +22,7 @@
  * Creation, 2014), CC BY 4.0 (ASSETS.md).
  */
 import type { QualityParams } from '../../engine/quality';
-import type { StyleContext, StyleDeps } from '../visual-style';
+import type { SceneControl, StyleContext, StyleDeps } from '../visual-style';
 import { bindTarget, createTarget, deleteTarget, drawQuad, makeProgram, setUniforms, type Target } from '../shared/gl';
 import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { trackAsset } from '../../engine/assets';
@@ -40,12 +40,27 @@ import pilA from '../../assets/cosmos/neb-pillars-a.jpg?url';
 import pilB from '../../assets/cosmos/neb-pillars-b.jpg?url';
 import pilD from '../../assets/cosmos/neb-pillars-depth.png?url';
 import pilS from '../../assets/cosmos/neb-pillars-stars.bin?url';
+import rhoA from '../../assets/cosmos/neb-rho-a.jpg?url';
+import rhoB from '../../assets/cosmos/neb-rho-b.jpg?url';
+import rhoD from '../../assets/cosmos/neb-rho-depth.png?url';
+import rhoS from '../../assets/cosmos/neb-rho-stars.bin?url';
+import horA from '../../assets/cosmos/neb-horsehead-a.jpg?url';
+import horB from '../../assets/cosmos/neb-horsehead-b.jpg?url';
+import horD from '../../assets/cosmos/neb-horsehead-depth.png?url';
+import horS from '../../assets/cosmos/neb-horsehead-stars.bin?url';
+import lagA from '../../assets/cosmos/neb-lagoon-a.jpg?url';
+import lagB from '../../assets/cosmos/neb-lagoon-b.jpg?url';
+import lagD from '../../assets/cosmos/neb-lagoon-depth.png?url';
+import lagS from '../../assets/cosmos/neb-lagoon-stars.bin?url';
 
-interface SceneDef { id: string; a: string; b: string; depth: string; stars: string; aspect: number; spikes: number[]; minor: number[]; dz: number; exposure?: number }
+interface SceneDef { id: string; label: string; a: string; b: string; depth: string; stars: string; aspect: number; spikes: number[]; minor: number[]; dz: number; exposure?: number }
 const SCENES: SceneDef[] = [
-  { id: 'cliffs', a: cliffsA, b: cliffsB, depth: cliffsD, stars: cliffsS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.7 },
-  { id: 'tarantula', a: tarA, b: tarB, depth: tarD, stars: tarS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.6 },
-  { id: 'pillars', a: pilA, b: pilB, depth: pilD, stars: pilS, aspect: 6000 / 6258, spikes: [45, 135], minor: [], dz: 0.5, exposure: 0.8 },
+  { id: 'cliffs', label: 'Cosmic Cliffs', a: cliffsA, b: cliffsB, depth: cliffsD, stars: cliffsS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.7 },
+  { id: 'tarantula', label: 'Tarantula', a: tarA, b: tarB, depth: tarD, stars: tarS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.6 },
+  { id: 'pillars', label: 'Pillars of Creation', a: pilA, b: pilB, depth: pilD, stars: pilS, aspect: 6000 / 6258, spikes: [45, 135], minor: [], dz: 0.5, exposure: 0.8 },
+  { id: 'rho', label: 'Rho Ophiuchi', a: rhoA, b: rhoB, depth: rhoD, stars: rhoS, aspect: 12778 / 11968, spikes: [90, 30, 150], minor: [0], dz: 0.65 },
+  { id: 'horsehead', label: 'Horsehead', a: horA, b: horB, depth: horD, stars: horS, aspect: 4159 / 2220, spikes: [90, 30, 150], minor: [0], dz: 0.6 },
+  { id: 'lagoon', label: 'Lagoon', a: lagA, b: lagB, depth: lagD, stars: lagS, aspect: 4782 / 6028, spikes: [45, 135], minor: [], dz: 0.55, exposure: 0.8 },
 ];
 /** World scale: the image spans 2S high (S× the Review 1 scale), its depth map DEPTH × dz × S deep. */
 const S = 3, DEPTH = 1.6;
@@ -75,14 +90,21 @@ vec3 impacts(vec3 p, vec3 eye, out float heat) {
     vec4 im = u_imp[i], ik = u_impK[i];
     if (ik.y <= 0.0) continue;
     vec3 d = p - im.xyz;
-    float r = length(d), R = ik.x;
+    float r = length(d), R = ik.x, t = im.w;
     float sh = exp(-r * r / (R * R));
-    float env = (1.0 - exp(-im.w * 7.0)) * exp(-im.w / 1.6);
-    vec3 dir = normalize(d / max(r, 1e-4) + 0.7 * normalize(eye - im.xyz));
-    off += dir * sh * env * ik.y * R * 1.1;
-    heat += sh * (exp(-im.w / 0.55) * 2.2 + exp(-im.w / 0.12) * 4.0) * ik.y;
-    float rr = im.w * R * 1.5;
-    heat += exp(-pow((r - rr) / (R * 0.22), 2.0)) * exp(-im.w / 0.9) * ik.y * 1.3;
+    // A blast front that races out and slows (drag), sweeping the gas inside it into a shell at the front...
+    float F = R * 2.0 * (1.0 - exp(-t / 0.32));
+    float x = r / max(F, 1e-4);
+    float push = x < 1.0 ? F * (pow(x, 0.35) - x) : 0.0;
+    // ...then the gas springs back, overshooting a little before it settles.
+    float tt = max(t - 0.55, 0.0);
+    float back = exp(-tt / 0.95) * cos(2.4 * tt);
+    vec3 dir = normalize(d / max(r, 1e-4) + 0.5 * normalize(eye - im.xyz));
+    off += dir * push * back * ik.y;
+    // Light: a flash at the heart, the swept gas hot while it moves, the front's rim brightest.
+    float swept = x < 1.0 ? 0.35 + 0.65 * x : exp(-pow((x - 1.0) / 0.12, 2.0));
+    heat += sh * (exp(-t / 0.55) * 1.4 + exp(-t / 0.12) * 4.0) * ik.y;
+    heat += swept * smoothstep(0.0, 0.08, t) * exp(-t / 0.75) * ik.y * 1.8;
   }
   if (u_echo.w > 0.0) {
     float d = length(p - u_echo.xyz);
@@ -218,7 +240,13 @@ precision highp float;
 uniform sampler2D u_tex;
 uniform vec2 u_res;
 out vec4 frag;
-void main() { frag = texture(u_tex, gl_FragCoord.xy / u_res); }`;
+// The gas onto the scene through a soft shoulder: a dense bright core or a drop's bursts roll off instead of piling
+// up to flat white.
+void main() {
+  vec3 c = texture(u_tex, gl_FragCoord.xy / u_res).rgb;
+  float m = max(c.r, max(c.g, c.b));
+  frag = vec4(c / (1.0 + 0.9 * max(m - 0.55, 0.0)), 0.0);
+}`;
 
 /** The far glow: the nebula again, blurred, much bigger and far behind (where the gas thins, space still glows). */
 const BACK_VERT = `#version 300 es
@@ -326,23 +354,38 @@ interface Loaded {
   hero: Vec3;
 }
 
-function shots(seed: number, aspect: number, dz: number): Shot[] {
-  const a0 = seed * 100, A = aspect * S, Zs = -0.5 * dz * DEPTH * S;
+/** Where a place's gas is (from its points): the centre, the spread across, and its depth. The shots roam round this,
+ *  so a camera never wanders off over empty sky (the Cliffs' top half) or sits in front of or behind the cloud. */
+interface GasFrame { cx: number; cy: number; cz: number; ax: number; ay: number }
+function frameOf(def: SceneDef, pick?: Float32Array): GasFrame {
+  const A = def.aspect * S, zk = def.dz * DEPTH * S;
+  if (!pick) return { cx: 0, cy: 0, cz: -0.5 * zk, ax: A, ay: S };
+  let n = 0, mx = 0, my = 0, mz = 0, vx = 0, vy = 0;
+  for (let i = 0; i < pick.length; i += 4) { const x = pick[i], y = pick[i + 1]; if (!(Math.abs(x) <= A * 1.01)) continue; n++; mx += x; my += y; mz += pick[i + 2]; vx += x * x; vy += y * y; }
+  if (n < 16) return frameOf(def);
+  mx /= n; my /= n; mz /= n;
+  const sx = Math.sqrt(Math.max(0, vx / n - mx * mx)), sy = Math.sqrt(Math.max(0, vy / n - my * my));
+  const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+  return { cx: mx, cy: my, cz: clamp(mz, -zk, -0.15 * zk), ax: clamp(1.3 * sx, 0.25 * A, A), ay: clamp(1.3 * sy, 0.25 * S, S) };
+}
+
+function shots(seed: number, f: GasFrame): Shot[] {
+  const a0 = seed * 100, { cx, cy, ax, ay } = f, Zs = f.cz;
   return [
-    // Flying in: a slow dolly from far out (the whole cloud, stars round it) to inside the gas, easing back (40 s).
-    { name: 'fly-in', hold: [14, 22], at: (t) => { const k = 0.5 - 0.5 * Math.cos((t / 40) * Math.PI * 2); const x = Math.sin(a0 + t * 0.04) * 0.4 * A, y = 0.25 * S * Math.sin(a0 * 0.7 + t * 0.03); return { eye: V(x, y, Zs + S * (1.35 - 1.1 * k)), target: V(x * 0.7, y * 0.7, Zs - 1.2 * S), roll: 0.05 * Math.sin(t * 0.07), fov: 55 * DEG }; } },
+    // Flying in: a slow dolly from out in front (the cloud, stars round it) to inside the gas, easing back (40 s).
+    { name: 'fly-in', hold: [14, 22], start: 9, at: (t) => { const k = 0.5 - 0.5 * Math.cos((t / 40) * Math.PI * 2); const dx = Math.sin(a0 + t * 0.04) * 0.4 * ax, dy = 0.25 * ay * Math.sin(a0 * 0.7 + t * 0.03); return { eye: V(cx + dx, cy + dy, Zs + S * (1.15 - 0.95 * k)), target: V(cx + dx * 0.7, cy + dy * 0.7, Zs - 1.2 * S), roll: 0.05 * Math.sin(t * 0.07), fov: 55 * DEG }; } },
     // Drift: across the face inside the near gas, near strands sliding past the far.
-    { name: 'drift', calm: true, hold: [14, 22], at: (t) => { const x = Math.sin(a0 + t * 0.03) * 0.5 * A, y = 0.3 * S * Math.sin(t * 0.025 + a0); return { eye: V(x, y, Zs + 0.8 * S), target: V(x * 0.85 + 0.2 * S * Math.cos(t * 0.05), y * 0.8, Zs - 0.6 * S), roll: 0.03 * Math.sin(t * 0.05), fov: 55 * DEG }; } },
-    // Dive (hero): down through the gas and out the far side, then back (a 26 s loop), wide lens.
-    { name: 'dive', hero: true, hold: [10, 15], at: (t) => { const k = Math.cos((t / 26) * Math.PI * 2); const x = Math.sin(a0 * 0.6 + t * 0.05) * 0.35 * A, y = Math.sin(a0 * 1.1 + t * 0.04) * 0.35 * S, z = Zs + S * (0.25 + 0.75 * k); return { eye: V(x, y, z), target: V(x + 0.3 * S * Math.sin(t * 0.1), y + 0.15 * S * Math.cos(t * 0.08), z - 1.3 * S), roll: 0.12 * Math.sin(t * 0.09), fov: 62 * DEG }; } },
+    { name: 'drift', calm: true, hold: [14, 22], at: (t) => { const dx = Math.sin(a0 + t * 0.03) * 0.5 * ax, dy = 0.3 * ay * Math.sin(t * 0.025 + a0); return { eye: V(cx + dx, cy + dy, Zs + 0.6 * S), target: V(cx + dx * 0.85 + 0.2 * S * Math.cos(t * 0.05), cy + dy * 0.8, Zs - 0.6 * S), roll: 0.03 * Math.sin(t * 0.05), fov: 55 * DEG }; } },
+    // Dive (hero): down into the gas, through its middle (never out the back into empty space), then back (a 26 s loop), wide lens.
+    { name: 'dive', hero: true, hold: [10, 15], at: (t) => { const k = Math.cos((t / 26) * Math.PI * 2); const x = cx + Math.sin(a0 * 0.6 + t * 0.05) * 0.35 * ax, y = cy + Math.sin(a0 * 1.1 + t * 0.04) * 0.35 * ay, z = Zs + S * (0.3 + 0.55 * k); return { eye: V(x, y, z), target: V(x + 0.3 * S * Math.sin(t * 0.1), y + 0.15 * S * Math.cos(t * 0.08), z - 1.3 * S), roll: 0.12 * Math.sin(t * 0.09), fov: 62 * DEG }; } },
     // Orbit (hero): swinging round a feature to show its depth.
-    { name: 'orbit', hero: true, hold: [12, 18], at: (t) => { const a = Math.sin(t * 0.07) * 0.7, cx = Math.sin(a0 * 0.9) * 0.4 * A, cy = 0.35 * S * Math.cos(a0 * 1.3); return { eye: V(cx + Math.sin(a) * 0.9 * S, cy + 0.12 * S * Math.sin(t * 0.05), Zs + Math.cos(a) * 0.9 * S), target: V(cx, cy, Zs), roll: 0, fov: 52 * DEG }; } },
+    { name: 'orbit', hero: true, hold: [12, 18], at: (t) => { const a = Math.sin(t * 0.07) * 0.7, fx = cx + Math.sin(a0 * 0.9) * 0.4 * ax, fy = cy + 0.35 * ay * Math.cos(a0 * 1.3); return { eye: V(fx + Math.sin(a) * 0.9 * S, fy + 0.12 * S * Math.sin(t * 0.05), Zs + Math.cos(a) * 0.9 * S), target: V(fx, fy, Zs), roll: 0, fov: 52 * DEG }; } },
     // Skim: low across the gas looking up along it.
-    { name: 'skim', hold: [10, 15], at: (t) => { const x = Math.sin(a0 * 0.7 + t * 0.1) * 0.5 * A, y = -0.55 * S + 0.25 * S * Math.sin(t * 0.07); return { eye: V(x, y, Zs + 0.55 * S), target: V(x + 0.4 * S * Math.cos(t * 0.1), y + 0.35 * S, Zs - 0.5 * S), roll: 0.14 * Math.sin(t * 0.1), fov: 64 * DEG }; } },
+    { name: 'skim', hold: [10, 15], at: (t) => { const x = cx + Math.sin(a0 * 0.7 + t * 0.1) * 0.5 * ax, y = cy - 0.8 * ay + 0.3 * ay * Math.sin(t * 0.07); return { eye: V(x, y, Zs + 0.55 * S), target: V(x + 0.4 * S * Math.cos(t * 0.1), y + 0.35 * S, Zs - 0.5 * S), roll: 0.14 * Math.sin(t * 0.1), fov: 64 * DEG }; } },
   ];
 }
 
-export interface Nebula { setMode(m: NebMode): void; update(ctx: StyleContext, d: Drive, time: number): void; render(ctx: StyleContext, d: Drive, time: number): void; setQuality(q: QualityParams): void; dispose(): void; readonly shot: string }
+export interface Nebula { readonly scenes: SceneControl; setMode(m: NebMode): void; update(ctx: StyleContext, d: Drive, time: number): void; render(ctx: StyleContext, d: Drive, time: number): void; setQuality(q: QualityParams): void; dispose(): void; readonly shot: string }
 
 export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
   const { gl, quadVAO } = deps;
@@ -416,7 +459,7 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
     for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.REPEAT);
     return noise;
   }
-  let fogT: Target | null = null;
+  let fogT: Target | null = null, webT: Target | null = null;
 
   // Event sprites (flares, jet knots): one instance each, from a small dynamic buffer.
   const evBuf = gl.createBuffer()!;
@@ -534,45 +577,103 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
     const img = (u: string): Promise<HTMLImageElement> => { const m = new Image(); m.src = u; return m.decode().then(() => m); };
     void trackAsset(Promise.all([img(def.a), img(def.b), img(def.depth), fetch(def.stars).then((r) => r.arrayBuffer())])
       .then(([a, b, dm, sb]) => build(def, a, b, dm, sb))
-      .then((s) => { loaded.set(def.id, s); loading.delete(def.id); })
+      .then((s) => {
+        loaded.set(def.id, s); loading.delete(def.id); evict();
+        // The first place has arrived: its cameras now know where its gas is (nothing was on screen before it).
+        if (i === sceneIdx && !swapping && !started) { director = directorFor(def); pin(); }
+      })
       .catch((e: unknown) => { console.warn('nebula: scene failed', e); loading.delete(def.id); }));
   }
   load(sceneIdx);
 
-  const pivotOf = (def: SceneDef): Vec3 => V(0, 0, -0.5 * def.dz * DEPTH * S);
-  let director = new Director(shots(rng(), SCENES[sceneIdx].aspect, SCENES[sceneIdx].dz), rng, pivotOf(SCENES[sceneIdx]), { blend: 5, heroBlend: 2.2 });
+  const directorFor = (def: SceneDef): Director => {
+    const f = frameOf(def, loaded.get(def.id)?.pick);
+    return new Director(shots(rng(), f), rng, V(f.cx, f.cy, f.cz), { blend: 5, heroBlend: 2.2, reactive: true });
+  };
+  let director = directorFor(SCENES[sceneIdx]);
   const pinShot = params?.get('camShot');
   const pin = (): void => { if (pinShot) { const i = director.shots.findIndex((s) => s.name === pinShot); if (i >= 0) director.pinned = i; } };
   pin();
   let cam: Cam = director.update({ dt: 0, energy: 0, kick: 0, drop: false, breakdown: false, calm: 0 });
   let vpLast: Float32Array | null = null;
-  let sceneT = 0, dip = 1, swapping = false, flowT = 0;
+  let sceneT = 0, dip = 1, swapping = false, flowT = 0, started = false;
+  /** Places: Auto moves on to the next after a while; a pick (or Auto's choice) is where the next swap goes. */
+  let sceneAuto = true, wantIdx = -1, picked = false;
+  const scenesPicked = (): boolean => picked;
+  /** Keep only the place on screen and the one coming (each holds tens of MB on the GPU). */
+  function evict(): void {
+    for (const [id, x] of loaded) {
+      if (id === SCENES[sceneIdx].id || (wantIdx >= 0 && id === SCENES[wantIdx].id)) continue;
+      gl.deleteTexture(x.gas); gl.deleteTexture(x.aux); gl.deleteBuffer(x.parts); gl.deleteBuffer(x.stars);
+      gl.deleteVertexArray(x.partVAO); gl.deleteVertexArray(x.starVAO);
+      loaded.delete(id);
+    }
+  }
+  const thumbs = new Map<string, Promise<string | null>>();
+  const scenes: SceneControl = {
+    list: () => SCENES.map((x) => ({ id: x.id, label: x.label })),
+    current: () => SCENES[wantIdx >= 0 && swapping ? wantIdx : sceneIdx].id,
+    auto: () => sceneAuto,
+    set(o) {
+      if (o.auto !== undefined) sceneAuto = o.auto;
+      if (o.id === undefined) return;
+      const i = SCENES.findIndex((x) => x.id === o.id);
+      if (i < 0) return;
+      if (i === sceneIdx && !swapping) { wantIdx = -1; sceneT = 0; return; }
+      wantIdx = i; picked = true; load(i); evict();
+      if (o.instant) {
+        // Straight there; before the first place has even arrived, simply start in this one instead.
+        if (!loaded.has(SCENES[sceneIdx].id) && !swapping) { sceneIdx = i; wantIdx = -1; picked = false; director = directorFor(SCENES[i]); pin(); return; }
+        dip = Math.min(dip, 0.02);
+      }
+    },
+    // The place's own picture (its gas, the stars taken out), cropped to the tile.
+    thumb(id, w, h) {
+      const def = SCENES.find((x) => x.id === id);
+      if (!def || typeof document === 'undefined') return Promise.resolve(null);
+      const key = `${id}:${w}x${h}`;
+      if (!thumbs.has(key)) {
+        const m = new Image(); m.src = def.a;
+        thumbs.set(key, m.decode().then(() => {
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const c = cv.getContext('2d')!, k = Math.max(w / m.width, h / m.height);
+          c.filter = 'brightness(1.25) saturate(1.1)';
+          c.drawImage(m, (w - m.width * k) / 2, (h - m.height * k) / 2, m.width * k, m.height * k);
+          return cv.toDataURL('image/jpeg', 0.86);
+        }).catch(() => null));
+      }
+      return thumbs.get(key)!;
+    },
+  };
   const gain: [number, number, number] = [1, 1, 1];
-  let bright = 1;
+  let bright = 1, kickP = 0;
   const impacts: { x: number; y: number; z: number; age: number; R: number; A: number }[] = [];
   let echo: { x: number; y: number; z: number; r: number } | null = null;
   const events: { p: Vec3; type: number; age: number; life: number; dir: Vec3; s: number; col: [number, number, number] }[] = [];
 
-  /** Its own random stream: how many draws a pick takes depends on the view, and must not shift the director's. */
+  /** Its own random stream (it must not shift the director's), and each pick its own sub-stream: how many draws a pick
+   *  takes depends on the view, which differs a hair between frame rates, so one pick must never shift the next. */
   const prng = mulberry(deps.seed ^ 0xb0057);
+  let pickN = 0;
   /** A bright bit of gas in view, not too near or far (a burst there reads on screen); null if none. */
-  function pickInView(s: Loaded, minD: number, loose = false): Vec3 | null {
+  function pickInView(s: Loaded, minD: number, loose = false, rnd?: () => number): Vec3 | null {
     const m = vpLast;
+    const rr = rnd ?? mulberry(((deps.seed ^ 0x5eed) + Math.imul(++pickN, 0x9e3779b1)) >>> 0);
     if (!m) return null;
     let best: Vec3 | null = null, bestScore = 0;
     const np = s.pick.length / 4;
     const ex = loose ? 0.95 : 0.75, ey = loose ? 0.92 : 0.7, far = (loose ? 5 : 2.6) * S;
     for (let k = 0; k < (loose ? 96 : 48); k++) {
-      const i = Math.floor(prng() * np), x = s.pick[i * 4], y = s.pick[i * 4 + 1], z = s.pick[i * 4 + 2];
+      const i = Math.floor(rr() * np), j = rr(), x = s.pick[i * 4], y = s.pick[i * 4 + 1], z = s.pick[i * 4 + 2];
       const w = m[3] * x + m[7] * y + m[11] * z + m[15];
       if (w < minD || w > far) continue;
       const nx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, ny = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
       if (Math.abs(nx) > ex || Math.abs(ny) > ey) continue;
-      const sc = s.pick[i * 4 + 3] * (1.2 - 0.5 * Math.hypot(nx, ny)) * (0.5 + prng());
+      const sc = s.pick[i * 4 + 3] * (1.2 - 0.5 * Math.hypot(nx, ny)) * (0.5 + j);
       if (sc > bestScore) { bestScore = sc; best = [x, y, z]; }
     }
     // Nothing bright framed well (a wide or empty view): look again more loosely, so every hit lands somewhere.
-    return best ?? (loose ? null : pickInView(s, minD * 0.5, true));
+    return best ?? (loose ? null : pickInView(s, minD * 0.5, true, rr));
   }
   function burst(p: Vec3, R: number, A: number): void {
     if (impacts.length >= IMPACTS) impacts.shift();
@@ -586,25 +687,32 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
 
   return {
     get shot() { return `${SCENES[sceneIdx].id} (${mode}): ${director.shotName}`; },
+    scenes,
     setMode(m) { if (!pinMode) mode = m; },
     update(ctx, d) {
       const dt = ctx.dt;
       const cur = loaded.get(SCENES[sceneIdx].id);
-      // Scenes: after a while (or on a breakdown past the halfway mark), dip and fly into the next.
+      // Places: with Auto on, after a while (or on a breakdown past the halfway mark) fly into the next; a pick goes
+      // there as soon as it's loaded. Off, the place stays (its cameras keep roaming it).
       sceneT += dt;
-      const nextIdx = (sceneIdx + 1) % SCENES.length;
-      if (!pinScene && sceneT > SCENE_S * 0.6) load(nextIdx);
-      if (!pinScene && !swapping && loaded.has(SCENES[nextIdx].id) && (sceneT > SCENE_S || (d.breakdownNow && sceneT > SCENE_S * 0.5))) swapping = true;
+      if (!pinScene && sceneAuto && wantIdx < 0 && sceneT > SCENE_S * 0.6) { wantIdx = (sceneIdx + 1) % SCENES.length; load(wantIdx); }
+      const due = wantIdx >= 0 && (!sceneAuto || sceneT > SCENE_S || (d.breakdownNow && sceneT > SCENE_S * 0.5) || scenesPicked());
+      if (!swapping && due && loaded.has(SCENES[wantIdx].id)) swapping = true;
       if (swapping) {
         dip -= dt / DIP_S;
         if (dip <= 0) {
-          dip = 0; swapping = false; sceneIdx = nextIdx; sceneT = 0;
-          const def = SCENES[sceneIdx];
-          director = new Director(shots(rng(), def.aspect, def.dz), rng, pivotOf(def), { blend: 5, heroBlend: 2.2 }); pin();
+          dip = 0; swapping = false; sceneIdx = wantIdx; wantIdx = -1; sceneT = 0; picked = false;
+          director = directorFor(SCENES[sceneIdx]); pin();
           impacts.length = 0; events.length = 0; echo = null; vpLast = null;
+          evict();
         }
       } else dip = Math.min(1, dip + dt / DIP_S);
-      cam = director.update({ dt: dt * (1 + 0.8 * d.build + 0.3 * d.drop), energy: d.level, kick: d.kicksNow ? d.kick : 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm });
+      cam = director.update({ dt, energy: d.level, kick: d.kicksNow ? d.kick : 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm, build: d.build });
+      // Flying out of a place: the camera rushes forward into the gas as the picture dips.
+      if (swapping || dip < 1) {
+        const k = (1 - dip) * (1 - dip) * (swapping ? 1 : 0.4);
+        cam = { ...cam, eye: [0, 1, 2].map((i) => cam.eye[i] + (cam.target[i] - cam.eye[i]) * 0.55 * k) as Vec3, fov: cam.fov * (1 + 0.35 * k) };
+      }
       vpLast = viewProj(ctx.width / Math.max(1, ctx.height));
       // The flow quickens with the mids and a build, slows in a breakdown.
       flowT += dt * Math.max(0.15, 0.55 + 0.9 * d.mids + 0.7 * d.build + 0.5 * d.drop - 0.35 * d.calm);
@@ -612,28 +720,32 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
       const tg = [0.8 + 0.7 * d.bass + 0.6 * d.kick, 0.8 + 0.7 * d.mids + 0.5 * d.snare, 0.8 + 0.5 * d.level + 0.8 * d.hats];
       for (let i = 0; i < 3; i++) gain[i] += (tg[i] - gain[i]) * k;
       bright += ((1 + 0.35 * d.build + 0.3 * d.drop - 0.3 * d.calm) - bright) * (1 - Math.exp(-dt / 0.6));
+      // Each kick also lifts the whole cloud a little (the bursts are local; this makes the beat read across the frame).
+      if (d.kicksNow) kickP = Math.max(kickP, 0.5 + 0.5 * d.kick);
+      kickP *= Math.exp(-dt / 0.18);
       if (cur) {
         // Every kick: a protostar flares in view and the gas round it bursts out.
         for (let n = 0; n < d.kicksNow; n++) {
           const p = pickInView(cur, 0.35 * S);
           if (!p) break;
-          burst(p, camDist(p) * (0.045 + 0.05 * d.kick + 0.03 * d.bass), 0.45 + 0.7 * d.kick);
+          // The harder the hit, the bigger and stronger the blast.
+          burst(p, camDist(p) * (0.025 + 0.07 * Math.pow(d.kick, 1.5) + 0.025 * d.bass), 0.35 + 0.9 * d.kick);
           if (events.length >= EVENTS) events.shift();
           events.push({ p, type: 0, age: 0, life: 1.6, dir: [0, 0, 0], s: 0.5 + 0.6 * d.kick, col: [1, 0.9, 0.8] });
         }
         // Snares: twin jets from a young star, a small burst at its foot.
         for (let n = 0; n < d.snaresNow; n++) {
-          const p = pickInView(cur, 0.3 * S);
-          if (!p) break;
-          const b = camBasis(cam), a = prng() * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+          const a = prng() * Math.PI, p = pickInView(cur, 0.3 * S);
+          if (!p) continue;
+          const b = camBasis(cam), ca = Math.cos(a), sa = Math.sin(a);
           const dir: Vec3 = [b.right[0] * ca + b.up[0] * sa, b.right[1] * ca + b.up[1] * sa, b.right[2] * ca + b.up[2] * sa];
-          burst(p, camDist(p) * 0.06, 0.3 + 0.3 * d.snare);
+          burst(p, camDist(p) * (0.025 + 0.03 * d.snare), 0.3 + 0.4 * d.snare);
           if (events.length >= EVENTS) events.shift();
           events.push({ p, type: 1, age: 0, life: 1.4, dir, s: 0.6 + 0.5 * d.snare, col: [0.6, 0.85, 1] });
         }
         // A drop: bursts across the view, and a light echo sweeping out from the brightest star.
         if (d.dropNow) {
-          for (let n = 0; n < 4; n++) { const p = pickInView(cur, 0.4 * S); if (p) burst(p, camDist(p) * 0.11, 1.2); }
+          for (let n = 0; n < 4; n++) { const p = pickInView(cur, 0.4 * S); if (p) burst(p, camDist(p) * 0.09, 1.3); }
           echo = { x: cur.hero[0], y: cur.hero[1], z: cur.hero[2], r: 0.05 };
         }
       }
@@ -652,15 +764,17 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       ctx.post.bloom = 0.8; ctx.post.bloomThreshold = 0.75;
       if (!s) return;
+      started = true;
       const def = s.def, q = NEB_Q[quality.level];
       const asp = ctx.width / ctx.height;
       const b = camBasis(cam);
       const vp = viewProj(asp);
-      const fade = (0.25 + 0.75 * d.fade) * dip;
+      // Quiet passages dim the gas, never away: a place still reads on its own between the loud parts.
+      const fade = (0.45 + 0.55 * d.fade) * dip;
       const palMix = 0.12;
       const imp = new Float32Array(IMPACTS * 4), impK = new Float32Array(IMPACTS * 4);
       impacts.forEach((x, i) => { imp.set([x.x, x.y, x.z, x.age], i * 4); impK.set([x.R, x.A, 0, 0], i * 4); });
-      const exposure = bright * (def.exposure ?? 1) * fade;
+      const exposure = bright * (def.exposure ?? 1) * fade * (1 + 0.16 * kickP);
       const pal = { u_gain: gain, u_palR: rgb(p.primary), u_palG: rgb(p.secondary), u_palB: rgb(p.highlight), u_palMix: palMix };
       const common = {
         ...pal, u_imp: imp, u_impK: impK, u_echo: echo ? [echo.x, echo.y, echo.z, echo.r] : [0, 0, 0, 0],
@@ -688,6 +802,10 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.deep);
       // The gas.
       if (mode === 'web') {
+        if (!webT || webT.w !== ctx.width || webT.h !== ctx.height) { deleteTarget(gl, webT); webT = createTarget(gl, ctx.width, ctx.height, { internal: gl.RGBA16F }); }
+        bindTarget(gl, webT);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         gl.useProgram(webP.prog);
         setUniforms(gl, webP, {
           ...common, u_vp: vp, u_time: time, u_speed: 0.0045 * S, u_px: ctx.height / (2 * Math.tan(cam.fov / 2)), u_maxPx: q.maxPx * sizeK,
@@ -695,6 +813,10 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
         });
         gl.bindVertexArray(s.partVAO);
         gl.drawArrays(gl.POINTS, 0, q.parts);
+        ctx.bindScene();
+        gl.useProgram(copyP.prog);
+        setUniforms(gl, copyP, { u_tex: webT.tex[0], u_res: [ctx.width, ctx.height] });
+        drawQuad(gl, quadVAO);
       } else {
         const fw = Math.max(1, Math.round(ctx.width / q.fogDiv)), fh = Math.max(1, Math.round(ctx.height / q.fogDiv));
         if (!fogT || fogT.w !== fw || fogT.h !== fh) { deleteTarget(gl, fogT); fogT = createTarget(gl, fw, fh, { internal: gl.RGBA16F }); }
@@ -758,7 +880,7 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
       gl.deleteBuffer(deep.buf); gl.deleteVertexArray(deep.vao);
       gl.deleteBuffer(quad); gl.deleteBuffer(evBuf); gl.deleteVertexArray(evVAO); gl.deleteVertexArray(backVAO);
       if (noise) gl.deleteTexture(noise);
-      deleteTarget(gl, fogT);
+      deleteTarget(gl, fogT); deleteTarget(gl, webT);
       for (const pr of [webP, fogP, copyP, backP, star]) gl.deleteProgram(pr.prog);
     },
   };

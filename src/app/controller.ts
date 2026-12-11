@@ -14,7 +14,7 @@ import type { Renderer } from '../engine/renderer';
 import { defaultStylePrefs, LOOK_GLOW, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
 import { SHOW_13 } from './release';
 import { getStyle, presetsFor } from '../styles/registry';
-import { optionValue, STYLE_OPTIONS, type LightMode, type StyleId } from '../styles/visual-style';
+import { optionValue, STYLE_OPTIONS, type LightMode, type SceneControl, type StyleId } from '../styles/visual-style';
 import { toggleDebugOverlay, updateDebugOverlay } from '../ui/debug-overlay';
 import type { AudioFeatureFrame } from '../types/audio-frame';
 import { createAlbumColours, type AlbumState } from './album-colours';
@@ -46,6 +46,12 @@ export interface Controller {
   depthActive(): boolean;
   show(id: StyleId, o?: ShowOptions): void;
   setVariant(v: string): void;
+  /** 1.3: the current look's scene picker, or null when it has none. */
+  scenes(): SceneControl | null;
+  /** 1.3: go to a scene (Auto carries on from there if it's on). */
+  setScene(id: string): void;
+  /** 1.3: Auto on (move between scenes with the music) or off (stay on the one on screen). */
+  setSceneAuto(on: boolean): void;
   setDepth(on: boolean): void;
   setLightMode(m: LightMode): void;
   setShowClassic(on: boolean): void;
@@ -112,6 +118,8 @@ export function initController(opts: ControllerOptions): Controller {
 
   // ── Per-style preferences ──
   const prefsOf = (id: StyleId): StylePrefs => (settings.styles[id] ??= defaultStylePrefs(id));
+  // Each look starts where it was left: its saved scene (when Auto was off) and Auto.
+  renderer.setScenePrefs((id, look) => { const v = settings.styles[id]?.scenes?.[look]; return v ? { auto: v.auto, id: v.auto ? undefined : v.id } : undefined; });
   // ── Glow per look (1.3; before, one glow per style) ──
   const glowDefaultOf = (id: StyleId, look: string): number => (SHOW_13 ? LOOK_GLOW[`${id}:${look}`] ?? 1 : 1);
   /** The per-look map, made on first use: a style whose glow was set before 1.3 keeps it on every look. */
@@ -227,6 +235,23 @@ export function initController(opts: ControllerOptions): Controller {
       renderer.setVariant(v);
       settings.variants = { ...settings.variants, [settings.mode]: v };
       applyGlow(settings.mode);
+      changed();
+    },
+    scenes: () => renderer.scenes(),
+    setScene(id: string): void {
+      const sc = renderer.scenes();
+      if (!sc) return;
+      sc.set({ id });
+      const look = variantFor(settings.mode);
+      (prefsOf(settings.mode).scenes ??= {})[look] = { auto: sc.auto(), id };
+      changed();
+    },
+    setSceneAuto(on: boolean): void {
+      const sc = renderer.scenes();
+      if (!sc) return;
+      sc.set({ auto: on });
+      const look = variantFor(settings.mode);
+      (prefsOf(settings.mode).scenes ??= {})[look] = { auto: on, id: sc.current() };
       changed();
     },
     setDepth(on: boolean): void {

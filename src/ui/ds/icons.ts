@@ -22,6 +22,7 @@ export const ICONS = {
   keyboard: wrap('<path d="M1.5 4h13v8h-13z"/><path d="M4 6.5h1M7 6.5h1M10 6.5h1M4 9.5h8"/>'),
   info: wrap('<path d="M8 7v5M8 4v1"/>'),
   eye: wrap('<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M6.5 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/>'),
+  camera: wrap('<path d="M1.5 4.5h9v7h-9z"/><path d="M10.5 7l4-2.5v7l-4-2.5z"/>'),
   download: wrap('<path d="M8 2v9M4 7.5l4 4 4-4M2.5 14h11"/>'),
 } as const;
 

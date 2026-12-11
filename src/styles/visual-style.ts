@@ -108,10 +108,16 @@ export interface StyleOption {
   unit?: 's' | '%';
   /** Only for these looks (all when absent). */
   looks?: string[];
+  /** Which settings section shows it (default 'visual'). */
+  section?: 'visual' | 'colour';
 }
 
 /** Per-style settings (D102). */
 export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
+  cosmos: [
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the black hole. All the way down it glows a natural white-hot; up, the palette takes over the outer disk, the halo and the glow, blending into white toward the centre.',
+      min: 0, max: 1, step: 0.05, default: 0.4, ends: ['natural', 'palette'], unit: '%', looks: ['horizon'], section: 'colour' },
+  ],
   echo: [
     { key: 'glow', label: 'Glow', info: 'How much light pours off the dancer: its glowing body, the smear it leaves and the bloom. All the way down is crisp lines of light only.',
       min: 0, max: 1.5, step: 0.05, default: 0.3, ends: ['crisp', 'glowing'], unit: '%', looks: ['glow', 'visor', 'mask'] },
@@ -246,6 +252,22 @@ export interface VisualStyle {
   /** Classic Aura only. */
   setRingCount?(n: number): void;
   getRingCount?(): number;
+  /** 1.3: the current look's scenes (places or camera shots you can pick), or null if it has none. */
+  scenes?(): SceneControl | null;
+}
+
+/** 1.3: a scene you can pick (a place, or a camera shot). */
+export interface SceneInfo { id: string; label: string }
+/** 1.3: picking scenes. Auto (on by default) moves between them with the music; off, the visual stays on one. */
+export interface SceneControl {
+  list(): SceneInfo[];
+  /** The scene on screen (during a change, the one it's moving to). */
+  current(): string;
+  auto(): boolean;
+  /** Go to a scene (a smooth move from the picture now; instant: straight there) and/or set Auto. */
+  set(o: { id?: string; auto?: boolean; instant?: boolean }): void;
+  /** A still of a scene, as an image URL (null if it can't be made yet). */
+  thumb(id: string, w: number, h: number): Promise<string | null>;
 }
 
 export interface StyleDescriptor {

@@ -91,6 +91,10 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
     depthActive: () => getStyle(settings.mode).supportsDepth && depthFor(settings.mode),
     show: (id: StyleId, o?: ShowOptions) => call('show', id, o ?? {}),
     setVariant: (v: string) => call('setVariant', v),
+    // The scene picker lives on the visual's own bar, not the remote.
+    scenes: () => null,
+    setScene: () => undefined,
+    setSceneAuto: () => undefined,
     setDepth: (on: boolean) => call('setDepth', on),
     setLightMode: (m: LightMode) => call('setLightMode', m),
     setShowClassic: (on: boolean) => call('setShowClassic', on),

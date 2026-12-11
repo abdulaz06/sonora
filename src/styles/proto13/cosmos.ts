@@ -19,7 +19,8 @@ export function createCosmosStyle(deps: StyleDeps): VisualStyle {
   let nebula: Nebula | null = null;
   let time = 0;
   // Each look starts loading its imagery as soon as it's chosen (offline renders wait for it).
-  const hz = (): Horizon => (horizon ??= createHorizon(deps, rng));
+  const options: Record<string, number> = {};
+  const hz = (): Horizon => { if (!horizon) { horizon = createHorizon(deps, rng); for (const [k, v] of Object.entries(options)) horizon.setOption(k, v); } return horizon; };
   const nb = (): Nebula => (nebula ??= createNebula(deps, rng));
   const cur = (): Horizon | Nebula => (look === 'horizon' ? hz() : nb());
   return {
@@ -33,6 +34,8 @@ export function createCosmosStyle(deps: StyleDeps): VisualStyle {
     },
     getVariant: () => look,
     setQuality(q) { horizon?.setQuality(q); nebula?.setQuality(q); },
+    setOption(key, v) { options[key] = v; horizon?.setOption(key, v); },
+    scenes: () => cur().scenes,
     dispose() { horizon?.dispose(); nebula?.dispose(); },
   };
 }

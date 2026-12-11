@@ -2,6 +2,8 @@
 
 > Resume rule: read this section and `git log styles-1.3`, continue from the first unchecked item. Branch `styles-1.3` (push freely; nothing to `main` before sign-off, then behind `RELEASED_13`). Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit, `git log --format=%B origin/styles-1.3..HEAD` before every push. Never commit songs, renders, Mixamo files or anything derived from them, or files over ~5 MB. Fresh clone: `git config core.hooksPath .githooks`; Python tools run in `~/.venvs/sonora` (Pillow, numpy, scipy) with `PYTHONIOENCODING=utf-8`.
 
+**Now (2026-12-10): stopped for the Batch 1 round 3 review** (`verify/review-1.3d/index.html`, local): the scene picker and reactive camera, Nebula's dragged bursts and six places, Horizon's natural colour, Drift and Plunge (D118).
+
 **Summary (at the Review 1 stop, 2026-12-09):**
 - **Stopped for Review 1:** `verify/review-1.3a/index.html` (local: real-song clips; regenerate with `node scripts/review-13a.mjs` after the renders). Waiting on a yes / no per prototype and Echo notes.
 - **Echo (behind `RELEASED_13`; production keeps 1.2.2's dance):** 46 open moves (CMU + DeepDance CC BY 4.0) + 32 private Mixamo moves (desktop only), all mirrored: 92 on the web, 156 on the desktop (1.2.2: 17). The goofy move was the twist (CMU 141_12); the goofy score cuts at 0.8. Variety gate PASS on every test track (1.3: 24–29 distinct in 3 min, ≤ 2×; 1.2.2: 15–16, up to 9×). Real songs: 27–33 distinct (1.2.2: 13–15). Transitions: every move ≥ 6 clean exits from > 1 point at every tempo; the 27 teleporting joins and every other failing join are blocked in the move files. Gates green in all six looks.
@@ -34,6 +36,16 @@
 - [x] Horizon: top-down 30° up, rarer and shorter; bigger disk and halo, closer cams; lensed dust in front of the sky; moving ringlets, lanes and spiral waves, more glow; soft precessing jets; stars tinted 20%
 - [x] Round 2 review page (`node scripts/review-13c.mjs` → `verify/review-1.3c/`, local only), gates all pass (fixes: Horizon highlight roll-off, Nebula burst picking on its own random stream, Silk trail per frame rate), committed, pushed, stop
 - [x] Nebula Web and Nebula Fog as separate Cosmos looks in the app (for testing in `npm run tauri dev`); Abdul is leaning to ship both
+
+### Batch 1 round 3 (Abdul's notes, 2026-12-10: D118)
+- [x] Echo: good to proceed (no changes asked)
+- [x] Nebula: bursts as dragged blast fronts that travel out and spring back, sized by the hit
+- [x] Scene picker for the Cosmos looks (camera button, key N): thumbnails made at runtime, pick → blend there, Auto on by default, saved per look; built as a `VisualStyle.scenes()` API any style can offer
+- [x] Reactive director for both Cosmos looks: pace, build push, drop surge and roll, all on springs
+- [x] Nebula: places are the scenes; three new places (Rho Ophiuchi, Horsehead, Lagoon); each checked on its own in web and fog; shots roam round each place's gas (fixes: the dive left the cloud, quiet parts too dark, the fly-in too far)
+- [x] Horizon: natural white-hot colour, the palette on the outer parts with a Palette strength slider (Colour settings); every shot a scene; new Drift and Plunge shots
+- [x] Round 3 review page (`scripts/review-13d.sh` then `node scripts/review-13d.mjs` → `verify/review-1.3d/`, local only), gates all pass (`scripts/gates-13d.sh`; fixes: Horizon's kick pulse jumped the picture in close shots, Nebula Web blew out on drops (a highlight shoulder), burst picks per frame rate (a sub-stream per pick)), committed, pushed, stop
+- [ ] Polish pass: Horizon's cost at High (Drift / Plunge ~21–22 ms at 1080p; half-res dust and blur, fewer far steps)
 
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)

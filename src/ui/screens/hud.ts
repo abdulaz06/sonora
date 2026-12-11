@@ -10,7 +10,7 @@ import type { Platform } from '../../app/platform';
 import { nowPlaying, type MediaInfo } from '../../app/stores';
 import { PALETTES, paletteFromHue, swatchCss } from '../../engine/color-engine';
 import { getStyle } from '../../styles/registry';
-import { button, icon, thumb, toast } from '../ds/components';
+import { button, icon, thumb, toast, toggle, type Thumb, type Toggle } from '../ds/components';
 import { append, h } from '../ds/dom';
 import { albumTile } from './album-tile';
 import { glint } from './brand';
@@ -33,6 +33,8 @@ export interface Hud {
   setClean(on: boolean): void;
   isClean(): boolean;
   toggleQuick(): void;
+  /** 1.3: the scene strip (places / camera shots), for looks that have scenes. */
+  toggleScenes(): void;
   flashNowPlaying(): void;
 }
 
@@ -55,6 +57,8 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   const palBtn = button('', { title: 'Palette', onClick: () => toggleQuick() });
   palBtn.append(swatch);
   const fsBtn = button('', { icon: 'expand', title: 'Fullscreen (F)', onClick: () => platform.toggleFullscreen() });
+  // 1.3: scenes (places / camera shots) for looks that have them.
+  const camBtn = button('', { icon: 'camera', title: 'Scenes (N)', onClick: () => toggleScenes() });
   // Recording (desktop): the button shows the time while it runs; a small indicator stays in the corner.
   const recBtn = on.record ? button('Record', { title: 'Record the visual with the sound (F9)', onClick: () => on.record?.() }) : null;
   const recDot = h('i', { class: 'rec-dot' });
@@ -62,9 +66,10 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   const recInd = h('div', { class: 'rec-ind s-root', hidden: true }, recDot, recTime);
   const bar = h('div', { class: 'hud-bar' },
     h('div', null, button('Menu', { icon: 'grid', title: 'Menu (Esc)', onClick: () => on.menu() }), now),
-    h('div', null, smBtn, recBtn, palBtn, fsBtn, button('', { icon: 'settings', title: 'Settings', onClick: () => on.settings() })));
+    h('div', null, smBtn, recBtn, camBtn, palBtn, fsBtn, button('', { icon: 'settings', title: 'Settings', onClick: () => on.settings() })));
   const qs = h('div', { class: 'qs', role: 'dialog', 'aria-label': 'Quick switcher' });
-  const hud = h('div', { class: 'hud s-root', hidden: true }, qs, bar);
+  const scn = h('div', { class: 'qs scn', role: 'dialog', 'aria-label': 'Scenes' });
+  const hud = h('div', { class: 'hud s-root', hidden: true }, qs, scn, bar);
   const smLabel = h('div', { class: 'sm-label s-root', hidden: true }, glint(), h('span', { class: 's-label s-bone' }, 'set mode'));
   smLabel.querySelector('svg')!.setAttribute('style', 'width:18px;height:18px;color:var(--bone)');
   const np = h('div', { class: 'np-overlay s-root' });
@@ -119,16 +124,69 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   }
   function toggleQuick(): void {
     const open = !qs.classList.contains('open');
-    if (open) buildQuick();
+    if (open) { buildQuick(); closeScenes(); }
     qs.classList.toggle('open', open);
     bar.classList.toggle('pinned', open);
   }
   document.addEventListener('pointerdown', (e) => {
-    if (!qs.classList.contains('open')) return;
     const p = e.composedPath();
-    if (p.includes(qs) || p.includes(now) || p.includes(palBtn)) return;
-    qs.classList.remove('open'); bar.classList.remove('pinned');
+    if (qs.classList.contains('open') && !(p.includes(qs) || p.includes(now) || p.includes(palBtn))) { qs.classList.remove('open'); bar.classList.remove('pinned'); }
+    if (scn.classList.contains('open') && !(p.includes(scn) || p.includes(camBtn))) closeScenes();
   });
+
+  // ── Scenes (1.3): a live thumbnail per scene and Auto; picking one moves there, Auto carries on from it if on ──
+  const thumbCache = new Map<string, Promise<string | null>>();
+  let scnTiles: { id: string; t: Thumb }[] = [];
+  let scnAuto: Toggle | null = null;
+  let scnTimer = 0;
+  function buildScenes(): void {
+    const sc = ctl.scenes();
+    scn.replaceChildren();
+    scnTiles = [];
+    if (!sc) return;
+    const look = ctl.variantFor(s.mode);
+    const colours = `${s.albumColours ? 'a' : s.paletteIndex}:${s.customHue}`;
+    const r = h('div', { class: 'qs-row' });
+    for (const x of sc.list()) {
+      const t = thumb({ media: { still: '' }, title: x.label, selected: x.id === sc.current(), hoverPlay: false, onClick: () => { ctl.setScene(x.id); syncScenes(); } });
+      const key = `${s.mode}:${look}:${x.id}:${colours}`;
+      if (!thumbCache.has(key)) thumbCache.set(key, sc.thumb(x.id, 320, 180));
+      void thumbCache.get(key)!.then((url) => { if (url) t.media.set({ still: url }); });
+      r.append(t.el);
+      scnTiles.push({ id: x.id, t });
+    }
+    const tg = toggle('Auto', sc.auto(), (on) => { ctl.setSceneAuto(on); syncScenes(); });
+    scnAuto = tg;
+    const head = h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '18px' } },
+      h('span', { class: 's-label' }, 'scenes'), h('span', { class: 's-micro' }, sc.auto() ? 'auto: changes with the music' : 'staying on this one'), tg.el);
+    scn.append(h('div', { class: 'qs-grp' }, head, r));
+  }
+  /** Keep the strip in step: Auto moves between scenes on its own. */
+  function syncScenes(): void {
+    const sc = ctl.scenes();
+    if (!sc) { closeScenes(); return; }
+    const cur = sc.current();
+    for (const x of scnTiles) x.t.setSelected(x.id === cur);
+    scnAuto?.set(sc.auto());
+    const note = scn.querySelector('.qs-grp .s-micro');
+    if (note) note.textContent = sc.auto() ? 'auto: changes with the music' : 'staying on this one';
+  }
+  function closeScenes(): void {
+    if (!scn.classList.contains('open')) return;
+    scn.classList.remove('open');
+    if (!qs.classList.contains('open')) bar.classList.remove('pinned');
+    window.clearInterval(scnTimer);
+  }
+  function toggleScenes(): void {
+    if (scn.classList.contains('open')) { closeScenes(); return; }
+    if (!ctl.scenes()) return;
+    qs.classList.remove('open');
+    buildScenes();
+    scn.classList.add('open');
+    bar.classList.add('pinned');
+    window.clearInterval(scnTimer);
+    scnTimer = window.setInterval(syncScenes, 400);
+  }
 
   function sync(): void {
     const id = s.mode;
@@ -142,6 +200,8 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
     swatch.style.background = swatchCss(s.albumColours && alb.palette ? alb.palette : p ?? paletteFromHue(s.customHue));
     np.className = `np-overlay s-root ${s.nowPlaying.position}${np.classList.contains('show') ? ' show' : ''}`;
     if (qs.classList.contains('open')) buildQuick();
+    camBtn.hidden = !ctl.scenes();
+    if (scn.classList.contains('open')) { if (ctl.scenes()) syncScenes(); else closeScenes(); }
   }
   ctl.subscribe(sync);
   ctl.album.subscribe(() => sync(), false);
@@ -153,6 +213,7 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   function wake(): void {
     if (!active()) return;
     document.body.classList.remove('sonora-idle');
+    camBtn.hidden = !ctl.scenes();
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => { if (active()) document.body.classList.add('sonora-idle'); }, IDLE_MS);
     if (lastMedia) peekNowPlaying(IDLE_MS + 400);
@@ -196,17 +257,19 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
       smLabel.hidden = true;
       np.classList.remove('show');
       qs.classList.remove('open');
+      closeScenes();
       document.body.classList.remove('sonora-idle');
     },
     setClean(v: boolean) {
       clean = v;
       document.body.classList.toggle('sonora-clean', v);
-      if (v) { qs.classList.remove('open'); np.classList.remove('show'); }
+      if (v) { qs.classList.remove('open'); closeScenes(); np.classList.remove('show'); }
       toast(v ? 'clean mode · h to show controls' : 'controls back', { ms: 1600 });
       if (!v) wake();
     },
     isClean: () => clean,
     toggleQuick,
+    toggleScenes,
     flashNowPlaying: () => peekNowPlaying(NP_SHOW_MS),
   };
 }

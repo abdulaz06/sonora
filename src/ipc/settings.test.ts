@@ -215,3 +215,13 @@ describe('glow per look (1.3)', () => {
     expect(LOOK_GLOW['echo:mask']).toBe(1.15);
   });
 });
+
+describe('scene choice per look (1.3)', () => {
+  it('keeps Auto and the picked scene; Auto defaults on; drops junk', () => {
+    const s = mergeWithDefaults({
+      settingsVersion: SETTINGS_VERSION,
+      styles: { cosmos: { scenes: { nebula: { auto: false, id: 'lagoon' }, horizon: { id: 'plunge' }, fog: 'x', [`${'k'.repeat(40)}`]: { auto: false } } } },
+    });
+    expect(s.styles.cosmos?.scenes).toEqual({ nebula: { auto: false, id: 'lagoon' }, horizon: { auto: true, id: 'plunge' } });
+  });
+});

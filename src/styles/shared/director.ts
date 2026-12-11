@@ -7,13 +7,23 @@
  * travels round a pivot (spherical blend: radius on a log scale, direction slerped) so it never cuts through the
  * subject, the target and lens ease across. A drop switches to a "hero" shot right away (a faster blend); a
  * breakdown prefers calm shots. Beats add a small roll and lens punch on top.
+ *
+ * 1.3 round 3: scenes you can pick (go(): a smooth move there; auto off: stay on it), and a reactive camera (opts.reactive):
+ * the shots run at the music's pace, a build pulls the camera in, a drop surges it forward with a wide-angle rush and a
+ * partial roll. Every one of these is a spring, so speed changes are smooth: no stutters.
  */
 import type { Vec3 } from '../../engine/math';
 
-export interface Cam { eye: Vec3; target: Vec3; /** Roll round the view axis (rad). */ roll: number; /** Vertical field of view (rad). */ fov: number }
+export interface Cam {
+  eye: Vec3; target: Vec3; /** Roll round the view axis (rad). */ roll: number; /** Vertical field of view (rad). */ fov: number;
+  /** A style's own effect amount for this shot (Horizon: the plunge's warp), 0 when absent; blended like the rest. */
+  fx?: number;
+}
 
 export interface Shot {
   name: string;
+  /** Shown in the scene picker (default: the name). */
+  label?: string;
   /** Where the camera is `t` seconds into the shot (it loops by itself). `e` is the music (energy 0..1). */
   at(t: number, e: number): Cam;
   /** Hold range (s); the director picks within it (shorter with energy). */
@@ -24,11 +34,22 @@ export interface Shot {
   calm?: boolean;
   /** How often it's chosen next to the others (default 1). */
   weight?: number;
+  /** Where the shot's clock starts when it's moved to (default: anywhere in its first 8 s). */
+  start?: number;
+  /** The shot's time for its picker thumbnail (default 4 s). */
+  thumbAt?: number;
+  /** A shot that tells a story once (Horizon's plunge): with Auto on, it moves on when its clock reaches this. */
+  cycle?: number;
 }
 
-export interface DirectorMusic { dt: number; energy: number; kick: number; drop: boolean; breakdown: boolean; calm: number }
+export interface DirectorMusic { dt: number; energy: number; kick: number; drop: boolean; breakdown: boolean; calm: number; /** 0..1 */ build?: number }
 
 const smoother = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10); };
+/** One step of a critically damped spring toward `to` (angular frequency w): smooth in speed as well as place. */
+function spring(st: { x: number; v: number }, to: number, w: number, dt: number): void {
+  const a = w * w * (to - st.x) - 2 * w * st.v;
+  st.v += a * dt; st.x += st.v * dt;
+}
 
 export class Director {
   private cur = 0;
@@ -42,17 +63,45 @@ export class Director {
   private roll = 0;
   private punch = 0;
   private recent: number[] = [];
-  /** Pin one shot (the review page's shot strips); null = directed. */
+  /** A picked move that began mid-blend starts from the picture as it was (held still), not from a shot. */
+  private from: Cam | null = null;
+  private last: Cam | null = null;
+  // Reactive camera (opts.reactive): the shots' pace, a build's slow push in, a drop's surge and roll.
+  private pace = { x: 1, v: 0 };
+  private push = { x: 0, v: 0 };
+  private surge = { x: 0, v: 0 };
+  private dropRoll = 1;
+  /** Pin one shot (the review page's shot strips: a cut, no music moves); null = directed. */
   pinned: number | null = null;
+  /** Auto: move between shots with the music. Off: stay on the current one (it keeps looping). */
+  auto = true;
 
   constructor(readonly shots: Shot[], private readonly rand: () => number, private readonly pivot: Vec3 = [0, 0, 0],
-    private readonly opts: { blend?: number; heroBlend?: number } = {}) {
+    private readonly opts: { blend?: number; heroBlend?: number; pickBlend?: number; reactive?: boolean } = {}) {
     this.cur = Math.floor(rand() * shots.length);
-    this.tCur = rand() * 20;
+    this.tCur = shots[this.cur].start ?? rand() * 20;
     this.hold = this.pickHold(0.5);
   }
 
   get shotName(): string { return this.shots[this.cur].name + (this.next >= 0 ? ` → ${this.shots[this.next].name}` : ''); }
+  /** The shot on screen (during a blend, the one it's going to). */
+  get current(): number { return this.next >= 0 ? this.next : this.cur; }
+  /** The current speed of the shots' clocks (1 = as written). */
+  get speed(): number { return this.pace.x; }
+
+  /** Go to shot i: a blend from the picture now (instant: a cut). Auto carries on from there if it's on. */
+  go(i: number, instant = false): void {
+    if (i < 0 || i >= this.shots.length) return;
+    if (instant) {
+      this.cur = i; this.next = -1; this.from = null; this.tCur = this.shots[i].start ?? this.rand() * 8;
+      this.held = 0; this.hold = this.pickHold(0.5);
+      return;
+    }
+    if (this.next === i || (this.next < 0 && this.cur === i)) { this.held = 0; return; }
+    if (this.next >= 0 && this.last) this.from = this.last;
+    this.next = -1;
+    this.start(i, this.opts.pickBlend ?? 3.2, true);
+  }
 
   private pickHold(e: number): number {
     const [a, b] = this.shots[this.cur].hold ?? [10, 18];
@@ -74,37 +123,58 @@ export class Director {
     return pool[pool.length - 1];
   }
 
-  private start(i: number, dur: number): void {
-    if (i === this.cur) return;
-    this.next = i; this.tNext = this.rand() * 8; this.blend = 0; this.blendDur = dur;
+  private start(i: number, dur: number, force = false): void {
+    if (i === this.cur && !force) return;
+    this.next = i; this.tNext = this.shots[i].start ?? this.rand() * 8; this.blend = 0; this.blendDur = dur;
   }
 
   update(m: DirectorMusic): Cam {
-    const dt = m.dt;
-    this.tCur += dt;
+    const dt = Math.min(m.dt, 0.1);
+    const reactive = this.opts.reactive && this.pinned === null;
+    // The shots' clocks run at the music's pace: quicker with energy and a build, slower when calm; a spring, so the
+    // camera eases between speeds and never jerks.
+    if (reactive) {
+      const to = Math.min(2.1, Math.max(0.55, 0.65 + 0.75 * m.energy + 0.6 * (m.build ?? 0) - 0.3 * m.calm));
+      spring(this.pace, to, 0.9, dt);
+      spring(this.push, m.build ?? 0, 1.4, dt);
+      if (m.drop) { this.surge.v += 3.2; this.dropRoll = -this.dropRoll; }
+      spring(this.surge, 0, 2.6, dt);
+    }
+    const sdt = dt * (reactive ? Math.max(0.2, this.pace.x) : 1);
+    this.tCur += sdt;
     this.held += dt;
     if (this.pinned !== null) {
-      if (this.pinned !== this.cur) { this.cur = this.pinned; this.next = -1; this.tCur = 0; }
-    } else if (this.next < 0) {
+      if (this.pinned !== this.cur) { this.cur = this.pinned; this.next = -1; this.from = null; this.tCur = 0; }
+    } else if (this.next < 0 && this.auto) {
       if (m.drop && !this.shots[this.cur].hero) this.start(this.choose(m), this.opts.heroBlend ?? 1.6);
-      else if (this.held > this.hold) this.start(this.choose(m), this.opts.blend ?? 4.5);
+      else if (this.held > this.hold || this.tCur >= (this.shots[this.cur].cycle ?? Infinity)) this.start(this.choose(m), this.opts.blend ?? 4.5);
     }
-    let cam = this.shots[this.cur].at(this.tCur, m.energy);
+    let cam = this.from ?? this.shots[this.cur].at(this.tCur, m.energy);
     if (this.next >= 0) {
-      this.tNext += dt;
+      this.tNext += sdt;
       this.blend += dt / this.blendDur;
       const b = this.shots[this.next].at(this.tNext, m.energy);
       if (this.blend >= 1) {
         this.recent.push(this.cur); if (this.recent.length > 6) this.recent.shift();
-        this.cur = this.next; this.tCur = this.tNext; this.next = -1; this.held = 0; this.hold = this.pickHold(m.energy);
+        this.cur = this.next; this.tCur = this.tNext; this.next = -1; this.from = null; this.held = 0; this.hold = this.pickHold(m.energy);
         cam = b;
       } else cam = blendCams(cam, b, smoother(this.blend), this.pivot);
     }
+    this.last = cam;
     // Beat feel: a little roll that alternates per kick, and a lens punch.
     if (m.kick > 0.6) this.punch = Math.max(this.punch, m.kick);
     this.punch *= Math.exp(-dt / 0.18);
     this.roll += (0 - this.roll) * (1 - Math.exp(-dt / 0.4));
-    return { eye: cam.eye, target: cam.target, roll: cam.roll + this.roll, fov: cam.fov * (1 + 0.035 * this.punch) };
+    let eye = cam.eye, fov = cam.fov * (1 + 0.035 * this.punch), roll = cam.roll + this.roll;
+    if (reactive) {
+      // A build pulls the camera slowly in (tension); the drop releases it: a surge forward with a wide-angle rush and
+      // a partial roll, springing back.
+      const k = 0.12 * this.push.x + 0.1 * this.surge.x;
+      eye = [eye[0] + (cam.target[0] - eye[0]) * k, eye[1] + (cam.target[1] - eye[1]) * k, eye[2] + (cam.target[2] - eye[2]) * k];
+      fov *= 1 - 0.05 * this.push.x + 0.16 * Math.max(0, this.surge.x) + 0.04 * m.calm;
+      roll += 0.16 * this.surge.x * this.dropRoll;
+    }
+    return { eye, target: cam.target, roll, fov, fx: cam.fx ?? 0 };
   }
 }
 
@@ -132,7 +202,7 @@ export function blendCams(a: Cam, b: Cam, k: number, pivot: Vec3): Cam {
   return {
     eye: [pivot[0] + (u[0] / ul) * r, pivot[1] + (u[1] / ul) * r, pivot[2] + (u[2] / ul) * r],
     target: [L(a.target[0], b.target[0]), L(a.target[1], b.target[1]), L(a.target[2], b.target[2])],
-    roll: L(a.roll, b.roll), fov: L(a.fov, b.fov),
+    roll: L(a.roll, b.roll), fov: L(a.fov, b.fov), fx: L(a.fx ?? 0, b.fx ?? 0),
   };
 }
 

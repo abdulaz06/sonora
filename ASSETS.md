@@ -157,6 +157,9 @@ publishers ask:
 | `neb-cliffs-*` | NIRCam image of the "Cosmic Cliffs" in Carina (weic2205a) | NASA, ESA, CSA, and STScI |
 | `neb-tarantula-*` | Tarantula Nebula, NIRCam (weic2212a) | NASA, ESA, CSA, STScI, Webb ERO Production Team |
 | `neb-pillars-*` | New view of the Pillars of Creation, visible (heic1501a) | NASA, ESA/Hubble and the Hubble Heritage Team |
+| `neb-rho-*` | Rho Ophiuchi cloud complex, NIRCam (weic2316a) | NASA, ESA, CSA, STScI, K. Pontoppidan (STScI), A. Pagan (STScI) |
+| `neb-horsehead-*` | Horsehead Nebula, NIRCam (weic2411a; the bottom 53%, one diffraction spike painted out) | ESA/Webb, NASA, CSA, K. Misselt (University of Arizona) and A. Abergel (IAS/University Paris-Saclay, CNRS) |
+| `neb-lagoon-*` | Lagoon Nebula, Hubble 28th anniversary, visible (heic1808a) | NASA, ESA, STScI |
 
 Each processed file stays under 5 MB (the gas is split into two halves, `-a`
 and `-b`, joined into one texture at load).
