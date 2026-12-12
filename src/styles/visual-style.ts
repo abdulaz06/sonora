@@ -118,6 +118,14 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the black hole. All the way down it glows a natural white-hot; up, the palette takes over the outer disk, the halo and the glow, blending into white toward the centre.',
       min: 0, max: 1, step: 0.05, default: 0.4, ends: ['natural', 'palette'], unit: '%', looks: ['horizon'], section: 'colour' },
   ],
+  meadow: [
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette tones the photo: its shadows toward your base colour, its lights toward your highlight. All the way down it is the photo as taken.',
+      min: 0, max: 1, step: 0.05, default: 0.2, ends: ['natural', 'palette'], unit: '%', section: 'colour' },
+  ],
+  monolith: [
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the sun, the windows and the strip lights. All the way down they are natural: cream sunlight, warm windows, cool strips.',
+      min: 0, max: 1, step: 0.05, default: 0.35, ends: ['natural', 'palette'], unit: '%', section: 'colour' },
+  ],
   echo: [
     { key: 'glow', label: 'Glow', info: 'How much light pours off the dancer: its glowing body, the smear it leaves and the bloom. All the way down is crisp lines of light only.',
       min: 0, max: 1.5, step: 0.05, default: 0.3, ends: ['crisp', 'glowing'], unit: '%', looks: ['glow', 'visor', 'mask'] },

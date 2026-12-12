@@ -389,6 +389,12 @@ async function runFlicker(page, meta, name) {
   const meanL = luma.reduce((a, b) => a + b, 0) / luma.length;
   const meanC = clip.reduce((a, b) => a + b, 0) / clip.length;
   const maxC = Math.max(...clip);
+  // FLICKER_TRACE=1: when (seconds from the drop) the worst frames are, to find what blows out.
+  if (process.env.FLICKER_TRACE) {
+    const at = (i) => (start + i * dt - meta.markers.drop).toFixed(2);
+    const top = clip.map((c, i) => [c, i]).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    console.log('  worst clip: ' + top.map(([c, i]) => `${(100 * c).toFixed(1)}% @${at(i)}s`).join(', '));
+  }
   console.log(`${name} [${opts.style}/${opts.variant || 'default'} p${opts.palette} r${opts.resp ?? 'def'}]: swings ${(swings / len).toFixed(2)}/s, jitter ${(100 * jit / Math.max(1, luma.length - 1) / Math.max(meanL, 0.01)).toFixed(1)}%, clip mean ${(100 * meanC).toFixed(1)}% max ${(100 * maxC).toFixed(1)}%, mean luma ${meanL.toFixed(3)}, max 1-frame step ${maxStep.toFixed(3)}`);
   const fails = [];
   if (swings / len > FLICKER_MAX_SWINGS) fails.push(`swings > ${FLICKER_MAX_SWINGS}/s`);

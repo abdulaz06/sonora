@@ -2,7 +2,7 @@
 
 > Resume rule: read this section and `git log styles-1.3`, continue from the first unchecked item. Branch `styles-1.3` (push freely; nothing to `main` before sign-off, then behind `RELEASED_13`). Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit, `git log --format=%B origin/styles-1.3..HEAD` before every push. Never commit songs, renders, Mixamo files or anything derived from them, or files over ~5 MB. Fresh clone: `git config core.hooksPath .githooks`; Python tools run in `~/.venvs/sonora` (Pillow, numpy, scipy) with `PYTHONIOENCODING=utf-8`.
 
-**Now (2026-12-10): stopped for the Batch 1 round 3 review** (`verify/review-1.3d/index.html`, local): the scene picker and reactive camera, Nebula's dragged bursts and six places, Horizon's natural colour, Drift and Plunge (D118).
+**Now (2026-12-12): stopped for the Batch 2 review** (`verify/review-1.3e/index.html`, local): Monolith rebuilt as a megastructure descent, Meadow rebuilt as a real photo that breathes (D119). Round 3 approved and the `PRIVATE_ASSETS_TOKEN` secret set (2026-12-12).
 
 **Summary (at the Review 1 stop, 2026-12-09):**
 - **Stopped for Review 1:** `verify/review-1.3a/index.html` (local: real-song clips; regenerate with `node scripts/review-13a.mjs` after the renders). Waiting on a yes / no per prototype and Echo notes.
@@ -46,6 +46,14 @@
 - [x] Horizon: natural white-hot colour, the palette on the outer parts with a Palette strength slider (Colour settings); every shot a scene; new Drift and Plunge shots
 - [x] Round 3 review page (`scripts/review-13d.sh` then `node scripts/review-13d.mjs` → `verify/review-1.3d/`, local only), gates all pass (`scripts/gates-13d.sh`; fixes: Horizon's kick pulse jumped the picture in close shots, Nebula Web blew out on drops (a highlight shoulder), burst picks per frame rate (a sub-stream per pick)), committed, pushed, stop
 - [ ] Polish pass: Horizon's cost at High (Drift / Plunge ~21–22 ms at 1080p; half-res dust and blur, fewer far steps)
+
+### Batch 2 (D119)
+- [x] Round 3 approved; `PRIVATE_ASSETS_TOKEN` set (checked with `gh secret list`)
+- [x] Monolith: an endless kitbashed shaft (instanced boxes on four walls, wrapped round the fall), sun shadow map, PBR with bevelled edges, AO, haze shafts ray-marched through the shadow map, motion blur; seven shots as scenes; Palette strength
+- [x] Meadow: five Wikimedia Commons photos (downloads approved by Abdul; credits in ASSETS.md) with height maps (`scripts/build-meadow.py`); a ground-plane warp of travelling rings and wind, lean shading, cloud shadows, drifting seeds; places as scenes with a cross-fade; Palette strength
+- [x] Both in the live app: scene strip and thumbnails, picking a place / shot
+- [x] Batch 2 review page (`scripts/review-13e.sh`, `scripts/gates-13e.sh`, then `node scripts/review-13e.mjs` → `verify/review-1.3e/`, local only), gates all pass, committed, pushed, stop
+- [ ] Before the merge: the Meadow photos (~28 MB) join the cosmos images in staying out of the site deploy until released
 
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)

@@ -163,3 +163,21 @@ publishers ask:
 
 Each processed file stays under 5 MB (the gas is split into two halves, `-a`
 and `-b`, joined into one texture at load).
+
+## Meadow photos, 1.3 (`src/assets/meadow/`, behind RELEASED_13)
+
+Photos from Wikimedia Commons, resized to 3840 wide by `scripts/build-meadow.py`,
+which also derives each `-h.png` (a height map of the grass and a field mask, at
+half size). Sources are downloaded into the git-ignored `local-media/meadow-src/`.
+Changes: resized and recompressed; in the app the photo is warped and relit with
+the music.
+
+| Files | Photo (Wikimedia Commons file) | Author | Licence |
+|---|---|---|---|
+| `dandelion*` | Dandelion meadow (14149434993).jpg | Thomas from Switzerland | CC BY 2.0 |
+| `sunset*` | Sunset over the flower meadows - Flickr - gailhampshire.jpg | gailhampshire from Cradley, Malvern, U.K | CC BY 2.0 |
+| `poppy*` | Poppy field, Oberauroff, evening.jpg | Gerda Arendt | CC0 |
+| `wildflower*` | Meadow Flowers (3798373192).jpg | Tony Hisgett from Birmingham, UK | CC BY 2.0 |
+| `hillside*` | Namtok Mae Surin, Yellow flowers, Blooming fields, Flower meadows, Thailand.jpg | Vyacheslav Argenberg | CC BY 4.0 |
+
+Every file stays under 5 MB (the largest, `hillside.jpg`, is 4.1 MB).
