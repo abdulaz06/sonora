@@ -1,402 +1,232 @@
 /**
- * Monolith (1.3, rebuilt after Review 1, D115 / D119): a fast descent down an endless shaft through a kitbashed
- * megastructure. Thousands of slabs, fins, ribs, pipes, beams and window panels on four walls; the sun comes in
- * sideways through openings in the walls and falls across the shaft as hard shafts in the haze.
+ * Monolith (1.3; rebuilt after Batch 2, D120): an endless chase through a concrete megastructure where every opening
+ * is another shaft exactly like the one you are in. The world is a lattice of square shafts running in all three
+ * directions (a Menger sponge without an outside): every C metres the shaft you fly down crosses two more, and the
+ * walls between are pierced by the same shafts at a third the size, and those by shafts a third smaller again. So
+ * routes open on every side, all the time, at every scale; the camera never runs out of them.
  *
- * The picture, pass by pass:
- *   shadow     the structure from the sun (an orthographic depth map that follows the camera, snapped to its texels)
- *   main       PBR (GGX) metal and concrete, every box edge bevelled so its rims catch the light, warm windows and
- *              strip lights; three targets: direct light, ambient light (so occlusion only darkens the ambient), normals
- *   half-res   ambient occlusion (hemisphere samples against depth) and the haze, ray marched through the sun's
- *              shadow map (light shafts through the gaps, striped by fins and ribs)
- *   composite  surfaces + haze (depth-aware upsample) + the void beyond the openings
- *   blur       camera motion blur from depth (lit edges stream into streaks), a fixed shutter: the same at any frame rate
- *
- *   kicks       a lunge down the shaft; a wave of light runs down the strip lights and windows; some panels punch out
- *   snares      the sun shafts flare (the haze thickens in the light)
- *   hats        windows flicker
- *   bass        the haze;  mids: the panels breathe in and out
- *   build       faster, more roll;  drop: the walls part into a vast hall and the light blazes;  calm: slow, look up
- * Cameras: the shared director (shared/director.ts) on seven shots, each a scene you can pick.
+ *   the chase   the camera runs on rails down the shafts and swerves into a side shaft (up, down or sideways) at a
+ *               junction; its speed locks to the beat so every junction flies past on one (two beats a junction,
+ *               one in a build or a drop, four when it is calm). Kicks make it want to turn; drops always turn.
+ *   light       palette-led: strips of light run along the shafts' edges in your palette's colours, a chase of light
+ *               runs down them on each kick; daylight falls down the vertical shafts in pools and through the small
+ *               openings; the haze glows at the far end of every shaft.
+ *   material    real concrete (scanned, CC0): board-formed panels, ribbed walls and weathering, scaled with each
+ *               opening so a smaller shaft is the same structure, only smaller.
+ *   kicks       the strips flare and a pulse runs down them, the lens punches wider;  snares: a twitch of roll
+ *   build       faster, wider, more turns;  drop: one junction a beat, a forced turn, a burst of light
+ *   blur        camera motion blur from depth, a fixed shutter: the same at any frame rate
+ * Scenes: four ways to ride (chase, skim, corkscrew, drift); Auto moves between them.
  */
-import { createRng, lookAt, mat4, multiply, perspective, type Vec3 } from '../../engine/math';
+import { createRng } from '../../engine/math';
 import type { QualityParams } from '../../engine/quality';
+import { trackAsset } from '../../engine/assets';
 import type { SceneControl, StyleContext, StyleDeps, VisualStyle } from '../visual-style';
 import { createTarget, deleteTarget, drawQuad, makeProgram, setUniforms, type Target } from '../shared/gl';
-import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import fullscreenVert from '../../engine/shaders/fullscreen.vert?raw';
 import { Drive } from './drive';
+import panelsA from '../../assets/monolith/panels-a.jpg?url';
+import panelsN from '../../assets/monolith/panels-n.png?url';
+import weatheredA from '../../assets/monolith/weathered-a.jpg?url';
+import weatheredN from '../../assets/monolith/weathered-n.png?url';
+import ribbedA from '../../assets/monolith/ribbed-a.jpg?url';
+import ribbedN from '../../assets/monolith/ribbed-n.png?url';
 
-// ── World ───────────────────────────────────────────────────────
-/** The shaft's half-width; the camera keeps inside the flight tube (|x|, |z| < TUBE); nothing is built in it. */
-const W0 = 9, TUBE = 4.2;
-/** One tile of the walls (wrapped round the camera: LO below it, LEN − LO above). */
-const LEN = 300, LO = 200;
-/** How far the walls part on a drop. */
-const OPEN = 6;
-const NEAR = 0.08, FAR = 420;
+type Vec3 = [number, number, number];
+/** The lattice: shafts C / 3 wide every C metres (and a third of that, and a ninth, in the walls). */
+const C = 30;
+/** Half a shaft: the camera's rail is its centre line. */
+const HW = C / 6;
+/** Corners are cut with this radius (the junction room is 2 HW wide). */
+const RT = HW * 0.92;
+/** Hashes repeat every WRAP cells, and the camera is moved back by that much when it gets far out (no float drift). */
+const WRAP = 27;
+const FAR = 16 * C;
 const DEG = Math.PI / 180;
-/** Shadow map size, AO samples, haze steps, blur samples, per quality. */
-const MQ: Record<QualityParams['level'], { shadow: number; ao: number; vol: number; blur: number }> = {
-  low: { shadow: 1024, ao: 0, vol: 20, blur: 8 },
-  medium: { shadow: 2048, ao: 8, vol: 36, blur: 12 },
-  high: { shadow: 4096, ao: 14, vol: 56, blur: 20 },
+const MQ: Record<QualityParams['level'], { lv: number; steps: number; sh: number; blur: number }> = {
+  low: { lv: 3, steps: 72, sh: 0, blur: 6 },
+  medium: { lv: 3, steps: 100, sh: 10, blur: 10 },
+  high: { lv: 4, steps: 130, sh: 16, blur: 14 },
 };
-/** Toward the sun: from +x (a little +z), 40° up: it comes in through the openings of wall 0 (and a few of wall 2). */
-const SUN: Vec3 = (() => { const v: Vec3 = [0.74, 0.64, 0.2]; const l = Math.hypot(...v); return v.map((x) => x / l) as Vec3; })();
 
-// Materials
-const CONCRETE = 0, DARK = 1, STEEL = 2, WINDOWS = 3, STRIP = 4;
-
-/** The box transform, shared by the shadow and main passes. */
-const INST = `
-layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_n;
-layout(location = 2) in vec4 a_i0;   // wall, u (along the wall), y, w (centre's distance in from the wall plane)
-layout(location = 3) in vec4 a_i1;   // size along the wall, height, depth, random
-layout(location = 4) in vec4 a_i2;   // material, emissive kind, movable, spans (stretches when the walls part)
-// Positions are relative to the fall (the camera's height is 0): u_camFrac = its height mod LEN, u_camPass = which
-// tile it's in (mod 64), so nothing loses precision however far it falls.
-uniform float u_camFrac, u_camPass, u_W, u_dW, u_punch, u_punchN, u_breath, u_time;
-const vec3 OUTN[4] = vec3[4](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
-const vec3 TANG[4] = vec3[4](vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0));
-float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-void boxOf(out vec3 c, out vec3 T, out vec3 O, out vec3 S, out float pass) {
-  int k = int(a_i0.x + 0.5);
-  float rel = a_i0.z - u_camFrac + ${LO.toFixed(1)};
-  float pl = floor(rel / ${LEN.toFixed(1)});
-  float y = -${LO.toFixed(1)} + rel - pl * ${LEN.toFixed(1)};
-  pass = mod(pl - u_camPass, 64.0);
-  float rnd = a_i1.w, w = a_i0.w;
-  if (a_i2.z > 0.5) {
-    // Movable panels: a little different every pass down the tile, breathing with the mids, punched out on kicks.
-    w += (hash2(vec2(rnd * 91.7, pass)) - 0.5) * 0.9;
-    w += 0.3 * sin(u_time * 0.45 + rnd * 40.0) * u_breath;
-    w += u_punch * step(0.7, hash2(vec2(rnd * 7.3, u_punchN))) * 1.3;
-  }
-  T = TANG[k]; O = OUTN[k];
-  c = O * (u_W - w) + T * a_i0.y + vec3(0.0, y, 0.0);
-  S = vec3(a_i1.x + a_i2.w * 2.0 * u_dW, a_i1.y, a_i1.z);
-}
-vec3 placeOf(vec3 c, vec3 T, vec3 O, vec3 S) { return c + T * (a_pos.x * S.x) + vec3(0.0, a_pos.y * S.y, 0.0) + O * (a_pos.z * S.z); }
-`;
-
-const SHADOW_VERT = `#version 300 es
+const MARCH_FRAG = `#version 300 es
 precision highp float;
-${INST}
-uniform mat4 u_vp;
-void main() { vec3 c, T, O, S; float pass; boxOf(c, T, O, S, pass); gl_Position = u_vp * vec4(placeOf(c, T, O, S), 1.0); }`;
-const SHADOW_FRAG = `#version 300 es
-precision mediump float;
-void main() {}`;
-
-const MAIN_VERT = `#version 300 es
-precision highp float;
-${INST}
-uniform mat4 u_vp;
-out vec3 v_wp;
-out vec3 v_lp;
-flat out vec3 v_ln, v_T, v_O, v_S;
-flat out vec4 v_m;
-void main() {
-  vec3 c, T, O, S; float pass; boxOf(c, T, O, S, pass);
-  vec3 p = placeOf(c, T, O, S);
-  v_wp = p; v_lp = a_pos * S; v_ln = a_n; v_T = T; v_O = O; v_S = S;
-  v_m = vec4(a_i2.x, a_i2.y, a_i1.w, hash2(vec2(a_i1.w * 13.1, pass)));
-  gl_Position = u_vp * vec4(p, 1.0);
-}`;
-
-const MAIN_FRAG = `#version 300 es
-precision highp float;
-precision highp sampler2DShadow;
-in vec3 v_wp;
-in vec3 v_lp;
-flat in vec3 v_ln, v_T, v_O, v_S;
-flat in vec4 v_m;
-uniform vec3 u_eye, u_L, u_sun, u_ambHi, u_ambLo, u_win, u_stripC, u_stripW;
-uniform float u_wave, u_waveK, u_glow, u_hatN, u_fade, u_shadowTexel;
-uniform mat4 u_lightVP;
-uniform sampler2DShadow u_shadow;
-layout(location = 0) out vec4 o_direct;
-layout(location = 1) out vec4 o_amb;
-layout(location = 2) out vec4 o_n;
-const float PI = 3.14159265;
-float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { return 0.5 * vn(p) + 0.3 * vn(p * 2.3 + 7.1) + 0.2 * vn(p * 5.1 + 3.7); }
-float shadowAt(vec3 p) {
-  vec4 lc = u_lightVP * vec4(p, 1.0);
-  vec3 s = lc.xyz * 0.5 + 0.5;
-  if (any(lessThan(s.xy, vec2(0.0))) || any(greaterThan(s.xy, vec2(1.0)))) return 1.0;
-  float o = u_shadowTexel * 0.75, z = s.z - 0.0015;
-  return 0.25 * (texture(u_shadow, vec3(s.xy + vec2(-o, -o), z)) + texture(u_shadow, vec3(s.xy + vec2(o, -o), z))
-               + texture(u_shadow, vec3(s.xy + vec2(-o, o), z)) + texture(u_shadow, vec3(s.xy + vec2(o, o), z)));
-}
-/** The light in the shaft, by direction: dim teal from below and the sides, brighter cream from above and the sun. */
-vec3 env(vec3 r, float rough) {
-  float up = smoothstep(-0.6, 1.0, r.y);
-  vec3 c = mix(u_ambLo, u_ambHi, up * up);
-  float s = max(dot(r, u_L), 0.0);
-  return c + u_sun * 0.08 * pow(s, mix(24.0, 3.0, rough));
-}
-void main() {
-  float mat = v_m.x, em = v_m.y, rnd = v_m.z, ph = v_m.w;
-  // Fragments right at the lens dither away (the camera never flies through a box, but a fin can graze the frame).
-  float dEye = length(v_wp - u_eye);
-  if (dEye < 0.35 && h2(gl_FragCoord.xy) > (dEye - 0.1) / 0.25) discard;
-  // Wall coordinates (continuous across boxes on one plane): along the wall, up, in.
-  vec3 q = vec3(dot(v_wp, v_T), v_wp.y, dot(v_wp, v_O));
-  vec3 aN = abs(v_ln);
-  vec2 uv = aN.x > 0.5 ? q.zy : aN.y > 0.5 ? q.xz : q.xy;
-  // Bevels: near an edge the normal leans out, so every rim catches the light. Widened to a pixel at distance and
-  // dimmed to match (no shimmer).
-  vec3 ln = v_ln;
-  vec3 half_ = 0.5 * v_S;
-  float rb = min(0.09, 0.22 * min(min(v_S.x, v_S.y), v_S.z));
-  float edge = 0.0;
-  for (int i = 0; i < 3; i++) {
-    if (aN[i] > 0.5) continue;
-    float e = half_[i] - abs(v_lp[i]);
-    float fw = fwidth(v_lp[i]);
-    float rbe = max(rb, 1.3 * fw);
-    float b = (1.0 - smoothstep(0.0, rbe, e)) * (rb / rbe);
-    ln[i] += sign(v_lp[i]) * b * 1.4;
-    edge = max(edge, b);
-  }
-  ln = normalize(ln);
-  vec3 n = normalize(v_T * ln.x + vec3(0.0, ln.y, 0.0) + v_O * ln.z);
-  vec3 fn = normalize(v_T * v_ln.x + vec3(0.0, v_ln.y, 0.0) + v_O * v_ln.z);
-  // Materials.
-  vec3 alb; float rough, metal; vec3 emis = vec3(0.0);
-  float stain = fbm(uv * 0.35 + rnd * 17.0);
-  float wave = u_waveK * exp(-pow(-v_wp.y - u_wave, 2.0) / 30.0);
-  if (mat < 0.5) {            // board-marked concrete
-    float board = 0.93 + 0.07 * step(0.9, fract(uv.y * 2.2 + rnd));
-    vec2 pc = fract(uv / vec2(2.4, 1.2));
-    float joint = max(step(pc.x, 0.012), step(pc.y, 0.02));
-    vec2 th = fract(uv / vec2(0.6, 0.6)) - 0.5;
-    float tie = 1.0 - 0.6 * smoothstep(0.05, 0.03, length(th));
-    alb = vec3(0.3, 0.28, 0.255) * (0.7 + 0.55 * stain) * board * (0.85 + 0.3 * vn(uv * 9.0)) * (1.0 - 0.45 * joint) * tie;
-    rough = 0.82; metal = 0.0;
-  } else if (mat < 1.5) {     // dark painted metal, panel seams
-    vec2 g = abs(fract(uv / vec2(1.2, 0.6) + rnd) - 0.5);
-    float seam = smoothstep(0.47, 0.49, max(g.x * 1.0, g.y));
-    alb = vec3(0.07, 0.08, 0.085) * (0.8 + 0.4 * stain) * (1.0 - 0.6 * seam);
-    rough = 0.38 + 0.25 * stain + 0.3 * seam; metal = 0.85;
-  } else if (mat < 2.5) {     // brushed steel, streaked along its length
-    float br = vn(vec2(uv.x * 40.0, uv.y * 0.6));
-    alb = vec3(0.56, 0.6, 0.62) * (0.8 + 0.25 * br);
-    rough = 0.2 + 0.18 * stain + 0.08 * br; metal = 1.0;
-  } else if (mat < 3.5) {     // window panels: a grid of rooms, some lit (they flicker with hats)
-    alb = vec3(0.05, 0.055, 0.06); rough = 0.5; metal = 0.7;
-    if (v_ln.z < -0.5) {
-      vec2 cell = uv / vec2(0.6, 0.8);
-      vec2 ci = floor(cell), cf = fract(cell);
-      float win = step(0.12, cf.x) * step(cf.x, 0.88) * step(0.15, cf.y) * step(cf.y, 0.8);
-      float hc = h2(ci + rnd * 31.0 + ph * 7.0);
-      float on = step(0.68, hc);
-      on *= 1.0 - step(0.93, h2(ci * 1.7 + u_hatN * 0.13)) * step(0.8, hc);
-      vec3 tint = mix(u_win, u_win * vec3(1.0, 1.15, 1.35), h2(ci + 3.1));
-      emis = tint * win * on * (0.7 + 1.6 * h2(ci + 9.2)) * (1.0 + 1.5 * wave) * u_glow;
-      alb = mix(alb, vec3(0.02), win);
-    }
-  } else {                    // strip lights
-    alb = vec3(0.05); rough = 0.4; metal = 0.0;
-    emis = (em < 0.5 ? u_stripC : u_stripW) * (2.2 + 0.6 * rnd) * (1.0 + 1.6 * wave) * u_glow;
-  }
-  // Grime in the crevices (lower faces darker) and an occasional rust streak running down.
-  alb *= 0.8 + 0.2 * smoothstep(-1.0, 1.0, fn.y);
-  // Light.
-  vec3 V = normalize(u_eye - v_wp);
-  float NdV = max(dot(n, V), 1e-3);
-  vec3 F0 = mix(vec3(0.04), alb, metal);
-  vec3 Fv = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdV, 5.0);
-  float NdL = max(dot(n, u_L), 0.0);
-  vec3 direct = vec3(0.0);
-  if (NdL > 0.0 && dot(fn, u_L) > -0.2) {
-    float sh = shadowAt(v_wp + fn * 0.08) * smoothstep(${(LEN - LO - 5).toFixed(1)}, ${(LEN - LO - 45).toFixed(1)}, v_wp.y);
-    vec3 H = normalize(u_L + V);
-    float a = rough * rough, a2 = a * a;
-    float NdH = max(dot(n, H), 0.0);
-    float den = NdH * NdH * (a2 - 1.0) + 1.0;
-    float D = a2 / (PI * den * den);
-    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
-    float G = NdL / (NdL * (1.0 - k) + k) * NdV / (NdV * (1.0 - k) + k);
-    vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-    vec3 spec = D * G * F / (4.0 * NdL * NdV + 1e-4);
-    vec3 kd = (1.0 - F) * (1.0 - metal);
-    direct = (kd * alb / PI + spec) * u_sun * NdL * sh;
-  }
-  vec3 kdA = (1.0 - Fv) * (1.0 - metal);
-  vec3 amb = kdA * alb * env(n, 1.0) + Fv * env(reflect(-V, n), rough) * (1.0 + 0.6 * edge);
-  // Lights roll off softly (a strip right by the lens glows, it doesn't burn a hole in the frame).
-  float em_ = max(emis.r, max(emis.g, emis.b));
-  emis /= 1.0 + 0.35 * max(em_ - 2.5, 0.0);
-  o_direct = vec4((direct + emis) * u_fade, 1.0);
-  o_amb = vec4(amb * u_fade, 1.0);
-  o_n = vec4(fn * 0.5 + 0.5, rough);
-}`;
-
-/** Half resolution: ambient occlusion and the haze (in-scattered light, transmittance). */
-const HALF_FRAG = `#version 300 es
-precision highp float;
-precision highp sampler2DShadow;
-uniform sampler2D u_depth, u_norm;
-uniform sampler2DShadow u_shadow;
-uniform mat4 u_lightVP, u_vp;
+layout(location = 0) out vec4 o_col;
+layout(location = 1) out vec4 o_t;
 uniform vec2 u_res;
-uniform vec3 u_eye, u_fwd, u_right, u_up, u_L, u_sun, u_hazeC, u_hazeLo, u_hazeHi;
-uniform float u_tan, u_aspect, u_dens, u_shaftK, u_time, u_noiseY, u_W;
-uniform int u_steps, u_ao;
-layout(location = 0) out vec4 o_vol;
-layout(location = 1) out vec4 o_ao;
-const float NEAR = ${NEAR}, FAR = ${FAR.toFixed(1)}, MAXD = 170.0, PI = 3.14159265;
-float lin(float d) { return NEAR * FAR / (FAR - d * (FAR - NEAR)); }
-float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+uniform vec3 u_eye, u_fwd, u_right, u_up, u_cell;
+uniform float u_tan, u_aspect;
+uniform sampler2D u_pA, u_pN, u_wA, u_wN, u_rA, u_rN;
+uniform vec3 u_sunDir, u_sunCol, u_stripA, u_stripB, u_fogCol, u_glowCol, u_amb;
+uniform float u_fogK, u_strip, u_kick, u_pulse, u_time, u_lift;
+// Always 0, but the compiler cannot know: loops starting at ZERO stay loops instead of being unrolled and inlined
+// many times over (the D3D shader compiler behind ANGLE gives up on the unrolled march).
+uniform int u_zero;
+#define ZERO min(u_zero, 0)
+const float C = ${C.toFixed(1)}, HW = ${HW.toFixed(3)}, FAR = ${FAR.toFixed(1)}, WRAP = ${WRAP.toFixed(1)};
 float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-/** Value noise, periodic in y over 14 cells (the haze's y is the fall's height mod 400: it wraps seamlessly). */
-float hp(vec3 i) { i.y = mod(i.y, 14.0); return h31(i); }
-float vn3(vec3 p) {
-  vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hp(i), hp(i + vec3(1, 0, 0)), u.x), mix(hp(i + vec3(0, 1, 0)), hp(i + vec3(1, 1, 0)), u.x), u.y),
-             mix(mix(hp(i + vec3(0, 0, 1)), hp(i + vec3(1, 0, 1)), u.x), mix(hp(i + vec3(0, 1, 1)), hp(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+// The lattice: solid everywhere but the shafts; each level's shafts a third the size of the last. Returns distance
+// (positive in the open) and which level's shaft the nearest wall belongs to.
+vec2 mapL(vec3 p) {
+  vec3 q = p * (2.0 / C);
+  float d = -1e5, lv = 0.0, s = 1.0;
+  for (int m = ZERO; m < LV; m++) {
+    vec3 a = mod(q * s, 2.0) - 1.0;
+    s *= 3.0;
+    vec3 r = abs(1.0 - 3.0 * abs(a));
+    float c = (min(max(r.x, r.y), min(max(r.y, r.z), max(r.z, r.x))) - 1.0) / s;
+    if (c > d) { d = c; lv = float(m); }
+  }
+  return vec2(d * C * 0.5, lv);
 }
-float lit(vec3 p) {
-  vec4 lc = u_lightVP * vec4(p, 1.0);
-  vec3 s = lc.xyz * 0.5 + 0.5;
-  if (any(lessThan(s.xy, vec2(0.0))) || any(greaterThan(s.xy, vec2(1.0)))) return 1.0;
-  return texture(u_shadow, vec3(s.xy, s.z - 0.002));
+float map(vec3 p) { return mapL(p).x; }
+vec3 nrm(vec3 p, float e) {
+  vec3 n = vec3(0.0);
+  for (int i = ZERO; i < 4; i++) {
+    vec3 k = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+    n += k * map(p + k * e);
+  }
+  return normalize(n);
+}
+float shadow(vec3 ro, vec3 rd) {
+  float res = 1.0, t = 0.4;
+  for (int i = ZERO; i < SHN; i++) {
+    float h = map(ro + rd * t);
+    res = min(res, 10.0 * h / t);
+    t += clamp(h, 0.5, 8.0);
+    if (res < 0.02 || t > 2.5 * C) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+float ao(vec3 p, vec3 n, float sc) {
+  float o = 0.0, w = 1.0;
+  for (int i = 1 + ZERO; i <= 4; i++) { float h = sc * float(i) * 0.35; o += w * (h - map(p + n * h)); w *= 0.6; }
+  return clamp(1.0 - o / sc * 0.9, 0.0, 1.0);
+}
+// The cell a point is in (repeating every WRAP cells, in the camera's frame of reference).
+vec3 cellOf(vec3 p) { return mod(floor(p / C + 0.5) + u_cell, WRAP); }
+// Strip light along the four edges of the big shaft along axis k (if p is in or on it): distance to the nearest edge.
+// Each shaft segment (cell) has its strips on or off, colour A or B; a pulse chases down them after each kick.
+vec3 strips(vec3 p, out float edgeE) {
+  vec3 pc = p - C * floor(p / C + 0.5);
+  vec3 cell = cellOf(p);
+  vec3 L = vec3(0.0);
+  edgeE = 0.0;
+  for (int k = ZERO; k < 3; k++) {
+    vec2 uv = k == 0 ? pc.yz : (k == 1 ? pc.xz : pc.xy);
+    float along = k == 0 ? p.x : (k == 1 ? p.y : p.z);
+    if (max(abs(uv.x), abs(uv.y)) > HW + 0.6) continue;
+    float e = length(vec2(abs(uv.x) - HW, abs(uv.y) - HW));   // to the nearest inside edge of the shaft
+    float hs = h31(cell + float(k) * 7.31);
+    float on = step(0.6, hs);
+    vec3 col = hs > 0.72 ? u_stripB : u_stripA;
+    // Pulses: bright packets running along the shaft, set off by the kicks.
+    float run = fract(along / (C * 1.5) - u_time * 0.7 + hs * 3.0);
+    float pulse = 0.35 + 0.65 * smoothstep(0.86, 1.0, run) * (1.0 + 1.0 * u_pulse);
+    float I = on * u_strip * pulse * (1.0 + 0.6 * u_kick);
+    // Light onto the wall round it (soft falloff), and how much we are on the strip itself.
+    L += col * I * exp(-e / 1.6) * 0.6;
+    edgeE = max(edgeE, on * smoothstep(0.16, 0.03, e) * I);
+  }
+  return L;
+}
+vec3 matAt(vec3 p, vec3 N, float lv, out vec3 nT, out float rough) {
+  vec3 an = abs(N);
+  int ax = an.x > an.y && an.x > an.z ? 0 : (an.y > an.z ? 1 : 2);
+  vec2 uv = ax == 0 ? p.zy : (ax == 1 ? p.xz : p.xy);
+  float tile = (C / 3.0) / pow(3.0, lv);
+  uv /= tile;
+  vec3 cell = cellOf(p * pow(3.0, lv));
+  float hs = h31(cell + float(ax) * 3.1 + lv * 11.0);
+  vec4 A, Nn;
+  if (hs < 0.28) { A = texture(u_rA, uv); Nn = texture(u_rN, uv); }
+  else { A = texture(u_pA, uv); Nn = texture(u_pN, uv); }
+  // Weathering: stains and patches over everything, in drifts.
+  float wv = smoothstep(0.45, 0.75, vn(uv * 0.35 + hs * 9.0) * 0.7 + vn(uv * 1.3) * 0.3);
+  vec4 Aw = texture(u_wA, uv * 0.7), Nw = texture(u_wN, uv * 0.7);
+  A = mix(A, Aw, wv * 0.7);
+  Nn = mix(Nn, Nw, wv * 0.5);
+  vec2 nn = Nn.xy * 2.0 - 1.0;
+  vec3 T = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), B = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  nT = normalize(N + (T * nn.x + B * nn.y) * 0.9);
+  rough = Nn.z;
+  // A little variety of pour between faces.
+  return A.rgb * mix(0.75, 1.1, h31(cell + 5.0 + float(ax)));
 }
 void main() {
-  ivec2 fp = ivec2(gl_FragCoord.xy) * 2;
-  float d = texelFetch(u_depth, fp, 0).r;
-  vec2 ndc = (vec2(fp) + 0.5) / u_res * 2.0 - 1.0;
-  vec3 ray = u_fwd + ndc.x * u_right * u_tan * u_aspect + ndc.y * u_up * u_tan;   // forward component 1
-  float vz = d >= 1.0 ? FAR : lin(d);
-  float dist = vz * length(ray);
-  vec3 rd = normalize(ray);
-  float j = ign(gl_FragCoord.xy);
-  // Ambient occlusion: hemisphere samples round the normal, tested against the depth buffer.
-  float ao = 1.0;
-  if (u_ao > 0 && d < 1.0) {
-    vec3 P = u_eye + ray * vz;
-    vec3 N = texelFetch(u_norm, fp, 0).xyz * 2.0 - 1.0;
-    vec3 t1 = normalize(cross(N, abs(N.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), t2 = cross(N, t1);
-    float occ = 0.0, R = 0.9;
-    for (int i = 0; i < 16; i++) {
-      if (i >= u_ao) break;
-      float fi = (float(i) + j) / float(u_ao);
-      float a = fi * 2.4 * 6.2831853 / 2.4 * 7.0 + j * 6.28;
-      float r = sqrt(fi), h = sqrt(1.0 - fi);
-      vec3 S = P + (t1 * cos(a) * r + t2 * sin(a) * r + N * h) * R * (0.25 + 0.75 * fi);
-      vec4 c = u_vp * vec4(S, 1.0);
-      vec2 su = c.xy / c.w * 0.5 + 0.5;
-      if (any(lessThan(su, vec2(0.0))) || any(greaterThan(su, vec2(1.0)))) continue;
-      float sz = lin(texture(u_depth, su).r);
-      float diff = c.w - sz;
-      occ += step(0.04, diff) * (1.0 - smoothstep(R * 0.8, R * 2.0, diff));
-    }
-    ao = 1.0 - occ / float(u_ao);
+  vec2 ndc = gl_FragCoord.xy / u_res * 2.0 - 1.0;
+  vec3 rd = normalize(u_fwd + ndc.x * u_right * u_tan * u_aspect + ndc.y * u_up * u_tan);
+  float t = 0.05, d = 0.0;
+  bool hit = false;
+  for (int i = 0; i < STEPS; i++) {
+    d = map(u_eye + rd * t);
+    if (d < 0.0015 * t + 0.002) { hit = true; break; }
+    t += d * 0.92;
+    if (t > FAR) break;
   }
-  // The haze: marched to the surface (or MAXD), sunlight where the shadow map sees the sun.
-  float tEnd = min(dist, MAXD);
-  float cosT = dot(rd, u_L);
-  float g = 0.55;
-  float hg = (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * cosT, 1.5));
-  float phase = 0.6 * hg + 0.4 / (4.0 * PI);
-  vec3 ambH = mix(u_hazeC, u_hazeLo, smoothstep(0.0, -0.9, rd.y)) + u_hazeHi * smoothstep(0.1, 1.0, rd.y);
-  vec3 acc = vec3(0.0);
-  float T = 1.0;
-  float prev = 0.0;
-  for (int i = 0; i < 64; i++) {
-    if (i >= u_steps) break;
-    float f = (float(i) + j) / float(u_steps);
-    float t = tEnd * f * f;
-    float dt = t - prev; prev = t;
+  // The far haze: brightest straight down a shaft (light at the end of every tunnel).
+  float axisK = pow(max(abs(rd.x), max(abs(rd.y), abs(rd.z))), 90.0);
+  vec3 fog = u_fogCol * (1.0 + 0.6 * u_lift) + u_glowCol * axisK * (0.6 + 0.4 * u_kick);
+  vec3 col = fog;
+  if (hit) {
     vec3 p = u_eye + rd * t;
-    float den = u_dens * (0.55 + 0.9 * vn3((p + vec3(0.0, u_noiseY, 0.0)) * vec3(0.07, 0.035, 0.07)));
-    // The haze is the shaft's own: outside the walls the air is clear.
-    den *= 1.0 - smoothstep(u_W + 2.0, u_W + 7.0, max(abs(p.x), abs(p.z)));
-    // Past the ends of the tile there is nothing to cast shade: no sun there (it would light the haze above).
-    float l = lit(p) * smoothstep(${(LEN - LO - 5).toFixed(1)}, ${(LEN - LO - 45).toFixed(1)}, p.y) * smoothstep(-${LO.toFixed(1)}, -${(LO - 40).toFixed(1)}, p.y);
-    acc += T * den * (u_sun * phase * l * u_shaftK + ambH) * dt;
-    T *= exp(-den * dt);
+    vec2 ml = mapL(p);
+    vec3 n = nrm(p, 0.0015 * t + 0.002);
+    vec3 an = abs(n);
+    vec3 N = an.x > an.y && an.x > an.z ? vec3(sign(n.x), 0.0, 0.0) : (an.y > an.z ? vec3(0.0, sign(n.y), 0.0) : vec3(0.0, 0.0, sign(n.z)));
+    vec3 nT; float rough;
+    vec3 alb = matAt(p, N, ml.y, nT, rough);
+    nT = normalize(mix(nT, n, 0.35));
+    float sc = (C / 3.0) / pow(3.0, ml.y);
+    float occ = ao(p, n, sc * 0.35);
+    // Daylight from above: down the vertical shafts and through the openings.
+#if SHN > 0
+    float sh = shadow(p + n * 0.05, u_sunDir);
+#else
+    float sh = clamp(0.5 + 0.5 * u_sunDir.y * n.y, 0.0, 1.0) * occ;
+#endif
+    float ndl = max(dot(nT, u_sunDir), 0.0);
+    vec3 V = -rd, H = normalize(u_sunDir + V);
+    float a2 = max(rough * rough, 0.03);
+    a2 *= a2;
+    float nh = max(dot(nT, H), 0.0), dn = nh * nh * (a2 - 1.0) + 1.0;
+    float spec = a2 / (3.14159 * dn * dn) * 0.04 * ndl;
+    vec3 lit = u_sunCol * sh * (alb * ndl + spec);
+    // The strips: their light on the walls, and themselves.
+    float edgeE;
+    vec3 sl = strips(p, edgeE);
+    lit += alb * sl * occ;
+    // Bounce and ambient (open sky far above, the haze all round).
+    // Skylight: every opening lets the haze in; floors see more of it than ceilings.
+    lit += alb * occ * (u_amb * (0.65 + 0.35 * n.y) + u_sunCol * 0.05 * (0.5 + 0.5 * n.y));
+    vec3 sCol = (h31(cellOf(p) + 2.0) > 0.72 ? u_stripB : u_stripA);
+    lit += sCol * edgeE * 2.0;
+    float fk = 1.0 - exp(-t * u_fogK);
+    col = mix(lit * (1.0 + 0.5 * u_lift), fog, fk);
   }
-  // Beyond MAXD (looking far down the shaft): the rest of the haze, unlit, analytically.
-  if (dist > MAXD) { float rest = min(dist, FAR) - MAXD; float dd = u_dens * 1.0; acc += T * ambH * (1.0 - exp(-dd * rest)); T *= exp(-dd * rest); }
-  o_vol = vec4(acc, T);
-  o_ao = vec4(ao, 0.0, 0.0, 1.0);
+  o_col = vec4(col, 1.0);
+  o_t = vec4(hit ? t : FAR, 0.0, 0.0, 1.0);
 }`;
 
-const COMP_FRAG = `#version 300 es
-precision highp float;
-uniform sampler2D u_direct, u_amb, u_depth, u_vol, u_aoT;
-uniform vec2 u_res;
-uniform vec3 u_fwd, u_right, u_up, u_L, u_sun, u_voidLo, u_voidHi;
-uniform float u_tan, u_aspect, u_fade, u_kick;
-out vec4 frag;
-const float NEAR = ${NEAR}, FAR = ${FAR.toFixed(1)};
-float lin(float d) { return NEAR * FAR / (FAR - d * (FAR - NEAR)); }
-void main() {
-  ivec2 fp = ivec2(gl_FragCoord.xy);
-  float d = texelFetch(u_depth, fp, 0).r;
-  float z = d >= 1.0 ? FAR : lin(d);
-  // Depth-aware upsample of the half-resolution haze and occlusion: the 4 nearest, weighted by depth likeness.
-  vec2 hp = gl_FragCoord.xy * 0.5 - 0.5;
-  ivec2 b = ivec2(floor(hp));
-  vec2 fr = hp - vec2(b);
-  ivec2 hs = textureSize(u_vol, 0) - 1;
-  vec4 vol = vec4(0.0); float ao = 0.0, wsum = 0.0;
-  for (int k = 0; k < 4; k++) {
-    ivec2 o = ivec2(k & 1, k >> 1);
-    ivec2 c = clamp(b + o, ivec2(0), hs);
-    float dz = texelFetch(u_depth, c * 2, 0).r;
-    float zz = dz >= 1.0 ? FAR : lin(dz);
-    float wb = (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y);
-    float w = (wb + 1e-3) / (1e-3 + abs(zz - z) / max(z, 1.0) * 30.0);
-    vol += texelFetch(u_vol, c, 0) * w; ao += texelFetch(u_aoT, c, 0).r * w; wsum += w;
-  }
-  vol /= wsum; ao /= wsum;
-  vec3 surf;
-  if (d >= 1.0) {
-    // The void past the openings: bright toward the sun, dim elsewhere.
-    vec2 ndc = gl_FragCoord.xy / u_res * 2.0 - 1.0;
-    vec3 rd = normalize(u_fwd + ndc.x * u_right * u_tan * u_aspect + ndc.y * u_up * u_tan);
-    float s = max(dot(rd, u_L), 0.0);
-    surf = mix(u_voidLo, u_voidHi, smoothstep(-0.2, 0.8, rd.y)) + u_sun * (0.15 * pow(s, 8.0) + 0.6 * pow(s, 64.0));
-    surf *= u_fade;
-  } else {
-    surf = texelFetch(u_direct, fp, 0).rgb + texelFetch(u_amb, fp, 0).rgb * (0.25 + 0.75 * ao);
-  }
-  // A soft shoulder on the haze: a beam right by the lens glows, it doesn't white out the frame.
-  float m = max(vol.r, max(vol.g, vol.b));
-  vol.rgb /= 1.0 + 1.2 * max(m - 0.35, 0.0);
-  vec3 c = surf * vol.a + vol.rgb * u_fade;
-  // The kick lifts the shadows and mid-tones (the whole frame reads the beat) and leaves the highlights (no clipping).
-  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c *= 1.0 + u_kick * (1.0 - smoothstep(0.5, 2.0, lum));
-  frag = vec4(c, 1.0);
-}`;
-
-/** Camera motion blur: each pixel's own motion (from depth and the last camera) over a fixed shutter. */
+/** Camera motion blur: each pixel's own motion (from its distance and the last camera) over a fixed shutter. */
 const BLUR_FRAG = `#version 300 es
 precision highp float;
-uniform sampler2D u_col, u_depth;
+uniform sampler2D u_col, u_t;
 uniform vec2 u_res;
 uniform mat4 u_prevVP;
 uniform vec3 u_eye, u_fwd, u_right, u_up, u_prevShift;
 uniform float u_tan, u_aspect, u_velK, u_maxPx;
 uniform int u_n;
 out vec4 frag;
-const float NEAR = ${NEAR}, FAR = ${FAR.toFixed(1)};
-float lin(float d) { return NEAR * FAR / (FAR - d * (FAR - NEAR)); }
 void main() {
   vec2 uv = gl_FragCoord.xy / u_res;
-  float d = texelFetch(u_depth, ivec2(gl_FragCoord.xy), 0).r;
+  float t = texelFetch(u_t, ivec2(gl_FragCoord.xy), 0).r;
   vec2 ndc = uv * 2.0 - 1.0;
-  vec3 ray = u_fwd + ndc.x * u_right * u_tan * u_aspect + ndc.y * u_up * u_tan;
-  vec3 P = u_eye + ray * (d >= 1.0 ? FAR : lin(d));
+  vec3 rd = normalize(u_fwd + ndc.x * u_right * u_tan * u_aspect + ndc.y * u_up * u_tan);
+  vec3 P = u_eye + rd * t;
   vec4 pc = u_prevVP * vec4(P + u_prevShift, 1.0);
   vec2 v = (ndc - pc.xy / max(pc.w, 1e-3)) * 0.5 * u_res * u_velK;
   float l = length(v);
@@ -406,451 +236,264 @@ void main() {
   vec3 acc = vec3(0.0);
   for (int i = 0; i < 32; i++) {
     if (i >= u_n) break;
-    float t = (float(i) + j) / float(u_n) - 0.5;
-    acc += texture(u_col, uv + v * t / u_res).rgb;
+    float s = (float(i) + j) / float(u_n) - 0.5;
+    acc += texture(u_col, uv + v * s / u_res).rgb;
   }
   frag = vec4(acc / float(u_n), 1.0);
 }`;
 
-/** A unit cube centred on the origin: 36 vertices (position, normal). */
-function cube(): Float32Array {
-  const f: number[] = [];
-  const faces: [number[], number[], number[]][] = [
-    [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
-    [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
-  ];
-  for (const [n, u, v] of faces) {
-    const c = (a: number, b: number): number[] => [0, 1, 2].map((k) => n[k] * 0.5 + u[k] * a * 0.5 + v[k] * b * 0.5);
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) f.push(...c(a, b), ...n);
+// ── Vectors ──
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+const nz = (a: Vec3): Vec3 => mul(a, 1 / Math.max(len(a), 1e-9));
+/** Rotate v about unit axis k by angle a (Rodrigues). */
+const rot = (v: Vec3, k: Vec3, a: number): Vec3 => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
+};
+const AXES: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
+/** The rails: straight runs down shaft centre lines, and quarter circles cutting the corners at junctions. */
+type Piece = { kind: 'line'; a: Vec3; b: Vec3; L: number; s0: number } | { kind: 'arc'; o: Vec3; u: Vec3; v: Vec3; L: number; s0: number };
+class Rails {
+  pieces: Piece[] = [];
+  /** Path length at each junction passed or planned (for the beat lock). */
+  junctions: number[] = [];
+  private end = 0;
+  private lineStart: Vec3;
+  /** The next junction where a decision is due, and the heading into it. */
+  J: Vec3; D: Vec3;
+  constructor(start: Vec3, dir: Vec3) { this.lineStart = start; this.J = add(start, mul(dir, C)); this.D = dir; }
+  get planned(): number { return this.end + len(sub(this.J, this.lineStart)); }
+  /** Path length built so far (pieces exist up to here). */
+  get built(): number { return this.end; }
+  /** Plan the corner at J: carry on, or turn into d2. */
+  step(d2: Vec3): void {
+    if (dot(d2, this.D) > 0.5) {
+      this.push({ kind: 'line', a: this.lineStart, b: this.J, L: len(sub(this.J, this.lineStart)), s0: this.end });
+      this.junctions.push(this.end);
+      this.lineStart = this.J;
+    } else {
+      const e = sub(this.J, mul(this.D, RT));
+      this.push({ kind: 'line', a: this.lineStart, b: e, L: len(sub(e, this.lineStart)), s0: this.end });
+      const o = add(e, mul(d2, RT));
+      const L = Math.PI * 0.5 * RT;
+      this.push({ kind: 'arc', o, u: mul(d2, -RT), v: mul(this.D, RT), L, s0: this.end });
+      this.junctions.push(this.end - L * 0.5);
+      this.lineStart = add(this.J, mul(d2, RT));
+      this.D = d2;
+    }
+    this.J = add(this.J, mul(this.D, C));
   }
-  return new Float32Array(f);
+  private push(p: Piece): void { p.s0 = this.end; this.end += p.L; this.pieces.push(p); }
+  at(s: number): Vec3 {
+    let p = this.pieces[this.pieces.length - 1];
+    for (const q of this.pieces) if (s < q.s0 + q.L) { p = q; break; }
+    const k = Math.max(0, Math.min(1, (s - p.s0) / p.L));
+    if (p.kind === 'line') return add(p.a, mul(sub(p.b, p.a), k));
+    const a = k * Math.PI * 0.5;
+    return add(p.o, add(mul(p.u, Math.cos(a)), mul(p.v, Math.sin(a))));
+  }
+  /** Forget pieces behind s (keeping a little), and move everything by -shift. */
+  trim(s: number): void { while (this.pieces.length > 2 && this.pieces[1].s0 + this.pieces[1].L < s - 40) this.pieces.shift(); while (this.junctions.length > 4 && this.junctions[1] < s - 60) this.junctions.shift(); }
+  move(shift: Vec3): void {
+    for (const p of this.pieces) { if (p.kind === 'line') { p.a = sub(p.a, shift); p.b = sub(p.b, shift); } else p.o = sub(p.o, shift); }
+    this.lineStart = sub(this.lineStart, shift); this.J = sub(this.J, shift);
+  }
 }
 
-/**
- * The structure: one tile (LEN tall) of four walls, kitbashed by recursive splits. Every box is placed in its wall's
- * frame: u along the wall, y up, w in from the wall plane (+ into the shaft; the plane is at W from the axis).
- * Openings in the back of the walls let the sun in (walls 0 and 2 face it) and show sunlit towers beyond (1 and 3).
- */
-export function buildMonolith(rand: () => number): Float32Array {
-  const out: number[] = [];
-  const R = (a: number, b: number): number => a + (b - a) * rand();
-  const pick = <T,>(xs: [number, T][]): T => { let r = rand() * xs.reduce((s, x) => s + x[0], 0); for (const [w, v] of xs) { r -= w; if (r <= 0) return v; } return xs[xs.length - 1][1]; };
-  /** A box by its extents in the wall frame (w0 < w1; w = 0 is the wall plane). */
-  const box = (k: number, u0: number, u1: number, y0: number, y1: number, w0: number, w1: number, mat: number, o: { em?: number; mov?: boolean; span?: boolean } = {}): void => {
-    if (u1 - u0 < 0.02 || y1 - y0 < 0.02 || w1 - w0 < 0.02) return;
-    out.push(k, (u0 + u1) / 2, (y0 + y1) / 2, (w0 + w1) / 2, u1 - u0, y1 - y0, w1 - w0, rand(), mat, o.em ?? 0, o.mov ? 1 : 0, o.span ? 1 : 0);
-  };
-  const UW = W0 + 1.6;   // walls run a little past the corners (they overlap the next wall)
-  const metal = (): number => pick([[0.45, CONCRETE], [0.35, DARK], [0.2, STEEL]]);
-  const lightOf = (): number => (rand() < 0.65 ? 0 : 1);
+/** Ways to ride: where in the shaft, how it rolls, the lens, how far ahead it looks, how fast. */
+interface Ride { id: string; label: string; off: [number, number]; roll: number; spin: number; fov: number; look: number; up: number; pace: number }
+const RIDES: Ride[] = [
+  { id: 'chase', label: 'Chase', off: [0, 0], roll: 8, spin: 0, fov: 74, look: 9, up: 0, pace: 1 },
+  { id: 'skim', label: 'Skim', off: [0.55, -0.62], roll: 0, spin: 0, fov: 86, look: 7, up: 0, pace: 1.1 },
+  { id: 'corkscrew', label: 'Corkscrew', off: [0.25, 0], roll: 0, spin: 38, fov: 80, look: 9, up: 0, pace: 1 },
+  { id: 'drift', label: 'Drift', off: [0, 0.2], roll: 4, spin: 0, fov: 66, look: 14, up: 0.32, pace: 0.6 },
+];
 
-  /** One leaf of the split: a kitbash module filling [u0, u1] × [y0, y1] of wall k. */
-  function leaf(k: number, u0: number, u1: number, y0: number, y1: number, open: boolean): void {
-    const g = 0.04 + 0.08 * rand();
-    u0 += g; u1 -= g; y0 += g; y1 -= g;
-    const du = u1 - u0, dy = y1 - y0, area = du * dy;
-    if (open) {
-      // Across an opening: only louvres or fins (the light comes through them in stripes), or nothing.
-      const t = rand();
-      if (t < 0.3) { const s = R(1.2, 2.6), dd = R(0.5, 1.2); for (let y = y0 + s / 2; y < y1; y += s) box(k, u0, u1, y - 0.06, y + 0.06, -2.2, -2.2 + dd, STEEL); }
-      else if (t < 0.55) { const s = R(1.0, 2.2), dd = R(0.5, 1.4); for (let u = u0 + s / 2; u < u1; u += s) box(k, u - 0.07, u + 0.07, y0, y1, -2.4, -2.4 + dd, DARK); }
-      return;
-    }
-    const kind = pick([[0.38, 'slab'], [0.06, 'windows'], [0.15, 'fins'], [0.13, 'ribs'], [0.1, 'recess'], [0.09, 'pipes'], [0.09, 'strip']] as [number, string][]);
-    const front = R(-1.2, 2.2);
-    const mov = area < 9 && rand() < 0.55;
-    switch (kind) {
-      case 'slab': {
-        box(k, u0, u1, y0, y1, -2, front, metal(), { mov });
-        // An inset panel standing proud of it, and trim lines across it (more edges to catch the light).
-        if (rand() < 0.45 && du > 0.8 && dy > 0.8) {
-          const iu = R(0.12, 0.3) * du, iy = R(0.12, 0.3) * dy;
-          box(k, u0 + iu, u1 - iu, y0 + iy, y1 - iy, front - 0.05, front + R(0.08, 0.5), metal(), { mov });
-        }
-        if (rand() < 0.35) { const sp = R(0.25, 0.7); for (let y = y0 + sp; y < y1 - 0.05; y += sp) box(k, u0, u1, y - 0.025, y + 0.025, front - 0.02, front + 0.05, STEEL, { mov }); }
-        // Greebles on its face.
-        const n = Math.floor(area * 0.7 * rand());
-        for (let i = 0; i < n; i++) {
-          const s = R(0.1, Math.min(0.7, du * 0.4)), h = R(0.1, Math.min(0.9, dy * 0.4)), uc = R(u0 + s, u1 - s), yc = R(y0 + h, y1 - h);
-          box(k, uc - s / 2, uc + s / 2, yc - h / 2, yc + h / 2, front - 0.05, front + R(0.05, 0.4), rand() < 0.5 ? DARK : STEEL, { mov });
-        }
-        break;
-      }
-      case 'windows': box(k, u0, u1, y0, y1, -2, R(-0.6, 0.9), WINDOWS); break;
-      case 'fins': {
-        box(k, u0, u1, y0, y1, -2.4, -0.8, DARK);
-        const s = R(0.35, 1.1), t = R(0.06, 0.18), m = rand() < 0.6 ? STEEL : DARK, depth = R(0.4, 2.5);
-        if (rand() < 0.65) for (let u = u0 + s / 2; u < u1; u += s) box(k, u - t, u + t, y0, y1, -0.8, depth, m);
-        else for (let y = y0 + s / 2; y < y1; y += s) box(k, u0, u1, y - t, y + t, -0.8, depth, m);
-        break;
-      }
-      case 'ribs': {
-        box(k, u0, u1, y0, y1, -2.4, -1.0, CONCRETE);
-        const s = R(0.5, 1.5), t = R(0.08, 0.22), depth = R(0.2, 1.6);
-        for (let y = y0 + s / 2; y < y1; y += s) {
-          if (rand() < 0.16) box(k, u0, u1, y - 0.035, y + 0.035, -1.0, depth + 0.02, STRIP, { em: lightOf() });
-          else box(k, u0, u1, y - t, y + t, -1.0, depth, rand() < 0.5 ? STEEL : CONCRETE);
-        }
-        break;
-      }
-      case 'recess': {
-        box(k, u0, u1, y0, y1, -4.2, -3.4, rand() < 0.35 ? WINDOWS : DARK);
-        const l = R(0.15, 0.4), f = R(-0.5, 1.4), m = metal();
-        box(k, u0, u0 + l, y0, y1, -3.4, f, m); box(k, u1 - l, u1, y0, y1, -3.4, f, m);
-        box(k, u0 + l, u1 - l, y1 - l, y1, -3.4, f, m); box(k, u0 + l, u1 - l, y0, y0 + l, -3.4, f, m);
-        break;
-      }
-      case 'pipes': {
-        box(k, u0, u1, y0, y1, -2.4, -0.9, DARK);
-        let u = u0;
-        while (u < u1 - 0.1) { const t = R(0.12, 0.32); box(k, u, Math.min(u1, u + t), y0, y1, -0.9, -0.9 + t * R(1, 2.2), STEEL); u += t + R(0.04, 0.3); }
-        break;
-      }
-      default: {
-        box(k, u0, u1, y0, y1, -2, front, metal(), { mov });
-        const side = rand() < 0.5, e = lightOf();
-        if (side) { const u = rand() < 0.5 ? u0 + 0.06 : u1 - 0.06; box(k, u - 0.05, u + 0.05, y0, y1, front - 0.02, front + 0.06, STRIP, { em: e }); }
-        else { const y = rand() < 0.5 ? y0 + 0.06 : y1 - 0.06; box(k, u0, u1, y - 0.04, y + 0.04, front - 0.02, front + 0.06, STRIP, { em: e }); }
-      }
-    }
-  }
-  function split(k: number, u0: number, u1: number, y0: number, y1: number, d: number, open: boolean): void {
-    const du = u1 - u0, dy = y1 - y0;
-    const big = Math.max(du, dy);
-    if (big < 0.9 || (d > 3 && rand() < 0.12 + 0.08 * d) || d > 9) { leaf(k, u0, u1, y0, y1, open); return; }
-    const t = R(0.28, 0.72);
-    if (dy > du * R(0.6, 1.6)) split(k, u0, u1, y0, y0 + dy * t, d + 1, open), split(k, u0, u1, y0 + dy * t, y1, d + 1, open);
-    else split(k, u0, u0 + du * t, y0, y1, d + 1, open), split(k, u0 + du * t, u1, y0, y1, d + 1, open);
-  }
-
-  for (let k = 0; k < 4; k++) {
-    // Corner pillars (each wall carries the one at its +u end), in sections.
-    for (let y = 0; y < LEN;) { const h = R(6, 30); box(k, UW - 3.2, UW, y, Math.min(LEN, y + h - 0.1), -2, R(1.4, 3.2), rand() < 0.6 ? CONCRETE : DARK); y += h; }
-    // The wall: bands up its height, some with an opening.
-    for (let y = 0; y < LEN;) {
-      const h = Math.min(LEN - y, R(12, 34));
-      const opening = rand() < (k === 0 ? 0.75 : k === 2 ? 0.4 : 0.3) && h > 8;
-      if (!opening) {
-        box(k, -UW, UW, y, y + h, -4.6, -2, DARK);
-        split(k, -UW + 0.1, UW - 3.3, y, y + h, 0, false);
-      } else {
-        const oh = Math.min(h - 2, R(8, 22)), oy = y + R(1, h - oh - 1);
-        const ow = R(6, 16), ou = R(-UW + 1, UW - 4.3 - ow);
-        // Back plate round the hole.
-        box(k, -UW, UW, y, oy, -4.6, -2, DARK); box(k, -UW, UW, oy + oh, y + h, -4.6, -2, DARK);
-        box(k, -UW, ou, oy, oy + oh, -4.6, -2, DARK); box(k, ou + ow, UW, oy, oy + oh, -4.6, -2, DARK);
-        split(k, -UW + 0.1, UW - 3.3, y, oy, 1, false); split(k, -UW + 0.1, UW - 3.3, oy + oh, y + h, 1, false);
-        split(k, -UW + 0.1, ou, oy, oy + oh, 2, false); split(k, ou + ow, UW - 3.3, oy, oy + oh, 2, false);
-        split(k, ou, ou + ow, oy, oy + oh, 3, true);
-        // A frame round the hole, and beyond it (the walls away from the sun) sunlit towers.
-        const f = R(0.3, 0.8), m = metal();
-        box(k, ou - f, ou, oy, oy + oh, -4.6, 0.6, m); box(k, ou + ow, ou + ow + f, oy, oy + oh, -4.6, 0.6, m);
-        if (k === 1 || k === 3) {
-          for (let i = 0; i < 6; i++) {
-            const tw = R(2, 7), td = R(2, 6), tu = R(ou - 6, ou + ow + 6), tdep = R(9, 34);
-            box(k, tu - tw / 2, tu + tw / 2, oy - R(5, 40), oy + oh + R(5, 40), -tdep - td, -tdep, CONCRETE);
-          }
-        }
-      }
-      y += h;
-    }
-    // Beams round the flight tube: along the wall, a little in from it (they stretch when the walls part), and
-    // cantilevers reaching in toward the tube; a strip light under some.
-    for (let y = R(4, 20); y < LEN - 2; y += R(14, 40)) {
-      const s = R(0.5, 2.2), dd = R(0.4, 1.6), wc = R(W0 - TUBE - 2.0, W0 - TUBE - 0.9);
-      const m = rand() < 0.6 ? CONCRETE : DARK;
-      box(k, -UW, UW, y, y + s, wc - dd / 2, wc + dd / 2, m, { span: true });
-      if (rand() < 0.5) box(k, -UW, UW, y - 0.05, y, wc - 0.1, wc + 0.1, STRIP, { em: lightOf(), span: true });
-      if (rand() < 0.55) {
-        const n = 1 + Math.floor(rand() * 3);
-        for (let i = 0; i < n; i++) {
-          const uc = R(-W0 + 2, W0 - 2), cw = R(0.5, 1.3), reach = W0 - TUBE - 0.4, cy = y + R(-6, 6);
-          box(k, uc - cw / 2, uc + cw / 2, cy, cy + R(0.5, 1.4), -2, reach, m);
-          box(k, uc - cw / 2 + 0.05, uc + cw / 2 - 0.05, cy - 0.04, cy, reach - 0.6, reach, STRIP, { em: lightOf() });
-        }
-      }
-    }
-  }
-  return new Float32Array(out);
-}
-
-/** The shots: positions in the descent's own frame (y = 0 is where the fall has got to; the pivot is below). */
-function monolithShots(seed: number): Shot[] {
-  const V = (x: number, y: number, z: number): Vec3 => [x, y, z];
-  const a0 = seed * Math.PI * 2;
-  const q = Math.floor(seed * 4);   // which wall the wall shots favour
-  const rot = (x: number, z: number): [number, number] => { const c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q]; return [x * c - z * s, x * s + z * c]; };
-  return [
-    // Plummet: straight down the middle, the view turning slowly, ultra-wide.
-    { name: 'plummet', label: 'Plummet', hero: true, hold: [10, 16], at: (t) => {
-      const x = 0.8 * Math.sin(t * 0.13 + a0), z = 0.8 * Math.sin(t * 0.11 + 1), a = a0 + t * 0.11;
-      return { eye: V(x, 0, z), target: V(x + 2.8 * Math.cos(a), -12, z + 2.8 * Math.sin(a)), roll: 0.25 * Math.sin(t * 0.07), fov: 100 * DEG };
-    } },
-    // Skim: close along one wall, its fins and ribs whipping past.
-    { name: 'skim', label: 'Wall skim', hold: [8, 13], at: (t) => {
-      const [ex, ez] = rot(3.1, 2.4 * Math.sin(t * 0.09)), [tx, tz] = rot(7.4, 2.4 * Math.sin(t * 0.09) + 2.2 * Math.sin(t * 0.13));
-      return { eye: V(ex, 0.4 * Math.sin(t * 0.2), ez), target: V(tx, -8.5, tz), roll: -0.32 + 0.08 * Math.sin(t * 0.17), fov: 90 * DEG };
-    } },
-    // Corkscrew: spiralling round the axis, looking down and in.
-    { name: 'corkscrew', label: 'Corkscrew', hero: true, hold: [9, 14], at: (t) => {
-      const a = a0 + t * 0.34;
-      return { eye: V(3.2 * Math.cos(a), 0, 3.2 * Math.sin(a)), target: V(1.4 * Math.cos(a + 1.5), -10, 1.4 * Math.sin(a + 1.5)), roll: 0.45 * Math.sin(t * 0.11), fov: 96 * DEG };
-    } },
-    // Look up: falling backwards, watching the light come in from above.
-    { name: 'look-up', label: 'Look up', calm: true, hold: [9, 14], at: (t) => {
-      const a = a0 + t * 0.05;
-      return { eye: V(1.4 * Math.cos(a), 0, 1.4 * Math.sin(a)), target: V(2.4 * Math.cos(a + 2), 12, 2.4 * Math.sin(a + 2)), roll: 0.2 * Math.sin(t * 0.05), fov: 84 * DEG };
-    } },
-    // Corner: from one corner of the tube across and down into the opposite one.
-    { name: 'corner', label: 'Corner', hold: [8, 12], at: (t) => {
-      const [ex, ez] = rot(-2.9 + 0.4 * Math.sin(t * 0.2), -2.9), [tx, tz] = rot(4, 4 + Math.sin(t * 0.1));
-      return { eye: V(ex, 0, ez), target: V(tx, -10, tz), roll: 0.3 * Math.sin(t * 0.06), fov: 90 * DEG };
-    } },
-    // Weave: swinging across the tube, banking into each turn.
-    { name: 'weave', label: 'Weave', hero: true, hold: [9, 14], at: (t) => {
-      const x = 3.1 * Math.sin(t * 0.45 + a0), z = 2.3 * Math.sin(t * 0.29 + 1);
-      const vx = 3.1 * 0.45 * Math.cos(t * 0.45 + a0), vz = 2.3 * 0.29 * Math.cos(t * 0.29 + 1);
-      return { eye: V(x, 0, z), target: V(x + vx * 2.2, -10, z + vz * 2.2), roll: -0.33 * vx, fov: 98 * DEG };
-    } },
-    // Gaze: slowly round, looking out and down across the walls (calm; the drop's hall shows best here).
-    { name: 'gaze', label: 'Gaze', calm: true, hold: [10, 15], at: (t) => {
-      const a = a0 + t * 0.035;
-      return { eye: V(0.6 * Math.cos(a * 2), 0, 0.6 * Math.sin(a * 2)), target: V(7 * Math.cos(a), -5.5, 7 * Math.sin(a)), roll: 0.08 * Math.sin(t * 0.05), fov: 82 * DEG };
-    } },
-  ];
-}
-
-interface Frame { w: number; h: number; fb: WebGLFramebuffer; tex: WebGLTexture[]; depth: WebGLTexture; half: Target; comp: Target }
+interface View { eye: Vec3; fwd: Vec3; right: Vec3; up: Vec3; tan: number; aspect: number; vp: Float32Array }
+interface Frame { w: number; h: number; mt: Target; blurOut: Target | null }
 
 export function createMonolithStyle(deps: StyleDeps): VisualStyle {
   const { gl, quadVAO } = deps;
-  const rng = createRng(deps.seed ^ 0x307);
-  const drive = new Drive();
-  const shadowP = makeProgram(gl, SHADOW_VERT, SHADOW_FRAG);
-  const mainP = makeProgram(gl, MAIN_VERT, MAIN_FRAG);
-  const halfP = makeProgram(gl, fullscreenVert, HALF_FRAG);
-  const compP = makeProgram(gl, fullscreenVert, COMP_FRAG);
+  // One march program per quality (its loop bounds are constants: the D3D compiler behind ANGLE gives up on loops
+  // bounded by uniforms inside the march).
+  const marchPs = new Map<QualityParams['level'], ReturnType<typeof makeProgram>>();
+  const marchOf = (lv: QualityParams['level']): ReturnType<typeof makeProgram> => {
+    let pr = marchPs.get(lv);
+    if (!pr) { const q = MQ[lv]; pr = makeProgram(gl, fullscreenVert, MARCH_FRAG, `#define LV ${q.lv}\n#define STEPS ${q.steps}\n#define SHN ${q.sh}`); marchPs.set(lv, pr); }
+    return pr;
+  };
   const blurP = makeProgram(gl, fullscreenVert, BLUR_FRAG);
+  const drive = new Drive();
+  // Two streams: the route (drawn at fixed path lengths) and the effects (drawn on events), so the route doesn't
+  // depend on how the frames fall between the events: the same ride at any frame rate.
+  const rng = createRng(deps.seed ^ 0x40a0), pathRng = createRng(deps.seed ^ 0x7a11);
   let quality = deps.quality;
+  let palMix = 0.75;
 
-  // The structure (built once per seed).
-  const inst = buildMonolith(createRng(deps.seed ^ 0x3011));
-  const nInst = inst.length / 12;
-  const vao = gl.createVertexArray()!;
-  gl.bindVertexArray(vao);
-  const vb = gl.createBuffer()!;
-  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-  gl.bufferData(gl.ARRAY_BUFFER, cube(), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-  const ib = gl.createBuffer()!;
-  gl.bindBuffer(gl.ARRAY_BUFFER, ib);
-  gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
-  for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
-  gl.bindVertexArray(null);
-
-  // Shadow map (depth, compared in the shader).
-  let shadowTex: WebGLTexture | null = null, shadowFb: WebGLFramebuffer | null = null, shadowSize = 0;
-  function ensureShadow(n: number): void {
-    if (shadowSize === n) return;
-    if (shadowTex) gl.deleteTexture(shadowTex);
-    if (shadowFb) gl.deleteFramebuffer(shadowFb);
-    shadowTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, n, n);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    shadowFb = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
-    gl.drawBuffers([gl.NONE]);
-    gl.readBuffer(gl.NONE);
-    shadowSize = n;
-  }
-  // The sun's view: fixed orientation, the window slides with the camera (snapped to texels: no shimmer).
-  const lightView = lookAt(mat4(), SUN, [0, 0, 0], [0, 1, 0]);
-  const lx = (p: Vec3, r: number): number => lightView[r] * p[0] + lightView[4 + r] * p[1] + lightView[8 + r] * p[2];
-  function lightVP(W: number): { vp: Float32Array; texel: number } {
-    const hx = W + 5, y0 = -125, y1 = 45;
-    let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
-    for (const x of [-hx, hx]) for (const y of [y0, y1]) for (const z of [-hx, hx]) {
-      const p: Vec3 = [x, y, z]; const a = lx(p, 0), b = lx(p, 1);
-      mnx = Math.min(mnx, a); mxx = Math.max(mxx, a); mny = Math.min(mny, b); mxy = Math.max(mxy, b);
-    }
-    const ext = Math.max(mxx - mnx, mxy - mny), tx = ext / shadowSize;
-    // Snapped to texels in the world (the fall's height in light space), then back to the fall's frame.
-    const ox = lx([0, camY % 4800, 0], 0), oy = lx([0, camY % 4800, 0], 1);
-    const cx = Math.round(((mnx + mxx) / 2 + ox) / tx) * tx - ox, cy = Math.round(((mny + mxy) / 2 + oy) / tx) * tx - oy;
-    const o = new Float32Array(16);
-    const l = cx - ext / 2, r = cx + ext / 2, b = cy - ext / 2, t = cy + ext / 2, n = -400, f = 400;
-    o[0] = 2 / (r - l); o[5] = 2 / (t - b); o[10] = -2 / (f - n); o[12] = -(r + l) / (r - l); o[13] = -(t + b) / (t - b); o[14] = -(f + n) / (f - n); o[15] = 1;
-    return { vp: multiply(new Float32Array(16), o, lightView), texel: 1 / shadowSize };
-  }
-
-  function makeFrame(w: number, h: number): Frame {
-    const fb = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    const tex: WebGLTexture[] = [];
-    const fmts: [number, number, number][] = [[gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]];
-    fmts.forEach(([i], k) => {
+  // Materials (a grey placeholder until they load).
+  const grey = (v: number[]): WebGLTexture => {
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(v));
+    return t;
+  };
+  const mats = { pA: grey([110, 108, 104, 255]), pN: grey([128, 128, 160, 255]), wA: grey([100, 98, 94, 255]), wN: grey([128, 128, 170, 255]), rA: grey([110, 108, 104, 255]), rN: grey([128, 128, 150, 255]) };
+  const loadTex = (url: string, srgb: boolean): Promise<WebGLTexture> => {
+    if (typeof Image === 'undefined') return Promise.reject(new Error('no images'));
+    const m = new Image(); m.src = url;
+    return m.decode().then(() => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, i, w, h);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, t, 0);
-      tex.push(t);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      const ext = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      return t;
     });
-    const depth = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, depth);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, w, h);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
-    const half = createTarget(gl, Math.max(1, Math.ceil(w / 2)), Math.max(1, Math.ceil(h / 2)), { internal: gl.RGBA16F, attachments: 2, filter: gl.NEAREST });
-    const comp = createTarget(gl, w, h, { internal: gl.RGBA16F });
-    return { w, h, fb, tex, depth, half, comp };
+  };
+  const srcs: [keyof typeof mats, string, boolean][] = [['pA', panelsA, true], ['pN', panelsN, false], ['wA', weatheredA, true], ['wN', weatheredN, false], ['rA', ribbedA, true], ['rN', ribbedN, false]];
+  void trackAsset(Promise.all(srcs.map(([k, u, s]) => loadTex(u, s).then((t) => { gl.deleteTexture(mats[k]); mats[k] = t; })))
+    .catch((e: unknown) => console.warn('monolith: materials failed', e)));
+
+  // The ride.
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const pin = params?.get('camShot');
+  let rideI = Math.max(0, RIDES.findIndex((r) => r.id === pin)), rideAuto = !pin, rideT = 0, rideK = 1, rideFrom = rideI;
+  let rails = new Rails([0, 0, 0], [0, 0, -1]);
+  let s = 0, speed = 24, cellOff: Vec3 = [0, 0, 0];
+  let fwd: Vec3 = [0, 0, -1], upV: Vec3 = [0, 1, 0], roll = 0, spinA = 0, rollKick = 0;
+  let turnWant = 0, lockK = 0;
+  let beatP = 0.5, lastPhase = 0, sinceWrap = 0;
+  let time = 0, kickP = 0, pulse = 0, fovK = 0, lift = 0, prevVP: Float32Array | null = null, prevEye: Vec3 = [0, 0, 0], shiftAcc: Vec3 = [0, 0, 0];
+
+  function plan(d: Drive): void {
+    // Build well ahead of the look-ahead (the camera looks up to 14 m on), so the rails never run out under it.
+    while (rails.built < s + C * 2.5) {
+      const D = rails.D;
+      // Turn here? Never straight back.
+      // Only smooth things set the odds (build, calm): a kick landing a frame either side of a decision would
+      // change the route between frame rates. Turns still come on the beat: the junctions do. A drop forces one.
+      const p = Math.min(0.95, 0.4 + turnWant + 0.3 * d.build - 0.2 * d.calm);
+      let d2 = D;
+      if (pathRng() < p) {
+        const opts = AXES.filter((a) => Math.abs(dot(a, D)) < 0.5);
+        d2 = opts[Math.floor(pathRng() * opts.length)];
+        turnWant = 0;
+      }
+      rails.step(d2);
+    }
   }
-  function freeFrame(f: Frame | null): void {
-    if (!f) return;
-    gl.deleteFramebuffer(f.fb); for (const t of f.tex) gl.deleteTexture(t); gl.deleteTexture(f.depth); deleteTarget(gl, f.half); deleteTarget(gl, f.comp);
+
+  /** The camera at path length ss for a ride (and a blend toward another). */
+  function camAt(ss: number, r: Ride): { eye: Vec3; target: Vec3 } {
+    const p = rails.at(ss), ahead = rails.at(ss + r.look);
+    const f = nz(sub(ahead, p));
+    const right = nz(cross(f, upV));
+    const up = cross(right, f);
+    const eye = add(p, add(mul(right, r.off[0] * HW), mul(up, r.off[1] * HW)));
+    const target = add(ahead, add(mul(right, r.off[0] * HW * 0.6), mul(up, (r.off[1] * 0.6 + r.up) * HW)));
+    return { eye, target };
   }
+
+  function viewOf(eye: Vec3, f: Vec3, up0: Vec3, rollA: number, fov: number, aspect: number): View {
+    let right = nz(cross(f, up0));
+    let up = cross(right, f);
+    right = rot(right, f, rollA); up = rot(up, f, rollA);
+    const tan = Math.tan(fov * DEG * 0.5);
+    // View-projection for the blur's reprojection.
+    const n = 0.1, fa = FAR;
+    const view = new Float32Array([right[0], up[0], -f[0], 0, right[1], up[1], -f[1], 0, right[2], up[2], -f[2], 0, -dot(right, eye), -dot(up, eye), dot(f, eye), 1]);
+    const pr = new Float32Array([1 / (tan * aspect), 0, 0, 0, 0, 1 / tan, 0, 0, 0, 0, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]);
+    const vp = new Float32Array(16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let x = 0; for (let k = 0; k < 4; k++) x += pr[k * 4 + j] * view[i * 4 + k]; vp[i * 4 + j] = x; }
+    return { eye, fwd: f, right, up, tan, aspect, vp };
+  }
+
   let frame: Frame | null = null;
+  const makeFrame = (w: number, h: number): Frame => ({ w, h, mt: createTarget(gl, w, h, { internal: gl.RGBA16F, attachments: 2, filter: gl.NEAREST }), blurOut: null });
+  const freeFrame = (f: Frame | null): void => { if (f) { deleteTarget(gl, f.mt); deleteTarget(gl, f.blurOut); } };
+  const lin = (c: readonly number[]): Vec3 => [c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2];
+  const norm = (c: readonly number[]): Vec3 => { const m = Math.max(c[0], c[1], c[2], 1e-3); return [c[0] / m, c[1] / m, c[2] / m]; };
+  const mixV = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
-  // Music state.
-  const director = new Director(monolithShots(rng()), rng, [0, -12, 0], { blend: 4, heroBlend: 1.8, reactive: true });
-  const pin = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('camShot') : null;
-  if (pin) { const i = director.shots.findIndex((s) => s.name === pin); if (i >= 0) director.pinned = i; }
-  let cam: Cam = director.update({ dt: 0, energy: 0, kick: 0, drop: false, breakdown: false, calm: 0 });
-  let time = 0, camY = 0, speed = 9, lunge = 0, punch = 0, punchN = 0, open = 0, dens = 0.02, shaftK = 3, flare = 0;
-  let wave = 1e3, waveK = 0, kickP = 0, hatN = 0, palMix = 0.35;
-  let prevVP: Float32Array | null = null, prevCamY = 0, prevEye: Vec3 = [0, 0, 0];
-  let lastPal: StyleContext['palette'] | null = null;
-  const thumbQ: { cam: Cam; w: number; h: number; done: (url: string | null) => void }[] = [];
-  let thumbF: Frame | null = null, thumbOut: Target | null = null;
-
-  const mixC = (a: number[], b: number[], k: number): [number, number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-  const norm = (c: readonly number[]): number[] => { const m = Math.max(c[0], c[1], c[2], 1e-3); return [c[0] / m, c[1] / m, c[2] / m]; };
-
-  interface View { eye: Vec3; b: ReturnType<typeof camBasis>; tan: number; aspect: number; vp: Float32Array }
-  function viewOf(c: Cam, aspect: number): View {
-    const eye: Vec3 = [c.eye[0], c.eye[1], c.eye[2]];
-    const b = camBasis(c);
-    const v = new Float32Array(16);
-    const { right: r, up: u, fwd: f } = b;
-    v[0] = r[0]; v[4] = r[1]; v[8] = r[2]; v[12] = -(r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2]);
-    v[1] = u[0]; v[5] = u[1]; v[9] = u[2]; v[13] = -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]);
-    v[2] = -f[0]; v[6] = -f[1]; v[10] = -f[2]; v[14] = f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2];
-    v[15] = 1;
-    const p = perspective(mat4(), c.fov, aspect, NEAR, FAR);
-    return { eye, b, tan: Math.tan(c.fov / 2), aspect, vp: multiply(new Float32Array(16), p, v) };
-  }
-
-  /** Everything up to the composite, for one view into one frame's targets. */
-  function draw(f: Frame, v: View, p: StyleContext['palette'], m: { fade: number; glow: number; kick: number }): void {
-    const Q = MQ[quality.level];
-    const W = W0 + OPEN * open, dW = OPEN * open;
-    ensureShadow(Q.shadow);
-    const L = lightVP(W);
-    const camFrac = ((camY % LEN) + LEN) % LEN, camPass = ((Math.floor(camY / LEN) % 64) + 64) % 64;
-    const instU = { u_camFrac: camFrac, u_camPass: camPass, u_W: W, u_dW: dW, u_punch: punch, u_punchN: punchN, u_breath: drive.mids, u_time: time };
-    gl.disable(gl.BLEND);
-    gl.disable(gl.CULL_FACE);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
-    // Shadow.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFb);
-    gl.viewport(0, 0, shadowSize, shadowSize);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1.5, 2.0);
-    gl.useProgram(shadowP.prog);
-    setUniforms(gl, shadowP, { ...instU, u_vp: L.vp });
-    gl.bindVertexArray(vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, nInst);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    // Main.
-    const sunNat = [1.0, 0.9, 0.76], winNat = [1.0, 0.62, 0.34], cool = [0.45, 0.82, 1.0], warm = [1.0, 0.72, 0.42];
-    const sunC = mixC(sunNat, norm(p.highlight), 0.55 * palMix);
-    const sunI = 6.5 + 2.5 * flare + 2 * open;
-    const sun = sunC.map((x) => x * sunI) as Vec3;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb);
+  function march(f: Frame, v: View, pal: StyleContext['palette'], m: { kick: number; pulse: number; lift: number; strip: number }): void {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.mt.fb);
     gl.viewport(0, 0, f.w, f.h);
-    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 1]); gl.clearBufferfv(gl.COLOR, 2, [0.5, 1, 0.5, 1]);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(mainP.prog);
-    setUniforms(gl, mainP, {
-      ...instU, u_vp: v.vp, u_eye: v.eye, u_L: SUN, u_sun: sun,
-      u_ambHi: mixC([0.75, 0.72, 0.68], norm(p.highlight).map((x) => x * 0.72), 0.3 * palMix), u_ambLo: [0.012, 0.016, 0.02],
-      u_win: mixC(winNat, norm(p.accent), palMix), u_stripC: mixC(cool, norm(p.secondary), palMix), u_stripW: mixC(warm, norm(p.highlight), palMix),
-      u_wave: wave, u_waveK: waveK, u_glow: m.glow, u_hatN: hatN, u_fade: m.fade, u_shadowTexel: L.texel, u_lightVP: L.vp, u_shadow: shadowTex!,
-    });
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, nInst);
-    gl.bindVertexArray(null);
-    gl.disable(gl.DEPTH_TEST);
-    // Half: occlusion and haze.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f.half.fb);
-    gl.viewport(0, 0, f.half.w, f.half.h);
-    gl.useProgram(halfP.prog);
-    const hazeC = mixC([0.02, 0.028, 0.032], norm(p.primary).map((x) => x * 0.03), 0.4 * palMix);
-    setUniforms(gl, halfP, {
-      u_depth: f.depth, u_norm: f.tex[2], u_shadow: shadowTex!, u_lightVP: L.vp, u_vp: v.vp, u_res: [f.w, f.h],
-      u_eye: v.eye, u_fwd: v.b.fwd, u_right: v.b.right, u_up: v.b.up, u_L: SUN, u_sun: sun, u_hazeC: hazeC, u_hazeLo: [0.05, 0.035, 0.022], u_hazeHi: [0.06, 0.06, 0.065],
-      u_tan: v.tan, u_aspect: v.aspect, u_dens: dens, u_shaftK: shaftK, u_time: time, u_noiseY: ((camY % 400) + 400) % 400, u_W: W, u_steps: Q.vol, u_ao: Q.ao,
-    });
-    drawQuad(gl, quadVAO);
-    // Composite.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f.comp.fb);
-    gl.viewport(0, 0, f.w, f.h);
-    gl.useProgram(compP.prog);
-    setUniforms(gl, compP, {
-      u_direct: f.tex[0], u_amb: f.tex[1], u_depth: f.depth, u_vol: f.half.tex[0], u_aoT: f.half.tex[1], u_res: [f.w, f.h],
-      u_fwd: v.b.fwd, u_right: v.b.right, u_up: v.b.up, u_L: SUN, u_sun: sun, u_voidLo: [0.006, 0.008, 0.01], u_voidHi: sunC.map((x) => x * 0.05),
-      u_tan: v.tan, u_aspect: v.aspect, u_fade: m.fade, u_kick: m.kick,
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    const marchP = marchOf(quality.level);
+    gl.useProgram(marchP.prog);
+    // Palette-led light: the strips in the primary and highlight, the haze and the far glow in the secondary and
+    // accent; Palette strength down gives cool white strips, cream daylight and grey haze.
+    const sA = mixV([0.75, 0.88, 1.0], lin(norm(pal.primary)), palMix), sB = mixV([1.0, 0.78, 0.5], lin(norm(pal.highlight)), palMix);
+    const fogC = mixV([0.5, 0.55, 0.6], lin(norm(pal.secondary)), palMix * 0.8);
+    const glowC = mixV([1.0, 0.95, 0.88], lin(norm(pal.accent)), palMix * 0.7);
+    const sunC = mixV([1.0, 0.92, 0.78], lin(norm(pal.highlight)), palMix * 0.45);
+    setUniforms(gl, marchP, {
+      u_res: [f.w, f.h], u_eye: v.eye, u_fwd: v.fwd, u_right: v.right, u_up: v.up, u_tan: v.tan, u_aspect: v.aspect, u_cell: cellOff,
+      u_pA: mats.pA, u_pN: mats.pN, u_wA: mats.wA, u_wN: mats.wN, u_rA: mats.rA, u_rN: mats.rN,
+      u_sunDir: nz([0.16, 1, 0.1]), u_sunCol: mul(sunC, 4.0), u_stripA: mul(sA, 1.8), u_stripB: mul(sB, 1.8),
+      u_fogCol: mul(fogC, 0.55), u_glowCol: mul(glowC, 1.1), u_amb: mul(mixV([0.6, 0.62, 0.66], fogC, 0.5), 1.8),
+      u_fogK: 0.0045, u_strip: m.strip, u_kick: m.kick, u_pulse: m.pulse, u_time: time, u_lift: m.lift,
     });
     drawQuad(gl, quadVAO);
   }
 
+  // Thumbnails: one ride each, rendered small at a fixed spot of the rails.
+  const thumbQ: { r: Ride; w: number; h: number; done: (u: string | null) => void }[] = [];
+  let thumbF: Frame | null = null, lastPal: StyleContext['palette'] | null = null;
   function drawThumb(q: (typeof thumbQ)[number]): void {
     if (!lastPal || typeof document === 'undefined') { q.done(null); return; }
-    if (!thumbF || thumbF.w !== q.w || thumbF.h !== q.h) { freeFrame(thumbF); deleteTarget(gl, thumbOut); thumbF = makeFrame(q.w, q.h); thumbOut = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
-    draw(thumbF, viewOf(q.cam, q.w / q.h), lastPal, { fade: 1, glow: 1, kick: 0 });
-    // A plain tone curve into 8 bits (the screen's tonemap and bloom aren't in a thumbnail).
-    gl.bindFramebuffer(gl.FRAMEBUFFER, thumbF.comp.fb);
+    if (!thumbF || thumbF.w !== q.w || thumbF.h !== q.h) { freeFrame(thumbF); thumbF = makeFrame(q.w, q.h); }
+    const c = camAt(s + 2, q.r);
+    march(thumbF, viewOf(c.eye, nz(sub(c.target, c.eye)), upV, q.r.roll * DEG, q.r.fov, q.w / q.h), lastPal, { kick: 0, pulse: 0, lift: 0, strip: 1 });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, thumbF.mt.fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     const raw = new Float32Array(q.w * q.h * 4);
     gl.readPixels(0, 0, q.w, q.h, gl.RGBA, gl.FLOAT, raw);
     const cv = document.createElement('canvas');
     cv.width = q.w; cv.height = q.h;
     const img = new ImageData(q.w, q.h);
     for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) {
-      const s = ((q.h - 1 - y) * q.w + x) * 4, d = (y * q.w + x) * 4;
-      for (let k = 0; k < 3; k++) { const c = raw[s + k] * 1.6; img.data[d + k] = Math.min(255, 255 * Math.pow(c / (1 + c), 1 / 1.6)); }
-      img.data[d + 3] = 255;
+      const si = ((q.h - 1 - y) * q.w + x) * 4, di = (y * q.w + x) * 4;
+      for (let k = 0; k < 3; k++) { const v = raw[si + k] * 1.4; img.data[di + k] = Math.min(255, 255 * Math.pow(v / (1 + v), 1 / 2.2)); }
+      img.data[di + 3] = 255;
     }
     cv.getContext('2d')!.putImageData(img, 0, 0);
     q.done(cv.toDataURL('image/jpeg', 0.86));
   }
 
   const scenes: SceneControl = {
-    list: () => director.shots.map((x) => ({ id: x.name, label: x.label ?? x.name })),
-    current: () => director.shots[director.current].name,
-    auto: () => director.auto,
+    list: () => RIDES.map((r) => ({ id: r.id, label: r.label })),
+    current: () => RIDES[rideI].id,
+    auto: () => rideAuto,
     set(o) {
-      if (o.auto !== undefined) director.auto = o.auto;
-      if (o.id !== undefined) { const i = director.shots.findIndex((x) => x.name === o.id); if (i >= 0) director.go(i, o.instant); }
+      if (o.auto !== undefined) rideAuto = o.auto;
+      if (o.id === undefined) return;
+      const i = RIDES.findIndex((r) => r.id === o.id);
+      if (i < 0 || i === rideI) return;
+      rideFrom = rideI; rideI = i; rideK = o.instant ? 1 : 0; rideT = 0;
     },
     thumb(id, w, h) {
-      const sh = director.shots.find((x) => x.name === id);
-      if (!sh) return Promise.resolve(null);
-      return new Promise((done) => thumbQ.push({ cam: sh.at(sh.thumbAt ?? 4, 0.5), w, h, done }));
+      const r = RIDES.find((x) => x.id === id);
+      if (!r) return Promise.resolve(null);
+      return new Promise((done) => thumbQ.push({ r, w, h, done }));
     },
   };
+
+  plan(drive);
 
   return {
     id: 'monolith',
@@ -858,31 +501,57 @@ export function createMonolithStyle(deps: StyleDeps): VisualStyle {
       const dt = ctx.dt, d = drive;
       time += dt;
       d.update(ctx);
-      cam = director.update({ dt, energy: d.level, kick: d.kicksNow ? d.kick : 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm, build: d.build });
-      // Kick responses: last frame's die away first, then a new kick starts at its full peak (the same at any frame rate).
-      punch *= Math.exp(-dt / 0.25);
-      kickP *= Math.exp(-dt / 0.18);
-      wave += dt * 70; waveK *= Math.exp(-dt / 0.8);
-      if (d.kicksNow) {
-        lunge = Math.max(lunge, 6 * d.kick);
-        punch = Math.max(punch, d.kick); punchN += 1;
-        wave = 0; waveK = 0.6 + 0.6 * d.kick;
-        kickP = Math.max(kickP, 0.5 + 0.5 * d.kick);
+      // The beat's period, from its phase wrapping round (when the tracker is sure of it).
+      sinceWrap += dt;
+      if (ctx.beatPhase < lastPhase - 0.5) {
+        if (ctx.beatConfidence > 0.3 && sinceWrap > 0.25 && sinceWrap < 1.2) beatP += (sinceWrap - beatP) * 0.25;
+        sinceWrap = 0;
       }
-      // The fall: a cruising speed with the music and a lunge on each kick, integrated exactly over the frame (the
-      // speed easing to its target, the lunge dying away), so the camera is in the same place at any frame rate.
-      const target = 10 + 7 * d.level + 12 * d.build + 12 * d.drop - 5 * d.calm;
-      const eS = Math.exp(-dt / 1.2), eL = Math.exp(-dt / 0.3);
-      const fall = target * dt + (speed - target) * 1.2 * (1 - eS) + lunge * 0.3 * (1 - eL);
-      speed = target + (speed - target) * eS;
-      lunge *= eL;
-      camY -= fall * (0.35 + 0.65 * d.fade);
-      hatN += d.hatsNow;
-      if (d.snaresNow) flare = Math.max(flare, 0.5 + 0.6 * d.snare);
-      flare *= Math.exp(-dt / 0.3);
-      open += ((ctx.eventState.section === 'drop' ? 1 : 0.6 * d.drop) - open) * (1 - Math.exp(-dt / 0.9));
-      dens += ((0.016 + 0.014 * d.bass + 0.006 * d.build - 0.004 * open) - dens) * (1 - Math.exp(-dt / 0.5));
-      shaftK = 3 + 2.5 * flare + 1 * open;
+      lastPhase = ctx.beatPhase;
+      kickP *= Math.exp(-dt / 0.18);
+      pulse *= Math.exp(-dt / 0.6);
+      lift *= Math.exp(-dt / 0.35);
+      rollKick *= Math.exp(-dt / 0.25);
+      if (d.kicksNow) { kickP = Math.max(kickP, 0.5 + 0.5 * d.kick); pulse = 1; fovK = Math.max(fovK, 0.6 * d.kick); }
+      if (d.snaresNow) rollKick += (rng() < 0.5 ? -1 : 1) * 4 * d.snare;
+      if (d.dropNow) { turnWant = 2; lift = 1; fovK = 1; }
+      fovK *= Math.exp(-dt / 0.3);
+      // Speed: a junction every n beats, locked so the next junction comes on a beat.
+      const r = RIDES[rideI];
+      const n = d.calm > 0.5 ? 4 : (d.build > 0.6 || d.drop > 0.5 ? 1 : 2);
+      // How sure of the beat, eased (a hard switch on the tracker's confidence jumps the speed).
+      lockK += ((ctx.beatConfidence > 0.3 ? 1 : 0) - lockK) * (1 - Math.exp(-dt / 0.8));
+      const free = 14 + 14 * d.level + 14 * d.build + 12 * d.drop - 6 * d.calm;
+      // Locked: a segment (junction to junction) every n beats, steered by the phase error so junctions land on
+      // beats (continuous in the error: no rounding to whole beats).
+      const ji = rails.junctions.findIndex((j) => j > s);
+      let locked = C / (n * beatP);
+      if (ji >= 0) {
+        const j1 = rails.junctions[ji], j0 = ji > 0 ? rails.junctions[ji - 1] : j1 - C;
+        const seg = Math.max(j1 - j0, 1), u = (s - j0) / seg;
+        let e = u * n - ctx.beatPhase;
+        e -= Math.round(e);
+        locked = (seg / (n * beatP)) * (1 - 0.5 * e);
+      }
+      const vT = (free + (locked - free) * lockK) * r.pace * (0.3 + 0.7 * d.fade);
+      speed += (vT - speed) * (1 - Math.exp(-dt / 0.35));
+      s += speed * dt;
+      plan(d);
+      rails.trim(s);
+      // Rides: Auto changes every 16-24 s (on a drop or a breakdown when one comes).
+      rideT += dt;
+      rideK = Math.min(1, rideK + dt / 2.5);
+      if (rideAuto && rideT > 16 && (d.dropNow || d.breakdownNow || rideT > 24)) { rideFrom = rideI; rideI = (rideI + 1) % RIDES.length; rideK = 0; rideT = 0; }
+      spinA += dt * r.spin * DEG * (0.5 + 0.5 * d.level + d.build);
+      // Far from the origin, move the world back by whole repeats (the hashes repeat too, so nothing changes).
+      const p0 = rails.at(s);
+      const big = WRAP * C;
+      const shift: Vec3 = [0, 1, 2].map((k) => (Math.abs(p0[k]) > big ? Math.sign(p0[k]) * big : 0)) as Vec3;
+      if (shift[0] || shift[1] || shift[2]) {
+        rails.move(shift);
+        cellOff = cellOff.map((x, k) => ((x + shift[k] / C) % WRAP + WRAP) % WRAP) as Vec3;
+        shiftAcc = add(shiftAcc, shift);
+      }
     },
     render(ctx: StyleContext) {
       const p = ctx.palette, d = drive;
@@ -890,35 +559,49 @@ export function createMonolithStyle(deps: StyleDeps): VisualStyle {
       if (thumbQ.length) drawThumb(thumbQ.shift()!);
       const w = ctx.width, h = ctx.height;
       if (!frame || frame.w !== w || frame.h !== h) { freeFrame(frame); frame = makeFrame(w, h); prevVP = null; }
-      const v = viewOf(cam, w / h);
-      // A cut (a picked scene, a resize) leaves no blur.
-      if (Math.hypot(v.eye[0] - prevEye[0], v.eye[1] - prevEye[1], v.eye[2] - prevEye[2]) > 2) prevVP = null;
-      draw(frame, v, p, { fade: 0.2 + 0.8 * d.fade, glow: 1 + 0.2 * kickP, kick: 0.2 * kickP });
-      // Motion blur into the scene.
+      // The camera: this ride (blending in from the last), looking ahead down the rails; up carried along the path.
+      const r = RIDES[rideI], r0 = RIDES[rideFrom], k = rideK * rideK * (3 - 2 * rideK);
+      const ca = camAt(s, r), cb = camAt(s, r0);
+      const eye = mixV(cb.eye, ca.eye, k), target = mixV(cb.target, ca.target, k);
+      const f = nz(sub(target, eye));
+      // Parallel-transport up: turn it by the rotation that took the last forward to this one.
+      const ax = cross(fwd, f), sa = len(ax);
+      // Roll: banking into the turn (the rails' bend just ahead, not the frame-to-frame change: the same at any frame
+      // rate), the ride's spin, snares.
+      const t0 = nz(sub(rails.at(s + 1), rails.at(s))), t1 = nz(sub(rails.at(s + 7), rails.at(s + 6)));
+      const bank = Math.max(-0.5, Math.min(0.5, -dot(cross(t0, t1), upV) * 0.6));
+      if (sa > 1e-6) upV = nz(rot(upV, mul(ax, 1 / sa), Math.asin(Math.min(1, sa))));
+      upV = nz(sub(upV, mul(f, dot(upV, f))));
+      fwd = f;
+      roll += (bank - roll) * (1 - Math.exp(-ctx.dt / 0.16));
+      const rollA = (r0.roll + (r.roll - r0.roll) * k) * DEG * Math.sin(time * 0.37) + spinA * (r.spin > 0 ? 1 : 0) + roll + rollKick * DEG;
+      const fov = (r0.fov + (r.fov - r0.fov) * k) + 10 * d.build + 8 * fovK + 6 * d.drop;
+      const v = viewOf(eye, f, upV, rollA, fov, w / h);
+      march(frame, v, p, { kick: kickP, pulse, lift: lift + 0.3 * d.drop + 0.15 * kickP, strip: (0.5 + 0.5 * d.fade) * (0.9 + 0.3 * d.level) });
+      // A jump (a resize, a wrap) leaves no blur.
+      if (len(sub(v.eye, prevEye)) > C) prevVP = null;
       ctx.bindScene();
-      gl.disable(gl.DEPTH_TEST);
-      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       gl.useProgram(blurP.prog);
-      const shutter = 0.9 / 60;
+      const shutter = 0.3 / 60;
       setUniforms(gl, blurP, {
-        u_col: frame.comp.tex[0], u_depth: frame.depth, u_res: [w, h], u_prevVP: prevVP ?? v.vp, u_prevShift: [0, prevVP ? camY - prevCamY : 0, 0],
-        u_eye: v.eye, u_fwd: v.b.fwd, u_right: v.b.right, u_up: v.b.up, u_tan: v.tan, u_aspect: v.aspect,
-        u_velK: ctx.dt > 1e-4 ? Math.min(3, shutter / ctx.dt) : 0, u_maxPx: 0.07 * w, u_n: MQ[quality.level].blur,
+        u_col: frame.mt.tex[0], u_t: frame.mt.tex[1], u_res: [w, h], u_prevVP: prevVP ?? v.vp, u_prevShift: shiftAcc,
+        u_eye: v.eye, u_fwd: v.fwd, u_right: v.right, u_up: v.up, u_tan: v.tan, u_aspect: v.aspect,
+        u_velK: ctx.dt > 1e-4 ? Math.min(3, shutter / ctx.dt) : 0, u_maxPx: 0.035 * w, u_n: MQ[quality.level].blur,
       });
       drawQuad(gl, quadVAO);
-      prevVP = v.vp; prevCamY = camY; prevEye = v.eye;
-      ctx.post.bloom = 0.75; ctx.post.bloomThreshold = 1.15; ctx.post.vignette = 0.4; ctx.post.grain = 0.05;
+      prevVP = v.vp; prevEye = v.eye; shiftAcc = [0, 0, 0];
+      ctx.post.bloom = 0.6 + 0.3 * d.drop; ctx.post.bloomThreshold = 1.1; ctx.post.vignette = 0.38; ctx.post.grain = 0.045;
     },
     setQuality(q) { quality = q; },
     setOption(key, v) { if (key === 'palMix') palMix = v; },
     scenes: () => scenes,
     dispose() {
       for (const q of thumbQ) q.done(null);
-      freeFrame(frame); freeFrame(thumbF); deleteTarget(gl, thumbOut);
-      if (shadowTex) gl.deleteTexture(shadowTex);
-      if (shadowFb) gl.deleteFramebuffer(shadowFb);
-      gl.deleteVertexArray(vao); gl.deleteBuffer(vb); gl.deleteBuffer(ib);
-      for (const pr of [shadowP, mainP, halfP, compP, blurP]) gl.deleteProgram(pr.prog);
+      freeFrame(frame); freeFrame(thumbF);
+      for (const t of Object.values(mats)) gl.deleteTexture(t);
+      for (const pr of marchPs.values()) gl.deleteProgram(pr.prog);
+      gl.deleteProgram(blurP.prog);
     },
   };
 }

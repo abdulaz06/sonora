@@ -58,7 +58,7 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   palBtn.append(swatch);
   const fsBtn = button('', { icon: 'expand', title: 'Fullscreen (F)', onClick: () => platform.toggleFullscreen() });
   // 1.3: scenes (places / camera shots) for looks that have them.
-  const camBtn = button('', { icon: 'camera', title: 'Scenes (N)', onClick: () => toggleScenes() });
+  const camBtn = button('Scenes', { icon: 'scenes', title: 'Scenes: places and camera shots (N)', onClick: () => toggleScenes() });
   // Recording (desktop): the button shows the time while it runs; a small indicator stays in the corner.
   const recBtn = on.record ? button('Record', { title: 'Record the visual with the sound (F9)', onClick: () => on.record?.() }) : null;
   const recDot = h('i', { class: 'rec-dot' });

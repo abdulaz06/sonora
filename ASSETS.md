@@ -166,18 +166,36 @@ and `-b`, joined into one texture at load).
 
 ## Meadow photos, 1.3 (`src/assets/meadow/`, behind RELEASED_13)
 
-Photos from Wikimedia Commons, resized to 3840 wide by `scripts/build-meadow.py`,
-which also derives each `-h.png` (a height map of the grass and a field mask, at
-half size). Sources are downloaded into the git-ignored `local-media/meadow-src/`.
-Changes: resized and recompressed; in the app the photo is warped and relit with
-the music.
+Photos from Unsplash and Wikimedia Commons, resized to 4096 wide (the hillside
+stays at its full 4032) by `scripts/build-meadow.py`, which also derives, per
+place: `-g.jpg` (the same field with its flowers taken out, grass filled in from
+the grass around them), `-f.png` (which flower each pixel belongs to), `-f.bin`
+(each flower's centre and size) and `-h.png` (a height map and field mask, at half
+size). Sources are downloaded into the git-ignored `local-media/meadow-src/`.
+Changes: resized, recompressed, flowers cut out and the grass under them made up;
+in the app the flowers close and open with the music and the photo is warped and
+relit.
 
-| Files | Photo (Wikimedia Commons file) | Author | Licence |
+| Files | Photo | Author | Licence |
 |---|---|---|---|
-| `dandelion*` | Dandelion meadow (14149434993).jpg | Thomas from Switzerland | CC BY 2.0 |
-| `sunset*` | Sunset over the flower meadows - Flickr - gailhampshire.jpg | gailhampshire from Cradley, Malvern, U.K | CC BY 2.0 |
-| `poppy*` | Poppy field, Oberauroff, evening.jpg | Gerda Arendt | CC0 |
-| `wildflower*` | Meadow Flowers (3798373192).jpg | Tony Hisgett from Birmingham, UK | CC BY 2.0 |
-| `hillside*` | Namtok Mae Surin, Yellow flowers, Blooming fields, Flower meadows, Thailand.jpg | Vyacheslav Argenberg | CC BY 4.0 |
+| `buttercup*` | Flower field by hut during daytime (https://unsplash.com/photos/flower-field-by-hut-during-daytime-jjSwUrBC6Wo) | Uwe Conrad | Unsplash Licence |
+| `wildflower*` | A field of colorful wildflowers in bloom (https://unsplash.com/photos/a-field-of-colorful-wildflowers-in-bloom-6ywTSsW6TcM) | Schwyter | Unsplash Licence |
+| `poppy*` | A field of wildflowers and other wild flowers (https://unsplash.com/photos/a-field-of-wildflowers-and-other-wild-flowers-QLoT66ztNGg) | M Polinder | Unsplash Licence |
+| `hillside*` | Namtok Mae Surin, Yellow flowers, Blooming fields, Flower meadows, Thailand.jpg (Wikimedia Commons) | Vyacheslav Argenberg | CC BY 4.0 |
 
-Every file stays under 5 MB (the largest, `hillside.jpg`, is 4.1 MB).
+Unsplash Licence: free to use, modify and include in a product; no attribution
+required (given here anyway); https://unsplash.com/license. Every file stays
+under 5 MB (the largest, `wildflower-g.jpg`, is 4.4 MB); ~49 MB in all.
+
+## Monolith concrete, 1.3 (`src/assets/monolith/`, behind RELEASED_13)
+
+ambientCG materials (CC0 1.0), packed at 1024 by `scripts/build-monolith-tex.py`:
+`-a.jpg` is the colour with its ambient occlusion multiplied in, `-n.png` the
+normal map (R, G) with the roughness in B. Sources (the 2K JPG zips) are kept in
+the git-ignored `local-media/monolith-src/`.
+
+| Files | ambientCG material | Licence |
+|---|---|---|
+| `panels-*` | Concrete 028 (https://ambientcg.com/view?id=Concrete028) | CC0 1.0 |
+| `weathered-*` | Concrete 035 (https://ambientcg.com/view?id=Concrete035) | CC0 1.0 |
+| `ribbed-*` | Concrete 013 (https://ambientcg.com/view?id=Concrete013) | CC0 1.0 |

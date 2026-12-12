@@ -146,8 +146,8 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
     ],
   },
   ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype (Review 1 version; rebuilt in batch 3).', more: 'Prototype.', suits: '', looks: [] },
-  meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype: a real meadow that breathes, rings of wind running out through the grass with the beat.', more: 'Prototype (1.3 batch 2). Photos: Wikimedia Commons (credits in ASSETS.md).', suits: 'ambient, chill, folk, acoustic', looks: [] },
-  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype: a fall down an endless shaft through a megastructure, sun shafts cutting the haze.', more: 'Prototype (1.3 batch 2).', suits: 'techno, cinematic, dark', looks: [] },
+  meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype: a real flower field that blooms and empties with the music, waves of wind turning grass to flowers and back.', more: 'Prototype (1.3 batch 2). Photos: Unsplash and Wikimedia Commons (credits in ASSETS.md).', suits: 'ambient, chill, folk, acoustic', looks: [] },
+  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype: an endless chase through a concrete megastructure where every opening is another shaft, turning on the beat.', more: 'Prototype (1.3 batch 2). Concrete: ambientCG (CC0).', suits: 'techno, cinematic, dark', looks: [] },
   aura: {
     id: 'aura', label: 'Aura', line: 'The original rings, particles and glow from sonora 0.1.', more: 'Classic.', suits: 'nostalgia',
     looks: [],

@@ -55,6 +55,15 @@
 - [x] Batch 2 review page (`scripts/review-13e.sh`, `scripts/gates-13e.sh`, then `node scripts/review-13e.mjs` → `verify/review-1.3e/`, local only), gates all pass, committed, pushed, stop
 - [ ] Before the merge: the Meadow photos (~28 MB) join the cosmos images in staying out of the site deploy until released
 
+### Batch 2 round 2 (Abdul's notes, 2026-12-12)
+- Monolith: too little going on, can't tell what it is; needs high-level textures. Every hole is another shaft like the main one (box in box): an endless chase with routes that keep appearing, not one path lined with slabs. → a ray-marched lattice of shafts at several scales, a chase that turns into side shafts on the beat, real concrete materials under palette-led light.
+- Meadow: only the yellow hillside sells it (dense flowers, small gaps, a long stretch of land), and its far flowers blur into a yellow mass. A still photo with a wave over it is pointless: flowers must shrink and bloom with the waves while the grass stays (patches flipping to grass and back, as in the reel). → new dense, high-res photos (Unsplash / Pexels allowed as well as CC0 / CC BY), a flower layer over a grass-only plate (rings close and reopen flowers; kicks and drops flip patches), wider shots. Camera (wide slow cinematic / locked-off) and wave sources (one ring / several points) offered both ways, maybe as settings.
+- [x] Shortlist photos and concrete textures; Abdul OKs downloads (three Unsplash fields; ambientCG Concrete 028 / 035 / 013)
+- [x] Meadow: grass plate + flower layer, bloom / shrink and patch flips with the music; new places; camera and wave choices (D120: Buttercups, Yellow hillside, Wildflowers, Poppies; Camera move and Wave sources sliders)
+- [x] Monolith: shaft lattice, turning chase, concrete + palette light (D120: ray-marched Menger lattice, beat-locked rails, four rides; ANGLE / fxc fix for the march)
+- [ ] Round 2 review page (`scripts/review-13f.sh` + `.mjs`), gates (`scripts/gates-13f.sh`), commit, push, stop
+- [x] Scenes icon: a picture in front of another (the camera read as Record)
+
 ### Setup
 - [x] Attribution off in the user and local agent settings (commit / PR attribution empty, co-author off), `core.hooksPath` = `.githooks`, CI `commit-messages` job present (checked 2026-12-09)
 - [x] `main` fast-forwarded to `origin/main` (1.2.2), branch `styles-1.3` cut from it
