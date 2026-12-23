@@ -86,6 +86,7 @@ A frame of the whole app on this PC, ms (median of three):
 
 - First frame after choosing the style (shaders compiled and linked, fresh browser): 87 ms.
 - Code: types clean, 103 unit tests, DSP parity, site check, camera clearance (never under 0.54 m), smoke 14/14. By hand: menu card, scene strip, `/live`, and a 9:16 export through the app's own export code.
+- CI: `ci` green on cb62de6. `site` is red, as on every push to this branch since f437cfb (2026-12-10): `site/scripts/test-live.mjs` expects 5 or 7 styles (there are 11) and Cosmos' look names to equal their ids; a click after Horizon also ran past 30 s on the software renderer. Oculus passes in it. Not fixed here on purpose: a green run also deploys a preview with the unreleased assets, which is Abdul's call.
 
 # 1.3: Echo moves + styles
 
