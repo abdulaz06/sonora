@@ -1,7 +1,8 @@
 /**
- * Oculus (1.3): the path tracer's shaders. TRACE renders a picture of a room; BAKE gathers the light that reaches each
- * point of a list (sky and bounces, not the sun itself, for a surface of albedo 1): one number a point, since the rooms
- * are grey and only the light has colour. Buffers from geometry.mjs's bvh().
+ * Oculus (1.3): the path tracer. BAKE gathers what one light
+ * brings to each point of a list, for a surface of albedo 1: one number a point, since the rooms are grey and only the
+ * light has colour. For the sky that is all of its light; for the sun and the second light only what has bounced (the
+ * style draws their direct light live). bvh() builds the buffers it reads.
  */
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
@@ -74,98 +75,106 @@ float joints(vec3 p, vec3 n) {
   return mix(0.62, 1.0, smoothstep(0.006, 0.02, j)) * mix(0.55, 1.0, smoothstep(0.018, 0.03, length(c)));
 }
 `;
-export const TRACE = HEAD + `void main() {
-  ivec2 px = ivec2(gl_FragCoord.xy);
-  st = uint(px.x) * 1973u + uint(px.y) * 9277u + uint(u_seed) * 26699u; rnd(); st ^= uint(px.y) * 7919u; rnd();
-  vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) - 1.0;
-  vec2 ndc = (gl_FragCoord.xy + j * 0.75) / vec2(u_res) * 2.0 - 1.0;
-  vec3 ro = u_eye, rd = normalize(u_fwd + u_right * ndc.x * u_tan.x + u_up * (ndc.y + u_shift) * u_tan.y);
-  vec3 L = vec3(0.0); float T = 1.0; bool spec = true;
-  for (int b = u_zero; b < 6; b++) {
-    float t, m; vec3 n;
-    bool hit = trace(ro, rd, 400.0, false, t, m, n);
-    float tw = u_water == 1 && rd.y < -1e-5 && ro.y > 0.0 ? -ro.y / rd.y : 1e9;
-    bool wat = tw < t; if (wat) { t = tw; hit = true; }
-    // Dust in the sun's beams only (single scattering of the sun).
-    if (spec) {
-      float D = min(t, 120.0), s = rnd() * D;
-      if (!blocked(ro + rd * s, sunDir(), 300.0)) L += T * u_haze * D * u_E * phase(dot(rd, u_sun));
-    }
-    if (!hit) { if (spec) L += T * u_sky * (0.8 + 0.6 * max(rd.y, 0.0)); break; }
-    vec3 p = ro + rd * t;
-    float alb, rough = 0.55;
-    if (wat) {
-      // Still water: a breath of ripple, finer than the eye follows.
-      vec2 e = vec2(vn(p.xz * 3.1) + 0.6 * vn(p.xz * 7.7) - 0.8, vn(p.xz * 3.1 + 31.0) + 0.6 * vn(p.xz * 7.7 + 9.0) - 0.8);
-      n = normalize(vec3(e.x * 0.0016 + 0.0009 * (rnd() - 0.5), 1.0, e.y * 0.0022 + 0.0014 * (rnd() - 0.5)));
-      float F = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-      if (rnd() < max(F, 0.35)) { T *= F / max(F, 0.35); ro = p + vec3(0.0, 0.002, 0.0); rd = reflect(rd, n); rd.y = max(rd.y, 1e-4); spec = true; continue; }
-      T *= (1.0 - F) / (1.0 - max(F, 0.35)); alb = u_bottom; n = vec3(0.0, 1.0, 0.0);
-    } else {
-      if (m > 1.5 && m < 2.5) break;
-      alb = m > 2.5 ? 0.36 : (m > 0.5 ? 0.26 : 0.34);
-      // Every slab poured a little differently; joints and tie holes.
-      alb *= 0.93 + 0.14 * h21(floor(p.xy * vec2(0.41, 0.83) + p.zy * vec2(0.42, 0.0)));
-      if (m < 0.5 && spec) alb *= joints(p, n);
-      if (m > 0.5 && m < 1.5) alb *= 0.88 + 0.24 * h21(vec2(floor(p.y / 0.12), floor((p.x + p.z) / 1.7 + 0.5 * floor(p.y / 0.12))));
-    }
-    vec3 o = p + n * 0.002;
-    // The sun.
-    vec3 sd = sunDir(); float nl = dot(n, sd);
-    if (nl > 0.0 && !blocked(o, sd, 300.0)) L += T * u_E * nl * (alb * 0.31831 + (wat ? 0.0 : ggx(n, sd, -rd, rough)));
-    // The sun off the water, thrown up on to the walls.
-    if (u_water == 1 && !wat && p.y > 0.05) {
-      vec3 md = vec3(sd.x, -sd.y, sd.z); float nm = dot(n, md);
-      if (nm > 0.0) {
-        float tq = p.y / sd.y; vec3 q = p + md * tq;
-        float F = 0.02 + 0.98 * pow(1.0 - sd.y, 5.0);
-        if (!blocked(o, md, tq - 0.01) && !blocked(q + vec3(0.0, 0.003, 0.0), sd, 300.0)) L += T * u_E * nm * alb * 0.31831 * F * 2.2 * u_caus * caustic(q.xz * 1.5);
-      }
-    }
-    // The sky, through one of the openings.
-    int k = min(u_np - 1, int(rnd() * float(u_np)));
-    vec4 pu = u_pu[k]; vec2 r2 = vec2(rnd(), rnd()) * 2.0 - 1.0; float ar = 4.0 * length(pu.xyz) * length(u_pv[k].xyz);
-    if (pu.w > 0.5) { float a = 6.2831853 * r2.x, r = sqrt(abs(r2.y)); r2 = r * vec2(cos(a), sin(a)); ar *= 0.785398; }
-    vec3 tp = u_pc[k].xyz + pu.xyz * r2.x + u_pv[k].xyz * r2.y, dl = tp - o; float d2 = dot(dl, dl), dd = sqrt(d2); dl /= dd;
-    vec3 pn = normalize(cross(pu.xyz, u_pv[k].xyz)); float cs = dot(n, dl), cp = abs(dot(pn, dl));
-    if (cs > 0.0 && !blocked(o, dl, dd - 0.01)) L += T * alb * 0.31831 * u_sky * cs * cp * ar / max(d2, 0.5) * float(u_np);
-    // On.
-    T *= alb; ro = o; rd = cosDir(n); spec = false;
-    if (T < 0.002) break;
+export const BAKE = HEAD + `uniform sampler2D u_bp, u_bn; uniform int u_light; uniform vec4 u_ch;   // u_light: 0 sky, 1 sun, 2 the cut (a beam from one panel)
+const float NEAR = 2.5;
+vec3 portal(int k, out float area, out vec3 pn) {
+  vec4 pu = u_pu[k]; vec2 r = vec2(rnd(), rnd()) * 2.0 - 1.0; area = 4.0 * length(pu.xyz) * length(u_pv[k].xyz);
+  if (pu.w > 0.5) { float a = 3.14159265 * r.x, q = sqrt(abs(r.y)); r = q * vec2(cos(a), sin(a)); area *= 0.785398; }
+  pn = normalize(cross(pu.xyz, u_pv[k].xyz)); return u_pc[k].xyz + pu.xyz * r.x + u_pv[k].xyz * r.y;
+}
+float albOf(float m) { return m > 1.5 && m < 2.5 || m > 3.5 ? 0.02 : (m > 2.5 ? 0.36 : (m > 0.5 ? 0.26 : 0.34)); }
+float fres(float c) { return 0.02 + 0.98 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }
+// Direct light of the beam at a point.
+float direct(vec3 p, vec3 n) {
+  float nl = dot(n, u_sun); if (nl <= 0.0) return 0.0;
+  vec3 o = p + n * 0.004;
+  if (u_light == 2) {
+    vec3 N = normalize(cross(u_pu[0].xyz, u_pv[0].xyz)); float t = dot(u_pc[0].xyz - o, N) / dot(u_sun, N); if (t <= 0.05) return 0.0;
+    vec3 q = o + u_sun * t - u_pc[0].xyz; vec2 k = vec2(dot(q, u_pu[0].xyz) / dot(u_pu[0].xyz, u_pu[0].xyz), dot(q, u_pv[0].xyz) / dot(u_pv[0].xyz, u_pv[0].xyz));
+    return max(abs(k.x), abs(k.y)) > 1.0 || blocked(o, u_sun, t - 0.05) ? 0.0 : nl;
   }
-  if (!(L.x < 1e6)) L = vec3(0.0);
-  frag = vec4(min(L, 60.0), 1.0);
-}`;
-export const BAKE = HEAD + `uniform sampler2D u_bp, u_bn;
+  return blocked(o, sunDir(), 300.0) ? 0.0 : nl;
+}
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy);
   st = uint(px.x) * 1973u + uint(px.y) * 9277u + uint(u_seed) * 26699u; rnd(); st ^= uint(px.y) * 7919u; rnd();
   vec3 p = texelFetch(u_bp, px, 0).xyz, n = texelFetch(u_bn, px, 0).xyz;
   if (dot(n, n) < 0.5) { frag = vec4(0.0); return; }
-  float L = 0.0, T = 1.0, alb = 1.0;
-  for (int b = u_zero; b < 6; b++) {
-    vec3 o = p + n * 0.004;
-    if (b > 0) {
-      vec3 sd = sunDir(); float nl = dot(n, sd);
-      if (nl > 0.0 && !blocked(o, sd, 300.0)) L += T * alb * u_E * nl * 0.31831;
+  float L = 0.0, T = 0.31831;
+  for (int b = u_zero; b < 5; b++) {
+    vec3 o = p + n * 0.004, pn; float ar; int k = min(u_np - 1, int(rnd() * float(u_np)));
+    vec3 pp = portal(k, ar, pn); ar *= float(u_np);
+    if (u_light == 0) {
+      vec3 dl = pp - o; float d2 = dot(dl, dl), dd = sqrt(d2); dl /= dd; float cs = dot(n, dl), cp = abs(dot(pn, dl));
+      if (cs > 0.0 && !blocked(o, dl, dd - 0.01)) L += T * cs * cp * ar / max(d2, 0.3);
+    } else {
+      // Follow the beam from the opening to where it lands; from there it lights this point (beyond NEAR: closer in,
+      // the walk below finds it).
+      vec3 q0 = pp - u_sun * 0.06, rd = -u_sun, nq; float t, m, W = ar * abs(dot(u_sun, pn)); bool hit = trace(q0, rd, 400.0, false, t, m, nq), direct_ = true;
+      float tw = u_water == 1 && rd.y < -1e-5 && q0.y > 0.0 ? -q0.y / rd.y : 1e9; vec3 q = q0 + rd * t; float alb = albOf(m);
+      if (tw < t) {
+        float F = fres(-rd.y); direct_ = false; q = q0 + rd * tw; hit = true;
+        if (rnd() < 0.5) { W *= 2.0 * (1.0 - F); alb = u_bottom; nq = vec3(0.0, 1.0, 0.0); }
+        else { W *= 2.0 * F; vec3 q1 = q + vec3(0.0, 0.002, 0.0); rd.y = -rd.y; hit = trace(q1, rd, 400.0, false, t, m, nq); q = q1 + rd * t; alb = albOf(m); }
+      }
+      if (hit) {
+        vec3 dl = q - o; float d2 = dot(dl, dl), dd = sqrt(d2); dl /= max(dd, 1e-4); float cs = dot(n, dl), cq = dot(nq, -dl);
+        if (cs > 0.0 && cq > 0.0 && (!direct_ || dd >= NEAR) && !blocked(o, dl, dd - 0.02)) L += T * W * alb * 0.31831 * cs * cq / max(d2, 1.0);
+      }
     }
-    int k = min(u_np - 1, int(rnd() * float(u_np)));
-    vec4 pu = u_pu[k]; vec2 r2 = vec2(rnd(), rnd()) * 2.0 - 1.0; float ar = 4.0 * length(pu.xyz) * length(u_pv[k].xyz);
-    if (pu.w > 0.5) { float a = 6.2831853 * r2.x, r = sqrt(abs(r2.y)); r2 = r * vec2(cos(a), sin(a)); ar *= 0.785398; }
-    vec3 dl = u_pc[k].xyz + pu.xyz * r2.x + u_pv[k].xyz * r2.y - o; float d2 = dot(dl, dl), dd = sqrt(d2); dl /= dd;
-    float cs = dot(n, dl), cp = abs(dot(normalize(cross(pu.xyz, u_pv[k].xyz)), dl));
-    if (cs > 0.0 && !blocked(o, dl, dd - 0.01)) L += T * alb * 0.31831 * u_sky * cs * cp * ar / max(d2, 0.5) * float(u_np);
-    T *= alb;
-    vec3 rd = cosDir(n); bool ok = false; float m = 0.0;
+    vec3 rd = cosDir(n); bool ok = false, mir = false; float m = 0.0, t = 0.0;
     // On to the next surface (off the water, if it is there first).
     for (int w = u_zero; w < 2; w++) {
-      float t; bool hit = trace(o, rd, 400.0, false, t, m, n);
+      bool hit = trace(o, rd, 400.0, false, t, m, n);
       float tw = u_water == 1 && rd.y < -1e-5 && o.y > 0.0 ? -o.y / rd.y : 1e9;
-      if (tw < t && w == 0) { T *= 0.02 + 0.98 * pow(1.0 + rd.y, 5.0); o += rd * tw + vec3(0.0, 0.002, 0.0); rd.y = -rd.y; continue; }
-      ok = hit && !(m > 1.5 && m < 2.5); p = o + rd * t; break;
+      if (tw < t && w == 0) { T *= fres(-rd.y); o += rd * tw + vec3(0.0, 0.002, 0.0); rd.y = -rd.y; mir = true; continue; }
+      if (!hit && mir && u_light == 0) L += T * 3.14159265;
+      ok = hit; p = o + rd * t; break;
     }
-    if (!ok || T < 0.003) break;
-    alb = m > 2.5 ? 0.36 : (m > 0.5 ? 0.26 : 0.34);
+    if (!ok) break;
+    T *= albOf(m);
+    if (u_light > 0 && (mir || t < NEAR)) L += T * direct(p, n);
+    if (T < 0.0006) break;
   }
-  frag = vec4(L < 1e5 ? L : 0.0, 0.0, 0.0, 1.0);
+  frag = u_ch * (L < 1e5 ? L : 0.0);
 }`;
+
+/** A bounding volume hierarchy, flattened depth first with skip links (no stack in the shader). order[i]: the triangle stored i-th. */
+export function bvh(tris, mats) {
+  const n = tris.length / 9;
+  const lo = new Float32Array(n * 3), hi = new Float32Array(n * 3), ce = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+    const a = tris[i * 9 + k], b = tris[i * 9 + 3 + k], c = tris[i * 9 + 6 + k];
+    lo[i * 3 + k] = Math.min(a, b, c); hi[i * 3 + k] = Math.max(a, b, c); ce[i * 3 + k] = (lo[i * 3 + k] + hi[i * 3 + k]) / 2;
+  }
+  const idx = [...Array(n).keys()], nodes = [], order = [];
+  const area = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2]; return x * y + y * z + z * x; };
+  const bounds = (ids) => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const i of ids) for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], lo[i * 3 + k]); b[k] = Math.max(b[k], hi[i * 3 + k]); } return [a, b]; };
+  const build = (ids) => {
+    const me = nodes.length, [a, b] = bounds(ids);
+    nodes.push({ a, b, first: 0, count: 0, skip: 0 });
+    let best = null;
+    if (ids.length > 3) for (let k = 0; k < 3; k++) {
+      // Binned surface-area heuristic.
+      const c0 = Math.min(...ids.map((i) => ce[i * 3 + k])), c1 = Math.max(...ids.map((i) => ce[i * 3 + k]));
+      if (c1 - c0 < 1e-5) continue;
+      for (let s = 1; s < 12; s++) {
+        const cut = c0 + ((c1 - c0) * s) / 12;
+        const l = ids.filter((i) => ce[i * 3 + k] < cut), r = ids.filter((i) => ce[i * 3 + k] >= cut);
+        if (!l.length || !r.length) continue;
+        const cost = area(...bounds(l)) * l.length + area(...bounds(r)) * r.length;
+        if (!best || cost < best.cost) best = { cost, l, r };
+      }
+    }
+    if (best) { build(best.l); build(best.r); } else { nodes[me].first = order.length; nodes[me].count = ids.length; order.push(...ids); }
+    nodes[me].skip = nodes.length;
+  };
+  build(idx);
+  const N = new Float32Array(nodes.length * 8), T = new Float32Array(n * 12);
+  nodes.forEach((x, i) => N.set([...x.a, x.skip, ...x.b, x.count ? x.first * 16 + x.count : 0], i * 8));
+  order.forEach((i, j) => {
+    const v = tris.subarray(i * 9, i * 9 + 9);
+    T.set([v[0], v[1], v[2], mats[i], v[3] - v[0], v[4] - v[1], v[5] - v[2], 0, v[6] - v[0], v[7] - v[1], v[8] - v[2], 0], j * 12);
+  });
+  return { nodes: N, tris: T, count: nodes.length, order };
+}

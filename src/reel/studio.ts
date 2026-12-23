@@ -11,7 +11,8 @@
 import '../ui/ds/ds.css';
 import '../ui/screens/screens.css';
 import './studio.css';
-import { buildPlan, COMBOS, LABEL_TIMING, PALETTE_NAMES, paletteName, snapToBar, styleLine, TOAST_TIMING, type Analysis, type Plan, type StudioState } from '../export/plan-lib.mjs';
+import { PICKABLE as COMBOS } from '../export/pickable';
+import { buildPlan, LABEL_TIMING, PALETTE_NAMES, paletteName, snapToBar, styleLine, TOAST_TIMING, type Analysis, type Plan, type StudioState } from '../export/plan-lib.mjs';
 import { drawStrip as paintStrip, stripPx, stripTime } from '../export/strip';
 import { paletteFromArt } from '../app/album-colours';
 import { decodeWavMono } from '../audio/wav';

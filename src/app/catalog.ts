@@ -147,7 +147,11 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
   },
   ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype (Review 1 version; rebuilt in batch 3).', more: 'Prototype.', suits: '', looks: [] },
   meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype: a real flower field that blooms and empties with the music, waves of wind turning grass to flowers and back.', more: 'Prototype (1.3 batch 2). Photos: Unsplash and Wikimedia Commons (credits in ASSETS.md).', suits: 'ambient, chill, folk, acoustic', looks: [] },
-  monolith: { id: 'monolith', label: 'Monolith', line: 'Prototype: an endless chase through a concrete megastructure where every opening is another shaft, turning on the beat.', more: 'Prototype (1.3 batch 2). Concrete: ambientCG (CC0).', suits: 'techno, cinematic, dark', looks: [] },
+  oculus: {
+    id: 'oculus', label: 'Oculus', line: 'Prototype: stand inside vast concrete rooms while the light comes in, and swells, narrows and floods the water with the music.',
+    more: 'Prototype (1.3). Six rooms over still water: Oculus, Cross, Baths, Atrium, Portals and Stair. Kicks swell the light, snares cut through a slit in the wall, a build closes the opening and a drop throws it wide. Your palette colours only the light. Concrete: ambientCG (CC0).',
+    suits: 'techno, cinematic, ambient, dark', looks: [],
+  },
   aura: {
     id: 'aura', label: 'Aura', line: 'The original rings, particles and glow from sonora 0.1.', more: 'Classic.', suits: 'nostalgia',
     looks: [],
@@ -203,6 +207,10 @@ const PIECES_12: Piece[] = [
   { id: 'echo:visor', style: 'echo', look: 'visor', label: 'Echo · Visor', views: ['flat'], energy: 0.6, media: 'echo-visor' },
   { id: 'echo:mask', style: 'echo', look: 'mask', label: 'Echo · Mask', views: ['flat'], energy: 0.6, media: 'echo-mask' },
 ];
+/** 1.3 pieces, behind the 1.3 flag. */
+const PIECES_13: Piece[] = [
+  { id: 'oculus', style: 'oculus', look: 'oculus', label: 'Oculus', views: ['flat'], energy: 0.4, media: 'oculus' },
+];
 export const PIECES: Piece[] = [
   { id: 'ink:glow', style: 'ink', look: 'glow', label: 'Ink · Glow', views: ['depth', 'flat'], energy: 0.45, media: 'ink-glow' },
   { id: 'ink:marble', style: 'ink', look: 'marble', label: 'Ink · Marble', views: ['depth', 'flat'], energy: 0.35, media: 'ink-marble' },
@@ -217,6 +225,7 @@ export const PIECES: Piece[] = [
   { id: 'voyage:city', style: 'voyage', look: 'city', label: 'Voyage · City', views: ['flat'], energy: 0.5, media: 'voyage-city' },
   { id: 'voyage:ocean', style: 'voyage', look: 'ocean', label: 'Voyage · Ocean', views: ['flat'], energy: 0.45, media: 'voyage-ocean' },
   ...PIECES_12.filter((p) => ART_STYLES.includes(p.style)),
+  ...PIECES_13.filter((p) => ART_STYLES.includes(p.style)),
 ];
 
 export const SHORTCUTS: [string[], string][] = [

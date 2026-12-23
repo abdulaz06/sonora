@@ -728,6 +728,27 @@
     "responsiveness": 0.6
    }
   },
+  "oculus": {
+   "kind": "style",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "1920": "oculus-1920.webp",
+    "640": "oculus-640.webp"
+   },
+   "loop": "oculus.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 52,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
   "pal-echo-0": {
    "kind": "palette",
    "style": "echo",
@@ -1255,6 +1276,186 @@
    "view": "depth",
    "stills": {
     "480": "pal-ink-8-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 8,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-0": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-0-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-1": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-1-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 1,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-2": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-2-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 2,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-3": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-3-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 3,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-4": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-4-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 4,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-5": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-5-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 5,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-6": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-6-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 6,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-7": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-7-480.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 7,
+    "light": "auto",
+    "camera": null,
+    "quality": "medium",
+    "responsiveness": 0.6
+   }
+  },
+  "pal-oculus-8": {
+   "kind": "palette",
+   "style": "oculus",
+   "look": "oculus",
+   "view": null,
+   "stills": {
+    "480": "pal-oculus-8-480.webp"
    },
    "loop": null,
    "loopSeconds": null,

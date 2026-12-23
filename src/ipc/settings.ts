@@ -346,6 +346,8 @@ function migrateStyleId(mode: unknown, strandsVariant: unknown): unknown {
     case 'flow-ink': case 'turing': case 'mosh': return 'ink';
     case 'strands': return strandsVariant === 'wisp' || strandsVariant === 'warp' ? strandsVariant : 'silk';
     case 'fractal': return 'voyage';
+    // 1.3 (never released): Monolith became Oculus.
+    case 'monolith': return 'oculus';
     default: return mode;
   }
 }
@@ -455,7 +457,9 @@ export function mergeWithDefaults(raw: unknown): PersistedSettings {
   const styles: Partial<Record<StyleId, StylePrefs>> = {};
   const rs = (r.styles && typeof r.styles === 'object' ? r.styles : null) as Record<string, unknown> | null;
   for (const id of ids) {
-    const p = rs?.[id];
+    let p = rs?.[id];
+    // Oculus takes over Monolith's colours (not its shots or options: they meant other things).
+    if (id === 'oculus' && !p && rs?.monolith && typeof rs.monolith === 'object') p = { ...rs.monolith, options: undefined, scenes: undefined };
     // v5: before per-style settings, every style shared one set: start each
     // style from it so nobody loses their choices.
     styles[id] = parseStylePrefs(p, { ...stylePrefsOf(out), camera: defaultCameraView(id) }, version);

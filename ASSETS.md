@@ -187,15 +187,20 @@ Unsplash Licence: free to use, modify and include in a product; no attribution
 required (given here anyway); https://unsplash.com/license. Every file stays
 under 5 MB (the largest, `wildflower-g.jpg`, is 4.4 MB); ~49 MB in all.
 
-## Monolith concrete, 1.3 (`src/assets/monolith/`, behind RELEASED_13)
+## Oculus concrete and light, 1.3 (`src/assets/oculus/`, behind RELEASED_13)
 
-ambientCG materials (CC0 1.0), packed at 1024 by `scripts/build-monolith-tex.py`:
+ambientCG materials (CC0 1.0), packed at 1024 by `scripts/build-oculus-tex.py`:
 `-a.jpg` is the colour with its ambient occlusion multiplied in, `-n.png` the
 normal map (R, G) with the roughness in B. Sources (the 2K JPG zips) are kept in
 the git-ignored `local-media/monolith-src/`.
 
 | Files | ambientCG material | Licence |
 |---|---|---|
-| `panels-*` | Concrete 028 (https://ambientcg.com/view?id=Concrete028) | CC0 1.0 |
-| `weathered-*` | Concrete 035 (https://ambientcg.com/view?id=Concrete035) | CC0 1.0 |
-| `ribbed-*` | Concrete 013 (https://ambientcg.com/view?id=Concrete013) | CC0 1.0 |
+| `concrete-*` | Concrete 028 (https://ambientcg.com/view?id=Concrete028) | CC0 1.0 |
+| `stone-*` | Concrete 035 (https://ambientcg.com/view?id=Concrete035) | CC0 1.0 |
+
+`<room>-a.webp`, `<room>-b.webp` and `charts.json` are Sonora's own: the bounce
+light of each of the six rooms, path traced from `src/styles/proto13/oculus-rooms.ts`
+by `scripts/oculus/bake.mjs` and packed by `scripts/oculus/pack.py` (lossless WebP,
+three lights a file, no colour in them). Bake again when a room changes; a unit
+test compares the hash each map carries.

@@ -73,9 +73,11 @@ export const COMBOS = [
   { id: 'echo-trace', style: 'echo', variant: 'trace', depth: false, light: 'light' },
   { id: 'echo-visor', style: 'echo', variant: 'visor', depth: false },
   { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false },
+  // 1.3 (only when asked for: --combos oculus; SONORA_QUERY pins a room)
+  { id: 'oculus', style: 'oculus', variant: 'oculus', depth: false, asked: true },
 ];
 /** The 1.2 combos (palette-matrix --combos new12). */
-export const NEW12 = COMBOS.slice(COMBOS.findIndex((c) => c.id === 'silk-helix-flat')).map((c) => c.id);
+export const NEW12 = COMBOS.slice(COMBOS.findIndex((c) => c.id === 'silk-helix-flat')).filter((c) => !c.asked).map((c) => c.id);
 
 function parseArgs(argv) {
   const o = { name: 'matrix', set: 'presets', hues: 0, drift: 0, base: 0, only: '', combos: '', tracks: '', size: '640x360', frames: '', jobs: 2, metrics: true };
@@ -250,7 +252,7 @@ try {
   for (let j = 0; j < Math.max(1, opts.jobs); j++) {
     const p = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     p.on('pageerror', (e) => console.log('  [page exception]', e.message));
-    await p.goto(`http://localhost:${PORT}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}`);
+    await p.goto(`http://localhost:${PORT}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}${process.env.SONORA_QUERY ? `&${process.env.SONORA_QUERY}` : ''}`);
     await p.waitForFunction(() => window.__sonora?.ready === true, null, { timeout: 60000 });
     pages.push(p);
   }

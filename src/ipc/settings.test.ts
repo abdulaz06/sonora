@@ -46,6 +46,17 @@ describe('settings migration', () => {
     expect(mergeWithDefaults({ settingsVersion: SETTINGS_VERSION }).camera).toEqual({ height: 0.6, tilt: 0.75, curve: 1 });
   });
 
+  it('a saved Monolith (1.3, never released) opens Oculus with its colours, not its options', () => {
+    const s = mergeWithDefaults({
+      settingsVersion: SETTINGS_VERSION, mode: 'monolith', paletteIndex: 1,
+      styles: { monolith: { paletteIndex: 4, options: { palMix: 0.9, camera: 1 } } },
+    });
+    expect(s.mode).toBe('oculus');
+    expect(s.styles.oculus?.paletteIndex).toBe(4);
+    expect(s.styles.oculus?.options ?? {}).toEqual({});
+    expect('monolith' in s.styles).toBe(false);
+  });
+
   it('style options (D102): kept per style, numbers only; absent means the default', () => {
     const s = mergeWithDefaults({
       settingsVersion: SETTINGS_VERSION, mode: 'echo',

@@ -27,4 +27,6 @@ export const COMBOS = [
   { id: 'echo-trace', style: 'echo', variant: 'trace', depth: false, label: 'echo · trace' },
   { id: 'echo-visor', style: 'echo', variant: 'visor', depth: false, label: 'echo · visor' },
   { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false, label: 'echo · mask' },
+  // 1.3 (pickers show only the styles this build has: ART_STYLES)
+  { id: 'oculus', style: 'oculus', variant: 'oculus', depth: false, label: 'oculus' },
 ];

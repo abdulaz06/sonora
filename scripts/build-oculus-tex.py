@@ -1,8 +1,8 @@
-"""Monolith (1.3): packs the concrete materials (ambientCG, CC0) for the app (D120).
+"""Oculus (1.3): packs the concrete materials (ambientCG, CC0) for the app (D121).
 
-    python -I scripts/build-monolith-tex.py [--size 1024]
+    python -I scripts/build-oculus-tex.py [--size 1024]
 
-From local-media/monolith-src/<Material>/<Material>_2K-JPG_*.jpg (git-ignored) writes src/assets/monolith/<name>-a.jpg
+From local-media/monolith-src/<Material>/<Material>_2K-JPG_*.jpg (git-ignored) writes src/assets/oculus/<name>-a.jpg
 (albedo, sRGB, with its ambient occlusion baked in) and <name>-n.png (RGB, linear: R, G the OpenGL normal's x and y,
 B roughness). Credits in ASSETS.md.
 """
@@ -12,11 +12,11 @@ import os
 import numpy as np
 from PIL import Image
 
-MATS = {'panels': 'Concrete028', 'weathered': 'Concrete035', 'ribbed': 'Concrete013'}
+MATS = {'concrete': 'Concrete028', 'stone': 'Concrete035'}
 ap = argparse.ArgumentParser()
 ap.add_argument('--size', type=int, default=1024)
 a = ap.parse_args()
-out = os.path.join('src', 'assets', 'monolith')
+out = os.path.join('src', 'assets', 'oculus')
 os.makedirs(out, exist_ok=True)
 for name, m in MATS.items():
     d = os.path.join('local-media', 'monolith-src', m)

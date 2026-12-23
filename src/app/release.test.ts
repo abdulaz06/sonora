@@ -32,4 +32,8 @@ it.each([
   vi.stubEnv('DEV', dev);
   const { SHOW_13, RELEASED_13 } = await import('./release');
   expect(SHOW_13).toBe(RELEASED_13 || show);
+  // Export and the studio offer a 1.3 style only where 1.3 shows.
+  const { PICKABLE } = await import('../export/pickable');
+  expect(PICKABLE.some((c) => (c.style as string) === 'oculus')).toBe(RELEASED_13 || show);
+  expect(PICKABLE.some((c) => (c.style as string) === 'echo')).toBe(true);
 });

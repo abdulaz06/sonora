@@ -29,7 +29,7 @@ import { SHOW_12, SHOW_13 } from '../app/release';
 
 export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo'
   // 1.3 prototypes (behind SHOW_13, harness and dev only until approved)
-  | 'cosmos' | 'ferro' | 'meadow' | 'monolith';
+  | 'cosmos' | 'ferro' | 'meadow' | 'oculus';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -90,7 +90,7 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
   cosmos: [{ id: 'nebula', label: 'Nebula Web', lightCapable: false }, { id: 'fog', label: 'Nebula Fog', lightCapable: false }, { id: 'horizon', label: 'Horizon', lightCapable: false }],
   ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
   meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
-  monolith: [{ id: 'monolith', label: 'Monolith', lightCapable: false }],
+  oculus: [{ id: 'oculus', label: 'Oculus', lightCapable: false }],
 };
 
 /** A style's own setting, shown as a slider in the settings sheet and the controller (D102). */
@@ -126,9 +126,9 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
     { key: 'spread', label: 'Wave sources', info: 'Where the waves start. All the way down every wave runs out from the one flattened ring; up, more of the beats start their own ring somewhere else in the field, so the waves cross. Drops and breakdowns always come from the ring.',
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['one ring', 'all over'], unit: '%' },
   ],
-  monolith: [
-    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the strip lights along the shafts, the haze and the glow at the end of every shaft, a little of the daylight. All the way down they are natural: cool white strips, cream daylight, grey haze.',
-      min: 0, max: 1, step: 0.05, default: 0.75, ends: ['natural', 'palette'], unit: '%', section: 'colour' },
+  oculus: [
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',
+      min: 0, max: 1, step: 0.05, default: 0.35, ends: ['daylight', 'palette'], unit: '%', section: 'colour' },
   ],
   echo: [
     { key: 'glow', label: 'Glow', info: 'How much light pours off the dancer: its glowing body, the smear it leaves and the bloom. All the way down is crisp lines of light only.',

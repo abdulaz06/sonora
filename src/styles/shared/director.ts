@@ -77,7 +77,9 @@ export class Director {
   auto = true;
 
   constructor(readonly shots: Shot[], private readonly rand: () => number, private readonly pivot: Vec3 = [0, 0, 0],
-    private readonly opts: { blend?: number; heroBlend?: number; pickBlend?: number; reactive?: boolean } = {}) {
+    private readonly opts: { blend?: number; heroBlend?: number; pickBlend?: number; reactive?: boolean;
+      /** A style's own way from one shot to the next (Oculus: closed rooms); from is -1 when it starts from a still picture. */
+      mix?: (a: Cam, b: Cam, k: number, from: number, to: number) => Cam } = {}) {
     this.cur = Math.floor(rand() * shots.length);
     this.tCur = shots[this.cur].start ?? rand() * 20;
     this.hold = this.pickHold(0.5);
@@ -158,7 +160,7 @@ export class Director {
         this.recent.push(this.cur); if (this.recent.length > 6) this.recent.shift();
         this.cur = this.next; this.tCur = this.tNext; this.next = -1; this.from = null; this.held = 0; this.hold = this.pickHold(m.energy);
         cam = b;
-      } else cam = blendCams(cam, b, smoother(this.blend), this.pivot);
+      } else cam = this.opts.mix ? this.opts.mix(cam, b, smoother(this.blend), this.from ? -1 : this.cur, this.next) : blendCams(cam, b, smoother(this.blend), this.pivot);
     }
     this.last = cam;
     // Beat feel: a little roll that alternates per kick, and a lens punch.

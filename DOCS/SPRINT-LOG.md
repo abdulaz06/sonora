@@ -2,7 +2,15 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-24): stopped at Stop 1, the plan** (`verify/oculus-plan/index.html`, local). Waiting for Abdul's go. Nothing of the style is written and Monolith is still there.
+**Now (2026-12-24): stopped at the review (Stop 2). Oculus is built with all six rooms; waiting for Abdul's notes.** Page: `verify/review-1.3-oculus/index.html` (local, real songs)
+
+**Summary:**
+- **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
+- **The picture:** real light, traced ahead of time and stored (2.56 MB), one live sun with soft shadows, beams only where light comes in, water as an exact mirror. Nothing clips in any frame measured.
+- **The music:** a build closes the light to a sliver, the drop throws it open; kicks swell it, snares cut in from a slit in the wall. Every kick is seen in every room.
+- **Everywhere:** menu card, scene strip, Set Mode, controller, Export and studio (9:16), `/live`. Hidden in production (`RELEASED_13`).
+- **Gates:** all pass, table below. Medium costs 1.6 to 1.7 ms at 1080p (limit 2.0) and 2.0 to 2.2 ms at 2560x1600 (limit 2.5); High 2.3 to 3.5 ms and 3.4 to 5.4 ms; Low 1.2 to 1.4 ms and 1.4 to 1.7 ms.
+- **Open:** camera pace (holds of 10 to 28 s), Atrium is the softest room, Medium draws at most a 1080p-sized picture, Export can't pin one room (needs a change to Export; Cosmos would gain too).
 
 ### Why Monolith missed, and what that rules out
 - **1 (D115), a canyon of plain cubes:** no scale, no light source, flat fog. **2 (D119), a falling shaft of kitbashed parts:** endless detail and no place; you were nowhere. **3 (D120), a lattice of shafts:** the same hole at every scale, no floor, no up, light from strips. Each was a structure you flew through; none was a room you stood in.
@@ -23,17 +31,61 @@
 - Known at the plan: shadows in the Atrium, Cross and Stair stills are dark grey, not black (6–11% of the frame black, Oculus 29%, Baths 39%, Portals 51%); the build aims for a third of the frame or more in calm parts. The spike's bloom eats the corners of Stair's door
 - [x] Plan page (`node scripts/oculus/plan-page.mjs`), decision D121, committed, pushed, stop
 
-### Build (after the go)
-- [ ] Light maps: charts, offline bake (sky; sun bounce at several sun positions; the secondary cut), denoise, pack; sizes and licences in ASSETS.md
-- [ ] Style `oculus`: rooms, sun, beams, water, finish; three quality tiers
-- [ ] Shots on the director (grounded, never through walls), scenes API, thumbnails, Auto between rooms
-- [ ] Music: calm, build, kick (30–50 ms ramp), snare through the flash guard, bass swell, drop; rings at most one every 1.5 s and 3 alive, sized against the song
-- [ ] Palette strength, palettes, album colours, custom hue: light only
-- [ ] Monolith deleted; a saved Monolith opens Oculus
-- [ ] Catalog, (i) card, media, Set Mode tags, controller, Export, 9:16, /live
-- [ ] Self-critique loop (two songs, both formats, the nine-point list), polish pass
-- [ ] Gates: sync, flicker (dense-128 at Punchy), motion, dt sweep, colour, cost and compile time
-- [ ] Review page (`verify/review-1.3-oculus/`), summary here, commit, push, stop
+### Build (after the go, 2026-12-24: "Yes. Go.", all six rooms; D122)
+- [x] Light maps: `node scripts/oculus/bake.mjs --spp 1300 --rays 900000 --out verify/oculus-build/final` (about 2 min a room on this GPU), then `scripts/oculus/pack.py --in …`. Sky, slit and the sun at four places; 2.56 MB for all six rooms, in `src/assets/oculus/`. The unit test fails if a room changes without a new bake. **Don't edit `oculus-rooms.ts` or the tracer while a bake runs** (the page reloads and the bake is lost)
+- [x] Style `oculus` (`src/styles/proto13/oculus*.ts`): rooms, sun, slit, beams, water, finish; three quality tiers
+- [x] 23 shots on the director at eye height, wide and tall; walks where the way is clear, darkness otherwise (`scripts/oculus/clear.mjs`: never under 0.54 m from a wall); scenes API, live thumbnails, Auto between rooms
+- [x] Music: calm, build (shut in 2 s, held until the drop), kick (40 ms up), snare through the slit and the flash guard, bass swell, drop; rings at least 1.6 s apart (up to 4.6 s in busy or quiet music), at most three alive
+- [x] Palette strength (default 35%); palettes, album colours, custom hue: light only
+- [x] Monolith deleted; a saved Monolith opens Oculus (test in `settings.test.ts`)
+- [x] Catalog, (i) card, media, Set Mode piece and controller entry, 9:16
+- [x] Self-critique (`scripts/oculus/critique.mjs`: two songs, both formats, one second at each of five moments), polish below
+- [x] Gates below
+- [x] Review page: `scripts/review-13o.sh`, `scripts/gates-13o.sh`, then `node scripts/review-13o.mjs` → `verify/review-1.3-oculus/index.html` (local)
+
+### Critique and polish
+The words room by room are in `scripts/review-13o-notes.mjs` (the review page shows them with the numbers). What changed because of it:
+- **Sparkle:** pores on walls facing away from the light lit up (worst in Baths). A fault in how relief met bounced light, fixed for all rooms.
+- **The drop revealed nothing:** the build detector lets go a second or two before most drops, so the slab was already opening. It now holds shut for 2.6 s after a build ends.
+- **Too dark to read in calm and build** once that worked: a slow eye adaptation opens the exposure by up to 0.42 stops when the room is shut, and closes it again over a second after a drop.
+- **Kicks lost in busy bars** (Oculus 78%, Cross 83% seen): bass hits between the kicks kept the light up. Hits are now weighed against the strongest recent one and clear faster: 100% in all six.
+- **Cameras through walls:** the shared orbit blend is wrong for a closed room; walks and darkness instead.
+- **Thin bright lines at joints in Atrium**, dotted soft shadow edges at High, dotted caustics on ceilings: fixed (D122).
+- **Atrium too grey, Stair milky on "Climbing", Portals too bright on a drop:** less haze, a harder toe, a weaker sun.
+- **Low was barely lighter than Medium:** it now draws at three quarters of the size.
+- **Medium was over budget** once the edges were soft (Stair 2.4 ms at 1080p, 3.0 at 2560x1600): a depth-only shader with nothing to discard, the concrete's mean read once instead of three times a pixel, four looks instead of nine when the beams are scaled up, a smaller shadow map and a cap at 1080p's pixel count. No visible change at 1080p.
+- **Saw teeth on Portals' light edge in calm parts** (found in the live app): the shadow map now lies along the opening's own edges (D122).
+- **Silence was nearly black** in the live app: the room now dims to 60%.
+- **The big drop shot cut the top off the opening:** a slightly wider lens; the whole circle is in frame, wide and tall.
+- **Export and the studio had no 1.3 style:** Oculus is in their list wherever 1.3 shows.
+
+### Gates
+`scripts/gates-13o.sh` (three rooms at a time; `cost` alone). Logs in `verify/gates-1.3/oculus/`.
+
+| Room | Kicks seen, median rise | Lag | Flicker swings (≤ 2.5/s) | One-frame step (≤ 0.12) | Blown out | 60 / 120 / 165 fps |
+|---|---|---|---|---|---|---|
+| Oculus | 100%, 20.9% | 63 ms | 0.42 | 0.034 | 0.0% | pass |
+| Cross | 100%, 24.7% | 62 ms | 0.42 | 0.039 | 0.0% | pass |
+| Baths | 100%, 24.6% | 54 ms | 0.33 | 0.020 | 0.0% | pass |
+| Atrium | 100%, 28.7% | 63 ms | 0.50 | 0.039 | 0.0% | pass |
+| Portals | 100%, 18.5% | 64 ms | 0.17 | 0.033 | 0.0% | pass |
+| Stair | 100%, 24.6% | 62 ms | 0.33 | 0.039 | 0.0% | pass |
+
+- Colour: 54 palette runs, 30 with album-style palettes, 36 with custom hues, all pass the flicker limits.
+
+A frame of the whole app on this PC, ms (median of three):
+
+| Room | Low 1080p | Medium 1080p (≤ 2.0) | High 1080p (≤ ~6) | Low 2560x1600 | Medium 2560x1600 (≤ 2.5) | High 2560x1600 |
+|---|---|---|---|---|---|---|
+| Oculus | 1.41 | 1.61 | 2.34 | 1.42 | 2.00 | 3.38 |
+| Cross | 1.21 | 1.67 | 3.35 | 1.44 | 2.04 | 5.42 |
+| Baths | 1.19 | 1.63 | 3.05 | 1.43 | 2.04 | 4.57 |
+| Atrium | 1.17 | 1.68 | 2.98 | 1.60 | 2.05 | 4.18 |
+| Portals | 1.35 | 1.72 | 3.48 | 1.47 | 2.14 | 5.29 |
+| Stair | 1.21 | 1.69 | 3.02 | 1.69 | 2.21 | 4.52 |
+
+- First frame after choosing the style (shaders compiled and linked, fresh browser): 87 ms.
+- Code: types clean, 103 unit tests, DSP parity, site check, camera clearance (never under 0.54 m), smoke 14/14. By hand: menu card, scene strip, `/live`, and a 9:16 export through the app's own export code.
 
 # 1.3: Echo moves + styles
 

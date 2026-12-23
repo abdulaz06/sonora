@@ -12,6 +12,7 @@
 //   sizes       still widths shipped (default [1920, 640]: the 1080p master itself, and a small one)
 //   quality     engine quality (default high)
 //   resp        responsiveness (default 0.6)
+//   query       extra page query (e.g. a room and shot of Oculus)
 
 const H = 'house-124';
 const T = 'halftime-140';
@@ -54,6 +55,8 @@ export const PLAN = [
   { name: 'silk-helix-depth', kind: 'look', style: 'silk', look: 'helix', depth: true, track: H, candidates: [44, 56, 62, 70], pick: 56, loop: 0 },
   ...[['glass', 'bubbles', 51], ['glass', 'fins', 44], ['glass', 'slats', 56], ['glass', 'chrome', 51], ['echo', 'glow', 62], ['echo', 'trace', 53], ['echo', 'visor', 30], ['echo', 'mask', 62]].map(([s, l, t]) => (
     { name: `${s}-${l}`, kind: 'look', style: s, look: l, track: H, candidates: [30, 44, 51, 53, 56, 62, 70, 86], pick: t, loop: 0 })),
+  // ── 1.3: Oculus (daylight and a little palette; `query` picks the room) ──
+  style('oculus', { style: 'oculus', look: 'oculus', track: H, candidates: [30, 44, 50.5, 52, 54, 58, 64, 72], pick: 52, loop: 3, query: 'oculusRoom=oculus&camShot=edge' }),
   // Filter (i) card pictures: the same frame with each filter.
   ...[['none', ''], ['glyph', 'glyph'], ['reeded', 'reeded']].map(([n, f]) => (
     { name: `explain-filter-${n}`, kind: 'explain', style: 'ink', look: 'glow', depth: true, track: H, candidates: [54], pick: 54, loop: 0, ...(f ? { filter: f } : {}) })),
@@ -79,6 +82,9 @@ export const PLAN = [
     look: { ink: 'glow', silk: 'silk', wisp: 'ground', warp: 'warp', voyage: 'void', glass: 'bubbles', echo: 'glow' }[s],
     depth: s === 'ink', track: H, candidates: [54], pick: 54, loop: 0, sizes: [480], palette: i, quality: 'medium', warmup: 8,
   }))),
+  ...Array.from({ length: 9 }, (_, i) => ({
+    name: `pal-oculus-${i}`, kind: 'palette', style: 'oculus', look: 'oculus', track: H, candidates: [54], pick: 54, loop: 0, sizes: [480], palette: i, quality: 'medium', warmup: 8, query: 'oculusRoom=oculus&camShot=edge',
+  })),
 ];
 
 /** Defaults applied to every entry. */
