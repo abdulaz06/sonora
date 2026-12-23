@@ -1,8 +1,45 @@
+# 1.3: Oculus
+
+> Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
+
+**Now (2026-12-24): stopped at Stop 1, the plan** (`verify/oculus-plan/index.html`, local). Waiting for Abdul's go. Nothing of the style is written and Monolith is still there.
+
+### Why Monolith missed, and what that rules out
+- **1 (D115), a canyon of plain cubes:** no scale, no light source, flat fog. **2 (D119), a falling shaft of kitbashed parts:** endless detail and no place; you were nowhere. **3 (D120), a lattice of shafts:** the same hole at every scale, no floor, no up, light from strips. Each was a structure you flew through; none was a room you stood in.
+- So: a closed room, a floor, a horizon at eye height, one opening, one light. Nothing endless, nothing floating.
+
+### The plan (Stop 1)
+- **Concept:** six rooms, each one idea of light. You stand in them. Everything is walls, steps, doors and water; 88 steps, 2.35 m doors and 0.17 m risers give the size away.
+- **Rooms:** Oculus (a drum, a stepped dome, one round opening; the hero), Cross (an end wall of four slabs that don't touch), Baths (stone blocks in water, a blade of light down each), Atrium (a long terraced hall; one roof cut whose light the water throws up a sheer wall), and two of my own: Portals (five half-round arches in water that makes them full circles; the first stays black) and Stair (88 steps up to one tall door of light). All six pass the one-second test at 160 px and in 9:16.
+- **Geometry:** closed meshes built from boxes, turned profiles, arches and stairs (`scripts/oculus/geometry.mjs`), rasterised with 4x multisampling. Not ray-marched: marching a room, its reflection, its shadows and its haze is four marches a pixel, and Monolith's one march already cost 2.4 ms at Medium.
+- **Bounce light:** traced ahead of time and stored as one number a point (sky and bounces apart, and the sun's bounce for a few sun positions, blended as it moves). The rooms are grey, so the light's colour stays live and can't stain the concrete. The spike bakes a value per vertex and is blotchy; the style gets light maps (traced offline, denoised, a few hundred KB a room).
+- **Sun:** live, one shadow map a frame, edges as soft as a real sun makes them. The secondary cut is a second, small light through its own opening.
+- **Haze:** each opening's beam is a prism along the sun, so its span on a ray is exact; a few shadow taps inside it cut out what stands in its way. Outside a beam nothing is added.
+- **Water:** the room drawn again from below at the same view (exact reflections, beams too), Fresnel, a millimetre of ripple; caustics from the same ripples, only where the mirrored sun leaves a lit part of the pool. All six rooms have it; none needs the wet-concrete fallback so far.
+- **Finish:** the style's own film curve (toe, tight shoulder), written display-referred with the app's tonemap off: the app's ACES curve takes display-referred light and crushed the shadows. View-camera lens (shift, not tilt), so verticals stay vertical.
+- **Stays from Monolith:** the scanned concrete and `build-monolith-tex.py` (renamed), Palette strength, scenes and thumbnails, the director, the ANGLE shader rules. **Goes:** the lattice, march, rails, strips, fog, motion blur, and the style with its scripts.
+- [x] Blockouts: `node scripts/oculus/blockout.mjs` (path traced: grey concrete, real light), graded by `scripts/oculus/develop.py`
+- [x] Real-time spike of all six rooms (`node scripts/oculus/spike/run.mjs --shots --cost`): the technique matches the blockouts. Cost on this PC with the app's bloom and grain (lean mesh, depth first, a stand-in light map): High 1.8–2.5 ms at 1080p, 2.9–3.6 at 2560x1600; Medium 1.1–1.4 / 1.7–2.1; Low 0.7–0.8 / 0.9–1.2; Stair is the dearest. Shaders compile in under 1 s. Not in it: the music analysis, the snare's second light, moving slabs
+- Known at the plan: shadows in the Atrium, Cross and Stair stills are dark grey, not black (6–11% of the frame black, Oculus 29%, Baths 39%, Portals 51%); the build aims for a third of the frame or more in calm parts. The spike's bloom eats the corners of Stair's door
+- [x] Plan page (`node scripts/oculus/plan-page.mjs`), decision D121, committed, pushed, stop
+
+### Build (after the go)
+- [ ] Light maps: charts, offline bake (sky; sun bounce at several sun positions; the secondary cut), denoise, pack; sizes and licences in ASSETS.md
+- [ ] Style `oculus`: rooms, sun, beams, water, finish; three quality tiers
+- [ ] Shots on the director (grounded, never through walls), scenes API, thumbnails, Auto between rooms
+- [ ] Music: calm, build, kick (30–50 ms ramp), snare through the flash guard, bass swell, drop; rings at most one every 1.5 s and 3 alive, sized against the song
+- [ ] Palette strength, palettes, album colours, custom hue: light only
+- [ ] Monolith deleted; a saved Monolith opens Oculus
+- [ ] Catalog, (i) card, media, Set Mode tags, controller, Export, 9:16, /live
+- [ ] Self-critique loop (two songs, both formats, the nine-point list), polish pass
+- [ ] Gates: sync, flicker (dense-128 at Punchy), motion, dt sweep, colour, cost and compile time
+- [ ] Review page (`verify/review-1.3-oculus/`), summary here, commit, push, stop
+
 # 1.3: Echo moves + styles
 
 > Resume rule: read this section and `git log styles-1.3`, continue from the first unchecked item. Branch `styles-1.3` (push freely; nothing to `main` before sign-off, then behind `RELEASED_13`). Hard rule above everything: no commit, tag, release note, PR or code comment carries a `Co-Authored-By` trailer, a session line, "Generated with…" or any mention of the assistant; `git log -1 --format=%B` after every commit, `git log --format=%B origin/styles-1.3..HEAD` before every push. Never commit songs, renders, Mixamo files or anything derived from them, or files over ~5 MB. Fresh clone: `git config core.hooksPath .githooks`; Python tools run in `~/.venvs/sonora` (Pillow, numpy, scipy) with `PYTHONIOENCODING=utf-8`.
 
-**Now (2026-12-12): stopped for the Batch 2 review** (`verify/review-1.3e/index.html`, local): Monolith rebuilt as a megastructure descent, Meadow rebuilt as a real photo that breathes (D119). Round 3 approved and the `PRIVATE_ASSETS_TOKEN` secret set (2026-12-12).
+**Now (2026-12-24): Batch 2 round 2 built and reviewed; Monolith makes way for Oculus** (section above). Batch 3 (Ferro, Fibre, quality presets) waits. Round 3 approved and the `PRIVATE_ASSETS_TOKEN` secret set (2026-12-12).
 
 **Summary (at the Review 1 stop, 2026-12-09):**
 - **Stopped for Review 1:** `verify/review-1.3a/index.html` (local: real-song clips; regenerate with `node scripts/review-13a.mjs` after the renders). Waiting on a yes / no per prototype and Echo notes.
@@ -61,7 +98,8 @@
 - [x] Shortlist photos and concrete textures; Abdul OKs downloads (three Unsplash fields; ambientCG Concrete 028 / 035 / 013)
 - [x] Meadow: grass plate + flower layer, bloom / shrink and patch flips with the music; new places; camera and wave choices (D120: Buttercups, Yellow hillside, Wildflowers, Poppies; Camera move and Wave sources sliders)
 - [x] Monolith: shaft lattice, turning chase, concrete + palette light (D120: ray-marched Menger lattice, beat-locked rails, four rides; ANGLE / fxc fix for the march)
-- [ ] Round 2 review page (`scripts/review-13f.sh` + `.mjs`), gates (`scripts/gates-13f.sh`), commit, push, stop
+- [x] Round 2 review page (`scripts/review-13f.sh` + `.mjs`), gates (`scripts/gates-13f.sh`), commit, push, stop
+- Outcome (2026-12-24): Monolith dropped, Oculus replaces it (section above); Meadow left as it is for now
 - [x] Scenes icon: a picture in front of another (the camera read as Record)
 
 ### Setup
