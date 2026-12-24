@@ -78,6 +78,8 @@ export class Director {
 
   constructor(readonly shots: Shot[], private readonly rand: () => number, private readonly pivot: Vec3 = [0, 0, 0],
     private readonly opts: { blend?: number; heroBlend?: number; pickBlend?: number; reactive?: boolean;
+      /** Shares of the lens punch on a kick, of the surge on a drop, and of the roll that goes with it (default 1 each). */
+      punch?: number; surge?: number; dropRoll?: number;
       /** A style's own way from one shot to the next (Oculus: closed rooms); from is -1 when it starts from a still picture. */
       mix?: (a: Cam, b: Cam, k: number, from: number, to: number) => Cam } = {}) {
     this.cur = Math.floor(rand() * shots.length);
@@ -167,14 +169,14 @@ export class Director {
     if (m.kick > 0.6) this.punch = Math.max(this.punch, m.kick);
     this.punch *= Math.exp(-dt / 0.18);
     this.roll += (0 - this.roll) * (1 - Math.exp(-dt / 0.4));
-    let eye = cam.eye, fov = cam.fov * (1 + 0.035 * this.punch), roll = cam.roll + this.roll;
+    let eye = cam.eye, fov = cam.fov * (1 + 0.035 * this.punch * (this.opts.punch ?? 1)), roll = cam.roll + this.roll;
     if (reactive) {
       // A build pulls the camera slowly in (tension); the drop releases it: a surge forward with a wide-angle rush and
       // a partial roll, springing back.
-      const k = 0.12 * this.push.x + 0.1 * this.surge.x;
+      const sg = this.surge.x * (this.opts.surge ?? 1), k = 0.12 * this.push.x + 0.1 * sg;
       eye = [eye[0] + (cam.target[0] - eye[0]) * k, eye[1] + (cam.target[1] - eye[1]) * k, eye[2] + (cam.target[2] - eye[2]) * k];
-      fov *= 1 - 0.05 * this.push.x + 0.16 * Math.max(0, this.surge.x) + 0.04 * m.calm;
-      roll += 0.16 * this.surge.x * this.dropRoll;
+      fov *= 1 - 0.05 * this.push.x + 0.16 * Math.max(0, sg) + 0.04 * m.calm;
+      roll += 0.16 * this.surge.x * this.dropRoll * (this.opts.dropRoll ?? 1);
     }
     return { eye, target: cam.target, roll, fov, fx: cam.fx ?? 0 };
   }

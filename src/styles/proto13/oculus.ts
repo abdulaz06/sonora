@@ -7,12 +7,19 @@
  *   real        plain geometry with multisampled edges; the light's bounces baked by a path tracer (one number a
  *               point: colour and brightness stay live); the sun and the slit with shadow maps; the water a second
  *               picture of the room, mirrored; the beams exact prisms of the openings, so haze exists nowhere else
- *   calm        the slabs over the openings nearly shut: darkness that breathes, water like glass
- *   build       the opening narrows, the light turns lower and faster, the camera leans in
- *   drop        the opening slides wide open and the light floods the water; the camera surges and settles
- *   kicks       the light swells (over about 40 ms, never in one frame);  snares: light through the slit
- *   bass        the water's slow swell and the light's breathing
- *   rings       only a strong hit makes one, at most one every second and a half (rarer in busy music), three alive
+ * Each sound has its own job, and none of them is the camera's (D123):
+ *   kick        a wave runs out over the water, and a pulse of light through the room: arch to arch, blade to blade, up the
+ *               stair, round the drum's niches. The room as a whole swells only a little
+ *   snare       the light of the slit, drawn across the room in one stroke
+ *   hats        a patter of drops on the water
+ *   bass        the water stands in a pattern and trembles; the slabs breathe
+ *   melody      the beam sways and widens with it, and the water's light climbs the walls
+ *   soft notes  (where there are no drums) a single drip through the beam, its ring, a slow pulse of light
+ *   a big hit   the slabs slide a hand's width wider and settle
+ *   build       the opening narrows, the light turns low, the slit fills from its foot, the water trembles more and more
+ *   drop        the slabs open wide, a great wave, and rain in the beams that thins over eight seconds
+ * In one room only: Cross's arms and Baths' blades each follow their own part of the music; Portals opens arch after arch
+ * at a drop; in Oculus light falls down the shaft and the niches light in turn; on the Stair water runs down the steps; in the Atrium the waves climb the wall.
  * Scenes: the rooms. Auto moves on with the music, through darkness; each room has its own director and shots.
  */
 import { createRng, type Vec3 } from '../../engine/math';
@@ -22,8 +29,10 @@ import type { SceneControl, StyleContext, StyleDeps, VisualStyle } from '../visu
 import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { createTarget, deleteTarget, makeProgram, setUniforms, type Program, type Target, type UniformValue } from '../shared/gl';
 import { Drive } from './drive';
-import { BRIGHT_F, DEPTH_F, SOLID_F, DOWN_F, FULL, GRADE_F, GROUPS, MAXP, MESH_F, MESH_V, NET_F, RINGS, RIP_F, SHAFT_F, SKY_F, SKY_V, UP_F, WATER_F } from './oculus-glsl';
+import { BRIGHT_F, DEPTH_F, SOLID_F, DOWN_F, FULL, GRADE_F, GROUPS, MAXP, MESH_F, MESH_V, NET_F, RAIN_F, RAIN_V, RIP_F, RUN, SHAFT_F, SKY_F, SKY_V, UP_F, WATER_F } from './oculus-glsl';
 import { buildMesh, readCharts, STRIDE, type Charts } from './oculus-mesh';
+import { Melody } from './oculus-music';
+import { createWater, type Water } from './oculus-water';
 import { castRay, ROOM_IDS, ROOM_LABELS, ROOMS, triangles, type Portal, type Room } from './oculus-rooms';
 import { shotCam, walk } from './oculus-shots';
 import CHARTS from '../../assets/oculus/charts.json';
@@ -31,13 +40,15 @@ import CHARTS from '../../assets/oculus/charts.json';
 const FILES = import.meta.glob('../../assets/oculus/*.{jpg,png,webp}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const file = (n: string): string => FILES[`../../assets/oculus/${n}`] ?? '';
 
-/** Real work per quality: the size it is drawn at (a share of the screen's, and at most so many million pixels), edge samples, mirror size, shadow map, soft-shadow taps, beam size (1/n) and steps. */
-const Q: Record<QualityParams['level'], { px: number; max: number; ms: number; ref: number; sm: number; taps: number; sh: number; steps: number; levels: number }> = {
-  high: { px: 1, max: 99, ms: 4, ref: 1, sm: 3072, taps: 32, sh: 2, steps: 10, levels: 6 },
-  medium: { px: 1, max: 2.08, ms: 4, ref: 0.5, sm: 1024, taps: 6, sh: 3, steps: 5, levels: 5 },
-  low: { px: 0.75, max: 2, ms: 2, ref: 0.5, sm: 1024, taps: 4, sh: 3, steps: 3, levels: 4 },
+/** Real work per quality: the size it is drawn at (a share of the screen's, and at most so many million pixels), edge samples, mirror size, shadow map, soft-shadow taps, beam size (1/n) and steps, the water's grid (m), raindrops. */
+const Q: Record<QualityParams['level'], { px: number; max: number; ms: number; ref: number; sm: number; taps: number; sh: number; steps: number; levels: number; cell: number; rain: number }> = {
+  high: { px: 1, max: 99, ms: 4, ref: 1, sm: 3072, taps: 32, sh: 2, steps: 10, levels: 6, cell: 0.1, rain: 5200 },
+  medium: { px: 1, max: 2.08, ms: 4, ref: 0.5, sm: 1024, taps: 6, sh: 3, steps: 5, levels: 5, cell: 0.12, rain: 2600 },
+  low: { px: 0.75, max: 2, ms: 2, ref: 0.5, sm: 1024, taps: 4, sh: 3, steps: 3, levels: 4, cell: 0.15, rain: 1300 },
 };
 const NEAR = 0.1, FARZ = 260;
+/** Where a drip starts to catch the light (m), and how bright falling water is. */
+const DRIP = 5, RAINLIGHT = 15;
 /** Daylight: sun, sky, and the slit's (linear, luminance 1). */
 const DAY = { sun: [1.1, 0.99, 0.80], sky: [0.76, 1.03, 1.32], cut: [1.22, 0.97, 0.62] } as const;
 
@@ -62,9 +73,13 @@ function lightOf(c: readonly number[]): Vec3 {
   return mul(o, 1 / Y(o) ** 0.75);
 }
 
-interface RoomGL { r: Room; vao: WebGLVertexArrayObject; buf: WebGLBuffer[]; seen: number; all: number; lA: WebGLTexture; lB: WebGLTexture; ch: Charts; csm: WebGLTexture | null; cutVP: Float32Array; land: Vec3[]; lo: Vec3; hi: Vec3; dir: Director; visits: number }
+interface RoomGL { r: Room; vao: WebGLVertexArrayObject; buf: WebGLBuffer[]; seen: number; all: number; lA: WebGLTexture; lB: WebGLTexture; ch: Charts; csm: WebGLTexture | null; cutVP: Float32Array; land: Vec3[]; /** Points of the water the sun reaches, for each place on its path. */ lit: [number, number][][]; lo: Vec3; hi: Vec3; dir: Director; visits: number }
 interface Heavy { water: Program; mesh: Program; shaft: Program }
-interface Light { open: number; s: number; sun: number; sky: number; cut: number; swell: number; dim: number; /** How used to the dark the eye is: 1 opens the exposure by 0.42 stops. */ eye: number; rings: Float32Array; time: number }
+interface Light { open: number; s: number; sun: number; sky: number; cut: number; swell: number; dim: number; /** How used to the dark the eye is: 1 opens the exposure by 0.42 stops. */ eye: number; time: number;
+  /** The slabs' own places; the light's strength along the openings (RUN texels: as it lands, as it bounces, the niches' lights). */ v: number[]; run: Float32Array;
+  /** The slit's stroke: how far, which way, how quickly it fades behind; and what that leaves of it in all. */ stroke: Vec3; strokeM: number;
+  /** The net of light the ripples throw: its clock, how sharp, how high up the walls. */ net: number; sharp: number; climb: number;
+  wat: { tex: WebGLTexture; box: number[] }; flow: Vec3; rain: number; rainT: number; drips: Float32Array; drip: number }
 interface Frame { /** The picture's size, and the size it is drawn at. */ W: number; H: number; w: number; h: number; q: QualityParams['level']; ms: WebGLFramebuffer; rb: WebGLRenderbuffer[]; col: WebGLTexture; dep: WebGLTexture; fb: WebGLFramebuffer; rcol: WebGLTexture; rdep: WebGLTexture; rfb: WebGLFramebuffer; rw: number; rh: number; sh: Target; glow: Target[] }
 
 /** The part of the screen (0 to 1: left, bottom, right, top) the pool can show in, with a margin. */
@@ -85,7 +100,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   // ── Programs (the heavy ones per quality) ──
   const P = {
     depth: makeProgram(gl, MESH_V, DEPTH_F), solid: makeProgram(gl, MESH_V, SOLID_F), sky: makeProgram(gl, SKY_V, SKY_F), net: makeProgram(gl, FULL, NET_F),
-    bright: makeProgram(gl, FULL, BRIGHT_F), down: makeProgram(gl, FULL, DOWN_F), up: makeProgram(gl, FULL, UP_F), grade: makeProgram(gl, FULL, GRADE_F),
+    bright: makeProgram(gl, FULL, BRIGHT_F), down: makeProgram(gl, FULL, DOWN_F), up: makeProgram(gl, FULL, UP_F), grade: makeProgram(gl, FULL, GRADE_F), rain: makeProgram(gl, RAIN_V, RAIN_F),
   };
   const perQ = new Map<string, Heavy>();
   const forQ = (l: QualityParams['level']): Heavy => {
@@ -95,6 +110,9 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   };
   const none = gl.createVertexArray()!;
   const tri = (): void => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+
+  const waters = createWater(gl, tri);
+  let water: Water | null = null, waterOf = '';
 
   // ── Textures ──
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -128,6 +146,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f);
     const [r, g, b] = [...px].map((v) => ((v / 255 + 0.055) / 1.055) ** 2.4); return px[1] ? 0.2126 * r + 0.7152 * g + 0.0722 * b : 0.14;
   };
+  const runT = texOf(gl.RGBA16F, RUN, 1, gl.RGBA, gl.FLOAT, gl.LINEAR);
   // The ripples' lens pattern (redrawn every frame) and the fine ripple's slopes (once).
   const net = texOf(gl.RGBA8, 512, 512, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR), netFb = fbOf(net, null), rip = texOf(gl.RGBA16F, 512, 512, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
   {
@@ -168,8 +187,12 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     // Where the sun lands, for each place on its path (the mean over the openings).
     const t = triangles(r).tris, ports = r.at(1).portals;
     const land = r.path.map((s): Vec3 => { let o: Vec3 = [0, 0, 0]; for (const p of ports) { const d = mul(s, -1), q: Vec3 = [p.c[0] - s[0] * 0.05, p.c[1] - s[1] * 0.05, p.c[2] - s[2] * 0.05], k = castRay(t, q, d); o = mixV(o, [q[0] + d[0] * k, q[1] + d[1] * k, q[2] + d[2] * k], 1 / (ports.indexOf(p) + 1)); } return o; });
-    rooms[i] = { r, vao, buf: [vb, ib], seen: m.seen, all: m.index.length, lA, lB, ch, csm: null, cutVP: new Float32Array(16), land, lo, hi, visits: 0,
-      dir: new Director(asShots(r), createRng(deps.seed ^ (0x51d3 * (i + 1))), [0, 0, 0], { blend: 6, reactive: true, mix: (a, b, k, from, to) => {
+    const lit = r.path.map((s) => { const o: [number, number][] = []; for (const p of ports) for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) {
+      const u = (a + 0.5) / 3 - 1, v = (b + 0.5) / 3 - 1; if (p.disc && u * u + v * v > 1) continue;
+      const q = [0, 1, 2].map((j) => p.c[j] + p.u[j] * u + p.v[j] * v - s[j] * 0.05) as Vec3, d = mul(s, -1), k = castRay(t, q, d), y = q[1] + d[1] * k; if (Math.abs(y) < 0.03 && k < 300) o.push([q[0] + d[0] * k, q[2] + d[2] * k]);
+    } return o; });
+    rooms[i] = { r, vao, buf: [vb, ib], seen: m.seen, all: m.index.length, lA, lB, ch, csm: null, cutVP: new Float32Array(16), land, lit, lo, hi, visits: 0,
+      dir: new Director(asShots(r), createRng(deps.seed ^ (0x51d3 * (i + 1))), [0, 0, 0], { blend: 6, reactive: true, punch: 0, surge: 0.6, dropRoll: 0, mix: (a, b, k, from, to) => {
         // A straight walk if the room is clear that way; if not, the light goes down and comes up on the other shot.
         // (No further than a few steps: running through a room would make it small.)
         const n = from < 0 ? '' : [r.shots[from].name, r.shots[to].name].sort().join('-'), far = Math.hypot(a.eye[0] - b.eye[0], a.eye[2] - b.eye[2]);
@@ -213,8 +236,8 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const depthOf = (g: RoomGL, to: Vec3): number => [0, 1, 2].reduce((a, k) => a + Math.min(g.lo[k] * to[k], g.hi[k] * to[k]), 0) - 1;
   let smT: WebGLTexture | null = null, smFb: WebGLFramebuffer | null = null, smSize = 0;
   const CSM = 1024;
-  const moves = (g: RoomGL, open: number): { m: Float32Array; p: Portal[]; frac: number } => {
-    const a = g.r.at(open), m = new Float32Array(GROUPS * 3); a.moves.forEach((x, i) => m.set(x, i * 3));
+  const moves = (g: RoomGL, open: number, v?: number[]): { m: Float32Array; p: Portal[]; frac: number } => {
+    const a = g.r.at(open, v), m = new Float32Array(GROUPS * 3); a.moves.forEach((x, i) => m.set(x, i * 3));
     return { m, p: a.portals, frac: a.frac };
   };
   function drawRoom(g: RoomGL, all: boolean): void { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, all ? g.all : g.seen, gl.UNSIGNED_INT, 0); }
@@ -255,13 +278,14 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     const q = Q[f.q], pq = forQ(f.q), r = g.r;
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST);
     // The ripples' net, moving.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, netFb); gl.viewport(0, 0, 512, 512); gl.useProgram(P.net.prog); setUniforms(gl, P.net, { u_time: L.time, u_zero: 0 }); tri();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, netFb); gl.viewport(0, 0, 512, 512); gl.useProgram(P.net.prog); setUniforms(gl, P.net, { u_time: L.net, u_amp: L.sharp, u_zero: 0 }); tri();
+    gl.bindTexture(gl.TEXTURE_2D, runT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RUN, 1, gl.RGBA, gl.FLOAT, L.run);
     gl.bindTexture(gl.TEXTURE_2D, net); gl.generateMipmap(gl.TEXTURE_2D);
 
     // Light: where the sun is on its path (and how much each baked place counts), what the slabs leave open.
     const x = sat(L.s) * 3, i0 = Math.min(2, Math.floor(x)), fr = x - i0, sun = nz(mixV(r.path[i0], r.path[i0 + 1], fr)), wk = [0, 1, 2, 3].map((k) => (k === i0 ? 1 - fr : k === i0 + 1 ? fr : 0)), land = mixV(g.land[i0], g.land[i0 + 1], fr);
-    const { m, p: ports, frac } = moves(g, L.open), ev = 2 ** (r.ev + 0.42 * L.eye);
-    const sunC = mul(mixV(DAY.sun, lightOf(pal.primary), palMix), r.E * L.sun), skyC = mul(mixV(DAY.sky, lightOf(pal.secondary), palMix * mix(0.5, 1, palMix)), r.sky * L.sky), cutC = mul(mixV(DAY.cut, lightOf(pal.accent), palMix), r.E * 0.8 * L.cut);
+    const { m, p: ports, frac } = moves(g, L.open, L.v), ev = 2 ** (r.ev + 0.42 * L.eye);
+    const sunC = mul(mixV(DAY.sun, lightOf(pal.primary), palMix), r.E * L.sun), skyC = mul(mixV(DAY.sky, lightOf(pal.secondary), palMix * mix(0.5, 1, palMix)), r.sky * L.sky), cutL = mixV(DAY.cut, lightOf(pal.accent), palMix), cutC = mul(cutL, r.E * 0.8 * L.cut), lampC = mul(mixV(mixV(DAY.sun, lightOf(pal.primary), palMix), cutL, 0.35), r.E * 0.3);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(0, 0, 0, 1);
     if (!g.csm) cutShadow(g);
     if (smSize !== q.sm) { gl.deleteTexture(smT); gl.deleteFramebuffer(smFb); smT = depthTex(q.sm, q.sm, true); smFb = fbOf(null, smT); smSize = q.sm; }
@@ -277,11 +301,12 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     const c = r.cut, cN = nz(cross(c.u, c.v)), port = ports.reduce((a, p, i) => mixV(a, p.c, 1 / (i + 1)), [0, 0, 0] as Vec3), pN = nz(cross(ports[0].u, ports[0].v)), pool = 'r' in r.pool ? [r.pool.r, 0, 0, 0] : r.pool.box;
     const common: Record<string, UniformValue> = {
       u_sm: smT!, u_csm: g.csm!, u_sunVP: sunVP, u_cutVP: g.cutVP, u_sun: sun, u_eye: e, u_sunCol: sunC, u_skyCol: skyC, u_cutCol: cutC, u_cut: mul(c.d, -1), u_cutC: c.c, u_cutN: cN,
-      u_cutU: mul(c.u, 1 / dot(c.u, c.u)), u_cutV: mul(c.v, 1 / dot(c.v, c.v)), u_ring: L.rings, u_zero: 0, u_cutOn: L.cut > 0.002 ? 1 : 0,
+      u_cutU: mul(c.u, 1 / dot(c.u, c.u)), u_cutV: mul(c.v, 1 / dot(c.v, c.v)), u_zero: 0, u_cutOn: L.cut > 0.002 ? 1 : 0,
+      u_run: runT, u_runA: r.run?.axis ?? [0, 0, 0, 0], u_runC: r.run?.out ?? [0, 0, 0, r.run?.place ? -1 : 0], u_port: port, u_portN: pN, u_stroke: L.stroke, u_wat: L.wat.tex, u_wbox: L.wat.box, u_rip: rip,
     };
     const cap = 3.4 / ev;
     const mesh: Record<string, UniformValue> = {
-      ...common, u_vp: vp, u_move: m, u_caus: r.caustics, u_bnc: frac, u_skyF: frac, u_px: (2 * ty) / f.h, u_lsA: g.ch.top.slice(0, 3), u_lsB: g.ch.top.slice(3, 6), u_land: land, u_port: port, u_portN: pN,
+      ...common, u_vp: vp, u_move: m, u_caus: r.caustics, u_bnc: frac, u_skyF: frac, u_px: (2 * ty) / f.h, u_lsA: g.ch.top.slice(0, 3), u_lsB: g.ch.top.slice(3, 6), u_land: land, u_strokeM: L.strokeM, u_climb: L.climb, u_lamps: r.id === 'oculus' ? 1 : 0, u_lampCol: lampC, u_flow: L.flow,
       u_wk: wk, u_pool: pool, u_mean: mean, u_a0: mats.a0, u_n0: mats.n0, u_a1: mats.a1, u_n1: mats.n1, u_net: net, u_lA: g.lA, u_lB: g.lB,
     };
     const view = { u_tan: tan, u_right: b.right, u_up: b.up, u_fwd: b.fwd, u_shift: shift };
@@ -292,28 +317,40 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       gl.colorMask(true, true, true, true); gl.depthFunc(gl.EQUAL); gl.depthMask(false);
       gl.useProgram(pq.mesh.prog); setUniforms(gl, pq.mesh, { ...mesh, u_flip: flip, u_cap: hot }); drawRoom(g, false);
       gl.depthFunc(gl.LEQUAL);
-      gl.useProgram(P.sky.prog); setUniforms(gl, P.sky, { ...view, u_res: [w, h], u_sun: sun, u_skyCol: skyC, u_sunCol: sunC, u_flip: flip, u_cap: hot }); tri();
+      gl.useProgram(P.sky.prog); setUniforms(gl, P.sky, { ...view, ...common, u_res: [w, h], u_sun: sun, u_skyCol: skyC, u_sunCol: sunC, u_flip: flip, u_cap: hot }); tri();
       gl.depthMask(true);
+    };
+    const arr = (k: 'c' | 'u' | 'v'): Float32Array => { const a = new Float32Array(MAXP * 4); ports.forEach((p, i) => a.set([...p[k], k === 'u' && p.disc ? 1 : 0], i * 4)); return a; }, cov = ports[0].cover;
+    const beams = { u_np: ports.length, u_pc: arr('c'), u_pu: arr('u'), u_pv: arr('v') };
+    // Rain, and single drips: light added to the picture, behind whatever stands in front of it.
+    const wetAir = (flip: number, h: number): void => {
+      if (L.rain < 0.004 && !L.drip) return;
+      gl.useProgram(P.rain.prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.bindVertexArray(none);
+      setUniforms(gl, P.rain, { ...common, ...beams, u_vp: vp, u_flip: flip, u_right: b.right, u_t: L.rainT, u_px: (2 * ty) / h, u_span: 9, u_top: DRIP, u_col: mul(sunC, (0.55 / r.E) * RAINLIGHT), u_drip: L.drips, u_mode: 0 });
+      const n = Math.round(q.rain * Math.min(1, L.rain)); if (n) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      if (L.drip) { setUniforms(gl, P.rain, { u_mode: 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 4); }
+      gl.depthMask(true); gl.disable(gl.BLEND);
     };
     // The room upside down, for the water: only where on the screen there is water (and a little round it, for the ripples).
     const wet = onScreen(vp, r.pool);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(wet[0] * f.rw), Math.floor(wet[1] * f.rh), Math.ceil((wet[2] - wet[0]) * f.rw) + 1, Math.ceil((wet[3] - wet[1]) * f.rh) + 1);
-    see(f.rfb, f.rw, f.rh, -1, cap * 4);
-    gl.disable(gl.SCISSOR_TEST);
+    if (wet[2] > wet[0] && wet[3] > wet[1]) {
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(wet[0] * f.rw), Math.floor(wet[1] * f.rh), Math.ceil((wet[2] - wet[0]) * f.rw) + 1, Math.ceil((wet[3] - wet[1]) * f.rh) + 1);
+      see(f.rfb, f.rw, f.rh, -1, cap * 4); wetAir(-1, f.rh);
+      gl.disable(gl.SCISSOR_TEST);
+    }
     see(f.ms, f.w, f.h, 1, cap);
-    // The water: long swells, slow and low; the bass lifts them.
-    const T = L.time, A = 0.0011 + 0.0042 * L.swell, wave = new Float32Array([[0.52, 0.31, 0.55, 1], [-0.33, 0.71, 0.63, 0.8], [0.94, -0.42, 0.9, 0.5], [-0.8, -1.05, 1.15, 0.35]].flatMap(([kx, kz, om, a]) => [kx, kz, T * om, a * A]));
+    // The water.
     gl.useProgram(pq.water.prog);
-    setUniforms(gl, pq.water, { ...common, u_vp: vp, u_flip: 1, u_move: new Float32Array(GROUPS * 3), u_ref: f.rcol, u_rdep: f.rdep, u_rip: rip, u_net: net, u_res: [f.w, f.h], u_nf: [NEAR, FARZ], u_bottom: r.bottom, u_time: T, u_swell: L.swell, u_blur: 0.0022, u_fwd: b.fwd, u_wave: wave });
+    setUniforms(gl, pq.water, { ...common, u_vp: vp, u_flip: 1, u_move: new Float32Array(GROUPS * 3), u_ref: f.rcol, u_rdep: f.rdep, u_net: net, u_res: [f.w, f.h], u_nf: [NEAR, FARZ], u_bottom: r.bottom, u_time: L.time, u_swell: L.swell, u_blur: 0.0022, u_fwd: b.fwd });
     gl.bindVertexArray(sheet); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    wetAir(1, f.h);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.fb);
     for (const bit of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) gl.blitFramebuffer(0, 0, f.w, f.h, 0, 0, f.w, f.h, bit, gl.NEAREST);
     gl.disable(gl.DEPTH_TEST);
 
     // Beams, small.
-    const arr = (k: 'c' | 'u' | 'v'): Float32Array => { const a = new Float32Array(MAXP * 4); ports.forEach((p, i) => a.set([...p[k], k === 'u' && p.disc ? 1 : 0], i * 4)); return a; }, cov = ports[0].cover;
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.sh.fb); gl.viewport(0, 0, f.sh.w, f.sh.h); gl.useProgram(pq.shaft.prog);
-    setUniforms(gl, pq.shaft, { ...common, ...view, u_depth: f.dep, u_rdepth: f.rdep, u_res: [f.sh.w, f.sh.h], u_nf: [NEAR, FARZ], u_np: ports.length, u_pc: arr('c'), u_pu: arr('u'), u_pv: arr('v'), u_cover: cov ? [cov[0], 0, cov[2], cov[1]] : [0, 0, 0, 1] }); tri();
+    setUniforms(gl, pq.shaft, { ...common, ...view, u_depth: f.dep, u_rdepth: f.rdep, u_res: [f.sh.w, f.sh.h], u_nf: [NEAR, FARZ], ...beams, u_cover: cov ? [cov[0], 0, cov[2], cov[1]] : [0, 0, 0, 1] }); tri();
     // Glow: only what is brighter than white.
     const shaft = { u_sh: f.sh.tex[0], u_shA: mul(sunC, r.haze), u_shC: mul(cutC, r.haze * 0.7) }, G = f.glow;
     gl.bindFramebuffer(gl.FRAMEBUFFER, G[0].fb); gl.viewport(0, 0, G[0].w, G[0].h); gl.useProgram(P.bright.prog);
@@ -333,25 +370,74 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   /** 1 = lit; 0 at the moment the camera changes places in the dark. */
   let building = 0, breathHeld = 0, deepest = 0, blink = 1, how: '' | 'walk' | 'dark' = '';
   let time = 0, kT = 0, kE = 0, cT = 0, cE = 0, wide = 0, fast = 0, bass = 0, breath = 0, level = 0.4, wasBuild = 0, eye = 0, kTop = 0.6;
-  const rings = new Float32Array(RINGS * 4); let sinceRing = 9, kMean = 0.6, kRate = 0;
-  const emptyRings = new Float32Array(RINGS * 4);
+  let shutAt = 0, kMean = 0.6, kRate = 0, sTop = 0.6, sGap = 9, sinceKick = 9;
+  const mel = new Melody(), vs = [0, 1, 2, 3, 4].map(() => ({ x: 0, v: 0 }));
+  /** Pulses of light on their way through the room: where (0 to 1), how strong, how long they take, which way. */
+  let pulses: { at: number; k: number; time: number; back: boolean }[] = [];
+  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 < 2 ? 1 : 0)), niches = Array.from({ length: 16 }, () => ({ go: -1, k: 0, x: 0, tail: 0.13 })), waves = new Float32Array(16);
+  let strokeT = 9, strokeDir = 1, fill = 0, netT = 0, sharp = 0.3, climb = 0.5, shake = 0, wet = 0, rainT = 0, flowY = -9, flowOn = 0, pat = 0, notch = 0, notchT = 9, sinceDrop = 99, sinceDrip = 9, hHigh = 0.5, hStrong = 0.4, quiet = 0;
+  const drips = new Float32Array(16), noDrips = new Float32Array(16);
   let frame: Frame | null = null, thumbF: Frame | null = null, thumbO: Target | null = null, cam: Cam | null = null, lastPal: StyleContext['palette'] | null = null;
 
   /** Into another room. */
   function enter(i: number, shot: number): void {
     const g = rooms[i]; if (!g) return;
-    cur = i; held = 0; g.visits++; g.dir.go(shot, true); rings.fill(0);
+    cur = i; held = 0; g.visits++; g.dir.go(shot, true); pulses = []; drips.fill(0); for (const n of niches) { n.go = -1; n.k = n.x = 0; }
   }
   const nextRoom = (): number => { const k = order.indexOf(cur); for (let i = 1; i < order.length; i++) { const n = order[(k + i) % order.length]; if (rooms[n]) return n; } return cur; };
   const opening = (g: RoomGL): number => (g.visits === 0 ? 0 : Math.floor(rng() * g.r.shots.length));
 
-  /** A ring on the water, at the foot of the light. */
-  function ring(g: RoomGL, k: number): void {
-    const i = Math.min(2, Math.floor(sat(sp.x) * 3)), l = g.land[i], a = rng() * 6.283, q = 0.5 + 2.5 * rng(), p = g.r.pool; let x = l[0] + Math.cos(a) * q, z = l[2] + Math.sin(a) * q;
-    if ('r' in p) { const d = Math.hypot(x, z), m = p.r - 1.5; if (d > m) { x *= m / d; z *= m / d; } }
-    else { x = Math.min(p.box[2] - 1, Math.max(p.box[0] + 1, x)); z = Math.min(p.box[3] - 1, Math.max(p.box[1] + 1, z)); }
-    let o = 0; for (let j = 1; j < RINGS; j++) if (rings[j * 4 + 3] <= 0 || (rings[o * 4 + 3] > 0 && rings[j * 4 + 2] > rings[o * 4 + 2])) o = j;
-    rings.set([x, z, 0, k], o * 4); sinceRing = 0;
+  /** A place on the water where the light falls, as near as can be to `d` metres ahead of the camera (or just ahead, if the light doesn't reach the water). */
+  function foot(g: RoomGL, d: number, spread: number): [number, number] {
+    const p = g.r.pool, e = cam?.eye ?? [0, 0, 0], a = Math.atan2((cam?.target[0] ?? 0) - e[0], -((cam?.target[2] ?? -1) - e[2])), t = [e[0] + Math.sin(a) * d + (rng() - 0.5) * spread, e[2] - Math.cos(a) * d + (rng() - 0.5) * spread];
+    let best = 1e9, x = t[0], z = t[1]; for (const q of g.lit[Math.round(sat(sp.x) * 3)]) { const k = Math.hypot(q[0] - t[0], q[1] - t[1]); if (k < best && k < 16) { best = k; [x, z] = q; } }
+    x += (rng() - 0.5) * spread * 0.3; z += (rng() - 0.5) * spread * 0.3;
+    if ('r' in p) { const l = Math.hypot(x, z), m = p.r - 1.2; if (l > m) { x *= m / l; z *= m / l; } }
+    else { x = Math.min(p.box[2] - 0.8, Math.max(p.box[0] + 0.8, x)); z = Math.min(p.box[3] - 0.8, Math.max(p.box[1] + 0.8, z)); }
+    return [x, z];
+  }
+  /** Where a drip falls so that it is seen: under an open beam, not far ahead of the camera. */
+  function under(g: RoomGL): [number, number] {
+    const x = sat(sp.x) * 3, i0 = Math.min(2, Math.floor(x)), sun = nz(mixV(g.r.path[i0], g.r.path[i0 + 1], x - i0)), ports = moves(g, ap.x, vs.map((v) => v.x)).p, lit = g.lit[Math.round(x)], e = cam?.eye ?? [0, 0, 0], t = cam?.target ?? [0, 0, -1], p = g.r.pool;
+    let best = 1e9, at = foot(g, 6.5, 4);
+    for (let k = 0; k < 28; k++) {
+      const o = ports[Math.floor(rng() * ports.length)], a = (rng() * 2 - 1) * 0.8, b = (rng() * 2 - 1) * (o.disc ? Math.sqrt(1 - a * a) : 0.8), q = [0, 1, 2].map((i) => o.c[i] + o.u[i] * a + o.v[i] * b), X = q[0] - (sun[0] * q[1]) / sun[1], Z = q[2] - (sun[2] * q[1]) / sun[1];
+      if (o.cover && Math.hypot(q[0] - o.cover[0], q[2] - o.cover[2]) < Math.hypot(...o.u)) continue;
+      if ('r' in p ? Math.hypot(X, Z) > p.r - 0.5 : X < p.box[0] + 0.3 || X > p.box[2] - 0.3 || Z < p.box[1] + 0.3 || Z > p.box[3] - 0.3) continue;
+      if (!lit.some((l) => Math.abs(l[0] - X) + Math.abs(l[1] - Z) < 2.2)) continue;
+      const d = Math.hypot(X - e[0], Z - e[2]), turn = Math.abs(Math.atan2((X - e[0]) * (t[2] - e[2]) - (Z - e[2]) * (t[0] - e[0]), (X - e[0]) * (t[0] - e[0]) + (Z - e[2]) * (t[2] - e[2])));
+      const cost = (d < 4.5 ? 3 : 0) + Math.abs(d - 9) / 9 + turn * 3 + rng() * 0.5; if (cost < best) { best = cost; at = [X, Z]; }
+    }
+    return at;
+  }
+  /** A wave: a ring from the light's foot, or in a straight hall a front from wall to wall. */
+  function strike(g: RoomGL, amp: number, size = 0.75): void {
+    if (!water) return; const [x, z] = foot(g, 9, 3);
+    if (g.r.front) water.hit(0, g.r.id === 'stair' ? -5.2 : z, g.r.front, size * 0.8, amp * 0.8); else water.hit(x, z, size, size, amp);
+  }
+  /** A pulse of light sets off through the room (in the drum: round its niches, both ways from the one nearest the light). */
+  function send(g: RoomGL, k: number, slow = 1): void {
+    const w = g.r.run!; pulses.push({ at: 0, k: k * (w.k ?? 1.35), time: w.time * slow, back: false }); if (pulses.length > 6) pulses.shift();
+    if (g.r.id !== 'oculus') return;
+    const l = g.land[Math.round(sat(sp.x) * 3)], n0 = Math.round(Math.atan2(l[2], l[0]) / 0.3926991);
+    for (let i = 0; i < 16; i++) { const d = Math.min(((i - n0) % 16 + 16) % 16, ((n0 - i) % 16 + 16) % 16), n = niches[i]; n.go = d * 0.075 * slow; n.k = 1.45 * k * Math.exp(-d * 0.07); n.tail = 0.085 * slow; }
+  }
+  /** The light's strength along the openings, from the pulses in it and the slow drift under them. */
+  function lay(dt: number, groove: number): void {
+    const w = rooms[cur]?.r.run, tail = w?.tail ?? 0.17, soft = 0.41 * tail, lead = w?.lead ?? 0.15;
+    for (const p of pulses) p.at += dt / p.time; pulses = pulses.filter((p) => p.at < 2.4 + 2 * tail);
+    for (let i = 0; i < RUN; i++) {
+      const c = i / (RUN - 1); let x = (1 - (w?.dark ?? 0.42) * groove) * (1 + (0.10 + 0.16 * quiet) * Math.sin(6.283 * (c * 0.9 - time * 0.07)) * (0.5 + 0.5 * hStrong));
+      // Steep in front, long behind.
+      for (const p of pulses) { const d = p.at * 1.3 - lead - c; x += p.k * (lead ? 1 : Math.min(1, (p.at * p.time) / 0.05)) * (d < 0 ? Math.exp(-((d / soft) ** 2)) : Math.exp(-d / tail)); }
+      run[i * 4] = x;
+    }
+    // What bounces comes from all round: the same, spread out.
+    for (let i = 0; i < RUN; i++) { let a = 0, n = 0; for (let j = -16; j <= 16; j += 4) { const k = Math.min(RUN - 1, Math.max(0, i + j)), w = 1 - Math.abs(j) / 20; a += run[k * 4] * w; n += w; } run[i * 4 + 1] = a / n; }
+    const on = rooms[cur]?.r.id === 'oculus'; for (let i = 0; i < 16; i++) {
+      const n = niches[i]; if (n.go >= 0) { n.go -= dt; if (n.go < 0) { n.x = Math.max(n.x, n.k); n.go = -1; } }
+      n.x *= Math.exp(-dt / n.tail); run[i * 4 + 2] += (on ? n.x - run[i * 4 + 2] : -run[i * 4 + 2]) * follow(dt, 0.035);
+    }
   }
 
   // ── Scene picker ──
@@ -361,7 +447,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     if (!g || !lastPal || typeof document === 'undefined') { q.done(null); return; }
     if (!thumbF || thumbF.W !== q.w || thumbF.H !== q.h || thumbF.q !== quality.level) { freeFrame(thumbF); deleteTarget(gl, thumbO); thumbF = makeFrame(q.w, q.h, quality.level); thumbO = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
     const s = g.r.shots[0];
-    picture(thumbF, g, shotCam(s, q.h > q.w, s.period * 0.2), { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, rings: emptyRings, time: 3 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
+    picture(thumbF, g, shotCam(s, q.h > q.w, s.period * 0.2), { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, time: 3, v: [], run: evenRun, stroke: [9, 1, 0], strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
     const px = new Uint8Array(q.w * q.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.readPixels(0, 0, q.w, q.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const cv = document.createElement('canvas'); cv.width = q.w; cv.height = q.h;
     const im = new ImageData(q.w, q.h); for (let y = 0; y < q.h; y++) im.data.set(px.subarray((q.h - 1 - y) * q.w * 4, (q.h - y) * q.w * 4), y * q.w * 4);
@@ -399,7 +485,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   return {
     id: 'oculus',
     update(ctx: StyleContext) {
-      const dt = ctx.dt, d = drive; time += dt; d.update(ctx);
+      const dt = ctx.dt, d = drive; time += dt; d.update(ctx); mel.update(ctx.frame.spectrum_bars, ctx.analysisFrames);
       tall = ctx.width < ctx.height * 0.8;
       const g = rooms[cur];
       level += (d.level - level) * follow(dt, 0.8);
@@ -408,11 +494,13 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       // kicks (a busy bass line) swell it less, so there is dark left for the next kick to rise out of.
       kTop = Math.max(d.kicksNow ? d.kick : 0, kTop * Math.exp(-dt / 6), 0.2);
       if (d.kicksNow) { const k = Math.min(1, d.kick / kTop); kT = Math.max(kT, 0.3 + 0.7 * k * k * (0.55 + 0.45 * d.kick)); kMean += (d.kick - kMean) * 0.08; }
+      sinceKick = d.kicksNow && d.kick > 0.5 * kTop ? 0 : sinceKick + dt;
       kRate += (d.kicksNow / Math.max(dt, 1e-3) - kRate) * follow(dt, 4);
-      kE += (kT - kE) * follow(dt, 0.022); kT *= Math.exp(-dt / 0.15);
+      const hit = kT; kE += (kT - kE) * follow(dt, 0.022); kT *= Math.exp(-dt / 0.15);
       // The second light, through its slit: one flash a snare, if the flash guard has room for it.
-      if (d.snaresNow && d.calm < 0.6 && ctx.flash.request()) cT = Math.max(cT, 0.55 + 0.45 * d.snare);
-      cE += (cT - cE) * follow(dt, 0.028); cT *= Math.exp(-dt / 0.17);
+      sTop = Math.max(d.snaresNow ? d.snare : 0, sTop * Math.exp(-dt / 5), 0.45); sGap += dt;
+      if (d.snaresNow && d.snare > 0.8 * sTop && sGap > 0.34 && d.calm < 0.6 && ctx.flash.request()) { cT = Math.max(cT, (0.55 + 0.45 * d.snare) * (1 - 0.45 * quiet)); strokeT = 0; sGap = 0; strokeDir = -strokeDir; }
+      strokeT += dt; cE += (cT - cE) * follow(dt, 0.028); cT *= Math.exp(-dt / 0.26);
 
       // The slabs: half shut when it's calm, closing through a build, wide open at a drop.
       // (Most builds are three or four seconds, some sixteen: most of the way in the first two, the rest as it goes. The
@@ -420,23 +508,50 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       if (d.build > 0.02) { breathHeld = 2.6; deepest = Math.max(deepest, d.build); } else breathHeld = Math.max(0, breathHeld - dt);
       if (d.dropNow) breathHeld = 0;
       const inBuild = breathHeld > 0; if (!inBuild) deepest = 0;
-      building = inBuild ? Math.min(2, building + dt) : d.dropNow ? 0 : Math.max(0, building - dt * 1.5);
+      building = inBuild ? Math.min(2, building + dt * mix(1, 0.28, quiet)) : d.dropNow ? 0 : Math.max(0, building - dt * 1.5);
       const shut = ease(building / 2) * (0.84 + 0.16 * sat(deepest));
-      if (d.dropNow) { wide = 1; fast = 1; } wide *= Math.exp(-dt / (inBuild ? 0.8 : 9)); fast *= Math.exp(-dt / 1.2);
-      const rest = mix(0.34 + 0.16 * level, 0.26 + 0.05 * Math.sin(time * 0.33), d.calm), to = mix(mix(rest, 0.03, shut), 1, wide);
-      spring(ap, to, mix(inBuild ? 4 : 1.1, 9, sat(fast * 1.5)), dt); ap.x = sat(ap.x);
+      if (d.dropNow) { wide = 1; fast = 1; shutAt = ap.x; } wide *= Math.exp(-dt / (inBuild ? 0.8 : 9)); fast *= Math.exp(-dt / 1.2);
+      // The melody: where it lies turns the light, how much of it there is widens it.
+      hHigh += (mel.high - hHigh) * follow(dt, 0.25); hStrong += (mel.strong - hStrong) * follow(dt, 0.3);
+      quiet += ((sinceKick > 1.5 || (d.calm > 0.5 && kRate < 0.6) ? 1 : 0) - quiet) * follow(dt, sinceKick > 1.5 ? 0.6 : 0.25); sinceDrop = d.dropNow ? 0 : sinceDrop + dt;
+      // A big hit: the slabs slide wider and settle back, heavily.
+      notchT += dt; if (g && notchT > 1.7 && !inBuild && (ctx.events.some((e) => e.type === 'bigHit') || (d.kicksNow && hit > 0.97 && notchT > 3.4))) { notchT = 0; notch = 1; } notch *= Math.exp(-dt / 0.55);
+      const song = 0.2 * (hStrong - 0.45), rest = mix(0.34 + 0.16 * level + song, 0.27 + 0.05 * Math.sin(time * 0.33) + song, d.calm) + 0.05 * (bass - 0.5) + 0.2 * notch * (1 - wide), to = mix(mix(rest, 0.03 + quiet * (0.05 + 0.10 * hStrong), shut), 1, wide);
+      spring(ap, to, mix(inBuild ? 4 : mix(1.5, 5, sat(notch * 1.4)), 9, sat(fast * 1.5)), dt); ap.x = sat(ap.x);
       // The sun: drifts when calm, turns low and quicker through a build; a drop brings it round on to the water.
-      const drift = 0.5 + 0.34 * Math.sin(time * 0.045 + 0.6);
-      spring(sp, mix(mix(drift, 0, shut), 0.94, ease(wide * 1.3)), mix(0.4, 1.9, Math.max(sat(fast), 0.6 * shut)), dt);
+      const drift = 0.5 + 0.2 * Math.sin(time * 0.045 + 0.6) + 0.62 * (hHigh - 0.5) * (0.35 + 0.65 * hStrong);
+      spring(sp, mix(mix(drift, 0.45 * quiet * hHigh, shut), 0.94 - 0.3 * (1 - hHigh) * sat(sinceDrop / 3), ease(wide * 1.3)), mix(0.85, 1.9, Math.max(sat(fast), 0.6 * shut)), dt);
       // Eyes get used to the dark, and take a moment to get used to the light again.
       eye += (1 - ease(sat((to - 0.1) / 0.45)) - eye) * follow(dt, 0.7);
       bass += (d.bass - bass) * follow(dt, 0.7); breath = 0.5 + 0.5 * Math.sin(time * 0.52);
 
-      // Rings: strong hits only, well apart (further apart the busier the song), and one at a drop.
-      sinceRing += dt; for (let i = 0; i < RINGS; i++) { rings[i * 4 + 2] += dt; if (rings[i * 4 + 2] > 7) rings[i * 4 + 3] = 0; }
+      // ── What moves ──
       if (g) {
-        const gap = 1.6 + 1.5 * sat((kRate - 1) / 1.2) + 1.5 * (1 - level);
-        if (d.dropNow) ring(g, 0.05); else if (d.kicksNow && sinceRing > gap && d.kick > Math.max(0.6, kMean * 1.04) && d.build < 0.3) ring(g, 0.017 + 0.012 * d.kick);
+        const groove = sat(kRate / 1.2) * (1 - d.calm);
+        // Kicks: a wave and a pulse of light (lesser hits a lesser one; the smallest none).
+        if (d.kicksNow && hit > 0.4) { strike(g, 0.2 + 0.7 * hit * (0.6 + 0.4 * level) * (inBuild ? 0.5 : 1)); send(g, hit * (inBuild ? 0.6 : 1), inBuild ? 0.7 : 1); }
+        if (d.dropNow) { strike(g, 2.1, 1.5); send(g, 1.25, 1.1); wet = 1; flowY = g.r.flows ?? -9; }
+        // Soft notes, where there are no drums: a drip, and the light stirs.
+        sinceDrip += dt;
+        if (mel.notes && quiet > 0.4 && sinceDrip > 0.42) { sinceDrip = 0; let o = 0; for (let j = 1; j < 4; j++) if (drips[j * 4 + 3] <= 0 || (drips[o * 4 + 3] > 0 && drips[j * 4 + 2] > drips[o * 4 + 2])) o = j; const [x, z] = under(g); drips.set([x, z, 0, 0.5 + 0.5 * mel.note], o * 4); send(g, (g.r.id === 'oculus' ? 0.42 : 0.63) * mel.note * quiet, 2.6); }
+        for (let j = 0; j < 4; j++) if (drips[j * 4 + 3] > 0) { drips[j * 4 + 2] += dt; if (drips[j * 4 + 2] * 9 > DRIP) { water?.hit(drips[j * 4], drips[j * 4 + 1], 0.28, 0.28, -2.4 * drips[j * 4 + 3], 0.05); drips[j * 4 + 3] = 0; } }
+        // Hats: a patter. After a drop: rain, thinning.
+        pat = Math.max(pat * Math.exp(-dt / 0.1), d.hatsNow ? 0.5 + 0.5 * d.hats : 0); wet *= Math.exp(-dt / 3.1); if (wet < 0.02) wet = 0; rainT += dt;
+        // The bass's pattern; a build makes the water tremble more and more, and the last breath before the drop stills it.
+        const still = inBuild && d.build <= 0.02 ? 1 : 0;
+        shake += ((inBuild ? 0.026 * shut * (0.35 + 0.65 * sat(deepest * 1.6)) * (1 - 0.6 * quiet) * (1 - still) : 0.0035 + 0.013 * level * sat(0.35 + mel.voices[0]) * (1 - 0.7 * d.calm)) - shake) * follow(dt, inBuild ? 0.35 : 0.09);
+        netT += dt * (0.7 + 0.9 * hStrong + 0.5 * level); sharp += (0.24 + 0.12 * hStrong + 0.06 * wide - sharp) * follow(dt, 0.4); climb += (sat(0.15 + 0.85 * hHigh * (0.45 + 0.55 * hStrong) + 0.4 * wide) - climb) * follow(dt, 0.35);
+        // The slit fills from its foot through a build; a snare draws it in one stroke, up, then down.
+        fill = inBuild ? Math.min(1, fill + dt * (0.1 + 0.25 * sat(deepest))) : 0;
+        flowOn += ((flowY < 90 && wet > 0 ? sat(wet * 2.2) : 0) - flowOn) * follow(dt, 0.5); if (flowY > -5) flowY -= dt * 9;
+        for (let i = 0; i < 5; i++) {
+          const own = g.r.id === 'portals' ? (sinceDrop < 2.2 ? (mix(shutAt, 0.97, 1 - (1 - sat((sinceDrop - 0.13 * i) / 0.5)) ** 3) - ap.x) * (1 - sat(sinceDrop - 1.2)) : 0) : mel.voices[i] ?? 0;
+          if (g.r.id === 'portals') { vs[i].x = own; vs[i].v = 0; } else spring(vs[i], own * (inBuild ? 0.3 : 1) * mix(1, 0.7, d.calm), 9, dt);
+        }
+        lay(dt, groove);
+        if (waterOf !== `${cur} ${quality.level}`) { water?.dispose(); water = waters.room(g.r, Q[quality.level].cell); waterOf = `${cur} ${quality.level}`; }
+        const A = 0.0013 + 0.0058 * bass * (1 - 0.6 * d.calm); [[0.52, 0.31, 0.55, 1], [-0.33, 0.71, 0.63, 0.8], [0.94, -0.42, 0.9, 0.5], [-0.8, -1.05, 1.15, 0.35]].forEach(([kx, kz, om, a], i) => waves.set([kx, kz, time * om, a * A], i * 4));
+        water!.step(dt, (0.02 + 1.1 * pat * groove) + 5 * wet * wet);
       }
 
       // Rooms: on with a drop (straight from the dark a build ends in), else with a breakdown or after a while, by
@@ -464,9 +579,14 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       if (!g || !cam) { ctx.bindScene(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
       if (!frame || frame.W !== w || frame.H !== h || frame.q !== quality.level) { freeFrame(frame); frame = makeFrame(w, h, quality.level); }
       const d = drive, on = ease(1 - dip) * blink, fade = 0.6 + 0.4 * d.fade, deep = 1 + 0.16 * (bass - 0.5) + 0.07 * (breath - 0.5) * (1 + d.calm);
+      water?.map(waves, shake, Math.cos(time * 13)); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // The slit: in a build it fills from its foot; else one stroke, there in an eighth of a second, fading from where it began.
+      const inB = fill > 0, head = inB ? -1.2 + 2.6 * ease(fill) : strokeT < 0.14 ? -1.1 + 2.3 * ease(strokeT / 0.14) : 1.2 + (strokeT - 0.14) * 5, stroke: Vec3 = [head, inB ? 1 : strokeDir, inB ? 0.25 : 0.8];
+      let strokeM = 0; for (let i = 0; i < 8; i++) { const q = head - ((i + 0.5) / 4 - 1), x = sat(q / 0.35); strokeM += (x * x * (3 - 2 * x) * Math.exp(-Math.max(q, 0) * stroke[2])) / 8; }
       picture(frame, g, cam, {
-        open: ap.x * on, s: sp.x, swell: 0.12 + 0.88 * bass * (1 - 0.6 * d.calm), dim: on * fade, eye, rings, time,
-        sun: (0.7 + 0.3 * level - 0.12 * d.calm) * deep * (1 + 1.1 * kE) * (1 + 0.45 * wide), sky: (0.75 + 0.25 * level) * deep * (1 + 0.7 * kE) * (1 + 0.4 * wide), cut: 1.6 * cE,
+        open: ap.x * on, s: sp.x, swell: 0.12 + 0.88 * bass * (1 - 0.6 * d.calm), dim: on * fade, eye, time, v: vs.map((q) => q.x), run, stroke, strokeM, net: netT, sharp, climb,
+        wat: water ?? waters.flat, flow: [flowY, g.r.flows ? flowOn : 0, time * 0.55], rain: wet, rainT, drips, drip: drips.some((q, i) => i % 4 === 3 && q > 0) ? 1 : 0,
+        sun: (0.7 + 0.3 * level - 0.12 * d.calm) * (1 + 0.4 * quiet * (hStrong - 0.25)) * deep * (1 + 0.37 * kE) * (1 + 0.45 * wide), sky: (0.75 + 0.25 * level) * (1 + 0.3 * quiet * (hStrong - 0.25)) * deep * (1 + 0.24 * kE) * (1 + 0.4 * wide), cut: 1.6 * cE + 0.5 * ease(fill * 3),
       }, pal, () => ctx.bindScene());
     },
     setQuality(q) { quality = q; },
@@ -477,7 +597,8 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       for (const q of thumbQ) q.done(null);
       freeFrame(frame); freeFrame(thumbF); deleteTarget(gl, thumbO);
       for (const g of rooms) if (g) { gl.deleteVertexArray(g.vao); g.buf.forEach((b) => gl.deleteBuffer(b)); for (const t of [g.lA, g.lB, g.csm]) gl.deleteTexture(t); }
-      for (const t of [...Object.values(mats), net, rip, smT]) gl.deleteTexture(t);
+      water?.dispose(); waters.dispose();
+      for (const t of [...Object.values(mats), net, rip, runT, smT]) gl.deleteTexture(t);
       gl.deleteFramebuffer(netFb); gl.deleteFramebuffer(smFb); gl.deleteVertexArray(sheet); gl.deleteVertexArray(none); gl.deleteBuffer(sheetB);
       for (const p of Object.values(P)) gl.deleteProgram(p.prog);
       for (const p of perQ.values()) for (const x of Object.values(p)) gl.deleteProgram(x.prog);

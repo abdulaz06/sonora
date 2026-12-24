@@ -2,12 +2,12 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-24): stopped at the review (Stop 2). Oculus is built with all six rooms; waiting for Abdul's notes.** Page: `verify/review-1.3-oculus/index.html` (local, real songs)
+**Now (2026-12-24): round 2 of the review. The looks are approved; the way the rooms answer the music is new (D123); waiting for Abdul's notes.** Page: `verify/review-1.3-oculus/index.html` (local, real songs; round 1's clips sit beside the new ones)
 
 **Summary:**
 - **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
 - **The picture:** real light, traced ahead of time and stored (2.56 MB), one live sun with soft shadows, beams only where light comes in, water as an exact mirror. Nothing clips in any frame measured.
-- **The music:** a build closes the light to a sliver, the drop throws it open; kicks swell it, snares cut in from a slit in the wall. Every kick is seen in every room.
+- **The music (round 2):** one job per sound. Kick: a wave on the water and a pulse of light that travels. Snare: the slit drawn in a stroke. Hats: a patter. Bass: the water trembles. Melody: the beam sways and widens, the ripple light climbs. Soft notes: a drip through the beam. Build: the light closes, the slit fills. Drop: wide open, a great wave, rain in the light. One thing of its own per room. No camera move on a kick.
 - **Everywhere:** menu card, scene strip, Set Mode, controller, Export and studio (9:16), `/live`. Hidden in production (`RELEASED_13`).
 - **Gates:** all pass, table below. Medium costs 1.6 to 1.7 ms at 1080p (limit 2.0) and 2.0 to 2.2 ms at 2560x1600 (limit 2.5); High 2.3 to 3.5 ms and 3.4 to 5.4 ms; Low 1.2 to 1.4 ms and 1.4 to 1.7 ms.
 - **Open:** camera pace (holds of 10 to 28 s), Atrium is the softest room, Medium draws at most a 1080p-sized picture, Export can't pin one room (needs a change to Export; Cosmos would gain too).
@@ -59,7 +59,23 @@ The words room by room are in `scripts/review-13o-notes.mjs` (the review page sh
 - **The big drop shot cut the top off the opening:** a slightly wider lens; the whole circle is in frame, wide and tall.
 - **Export and the studio had no 1.3 style:** Oculus is in their list wherever 1.3 shows.
 
+### Round 2: how it answers the music (2026-12-24)
+Abdul: "all the visuals and looks are amazing in every room", but "it's only the flashing light, along with a camera hit, and the camera hit sometimes makes it look cheaper". Wanted: different reactions for different hits, for slow parts and for drops, smooth and not too much. His answers to the questions are in D123.
+- [x] Water simulated (waves go round the blocks, not through them), travelling light, melody / single notes / four voices, rain and drips lit by the sun's shadow map, slabs that follow the voices
+- [x] Camera: no punch on a kick; a drop's push at 0.6 and without the roll. The whole-room swell on a kick is a third of round 1's
+- [x] Tuned on Silver Bullet, Bicycle Ride and the calm pad, wide and tall. Found and fixed on the way:
+  - Quiet parts after a loud one stood still for five seconds: the voices were measured against the loud part. They now find their new middle in about a second.
+  - Drips fell where the light was expected, often beside the thin blade in Cross: now under an open beam that is in view.
+  - Rain was short white dashes, all alike: now long, thin, mostly faint.
+  - Portals' arches waited 0.2 s after a drop; the first now opens on it.
+  - Portals' pulse was a shade of grey: the arches rest darker in a groove. In the drum most niches glowed at once and the beam did nothing: a tighter run, and a swell that falls down the shaft.
+  - Portals got darker on a kick (about 7% in loud parts): the pulse set off before the first arch and took 90 ms to reach it, while the last one was still fading there. The refresh rate gate failed on this room and led to it. The pulse now starts on that arch, half as strong: about +33% over the whole picture, at 60, 120 and 165 fps alike. The other five rooms were checked for the same fault: all rise.
+  - Baths jumped by half on every kick, more than round 1's flash, because the shared pulse meets a very dark room there: its pulse is now under half as strong (about +33%).
+  - Old fault: with no water in view the mirror pass still ran, with an invalid clip box. It is skipped now.
+- [x] Tests: the melody, notes and voices; no slab position uncovers a gap (checked that it catches one)
+
 ### Gates
+(Round 1; round 2's are under it.)
 `scripts/gates-13o.sh` (three rooms at a time; `cost` alone). Logs in `verify/gates-1.3/oculus/`.
 
 | Room | Kicks seen, median rise | Lag | Flicker swings (≤ 2.5/s) | One-frame step (≤ 0.12) | Blown out | 60 / 120 / 165 fps |
@@ -87,6 +103,35 @@ A frame of the whole app on this PC, ms (median of three):
 - First frame after choosing the style (shaders compiled and linked, fresh browser): 87 ms.
 - Code: types clean, 103 unit tests, DSP parity, site check, camera clearance (never under 0.54 m), smoke 14/14. By hand: menu card, scene strip, `/live`, and a 9:16 export through the app's own export code.
 - CI: `ci` green on cb62de6. `site` is red, as on every push to this branch since f437cfb (2026-12-10): `site/scripts/test-live.mjs` expects 5 or 7 styles (there are 11) and Cosmos' look names to equal their ids; a click after Horizon also ran past 30 s on the software renderer. Oculus passes in it. Not fixed here on purpose: a green run also deploys a preview with the unreleased assets, which is Abdul's call.
+
+#### Round 2 (2026-12-24)
+
+| Room | Kicks seen (any part) | Whole picture, median rise | Lag | Flicker swings (≤ 2.5/s) | One-frame step (≤ 0.12) | Blown out | 60 / 120 / 165 fps | Colour |
+|---|---|---|---|---|---|---|---|---|
+| Oculus | 23/23 | 91%, 16.4% | 108 ms | 0.08 | 0.017 | 0.0% | pass | 9/9 |
+| Cross | 23/23 | 83%, 17.4% | 109 ms | 0.17 | 0.026 | 0.0% | pass | 9/9 |
+| Baths | 23/23 | 100%, 29.2% | 105 ms | 0.08 | 0.006 | 0.0% | pass | 9/9 |
+| Atrium | 23/23 | 100%, 17.1% | 84 ms | 0.08 | 0.013 | 0.0% | pass | 9/9 |
+| Portals | 23/23 | 100%, 20.9% | 120 ms | 0.25 | 0.021 | 0.0% | pass | 9/9 |
+| Stair | 23/23 | 100%, 26.9% | 104 ms | 0.25 | 0.017 | 0.0% | pass | 9/9 |
+
+A kick counts as seen when any part of the picture answers clearly; the second column is mostly the travelling pulse now (the swell of the whole room is a third of round 1's).
+
+Cost, the approved version (bd759c2) → this one, frame batches in turn on the same machine at the same moment, ms:
+
+| Room | Low 1080p | Medium 1080p | High 1080p | Low 2560x1600 | Medium 2560x1600 | High 2560x1600 |
+|---|---|---|---|---|---|---|
+| Oculus | 1.41 → 1.60 (+14%) | 2.18 → 2.45 (+14%) | 3.00 → 3.40 (+13%) | 1.40 → 1.63 (+19%) | 2.14 → 2.33 (+9%) | 3.53 → 3.81 (+8%) |
+| Cross | 1.15 → 1.27 (+13%) | 1.72 → 1.94 (+13%) | 3.30 → 3.54 (+7%) | 1.45 → 1.64 (+16%) | 2.12 → 2.43 (+17%) | 5.12 → 5.46 (+7%) |
+| Baths | 1.17 → 1.29 (+11%) | 1.68 → 1.86 (+12%) | 2.60 → 2.97 (+11%) | 1.42 → 1.55 (+14%) | 2.05 → 2.28 (+12%) | 3.98 → 4.63 (+16%) |
+| Atrium | 1.15 → 1.30 (+14%) | 1.71 → 1.88 (+14%) | 2.68 → 2.94 (+7%) | 1.38 → 1.57 (+16%) | 2.07 → 2.26 (+11%) | 4.04 → 4.38 (+8%) |
+| Portals | 1.17 → 1.36 (+16%) | 1.78 → 2.01 (+14%) | 3.21 → 3.46 (+8%) | 1.46 → 1.59 (+14%) | 2.19 → 2.44 (+13%) | 5.04 → 5.51 (+7%) |
+| Stair | 1.24 → 1.41 (+14%) | 1.79 → 1.98 (+10%) | 2.80 → 3.03 (+6%) | 1.50 → 1.65 (+7%) | 2.17 → 2.45 (+13%) | 4.32 → 5.16 (+19%) |
+
+The new reactions add about 12%. The card ran at about 1900-2300 of 3090 MHz, except for Oculus at 1080p (1100-1400 MHz, a low-power state it had not woken from). Measured again in that state, Stair Medium reads 2.58 instead of 1.98, so Oculus Medium is about 1.9 awake (an estimate). Over the limit as read: Oculus 2.45 and Portals 2.01 at 1080p Medium; everything else is inside.
+
+- Other styles: Cosmos (Nebula, Horizon) and Meadow give bit-for-bit the same frames as bd759c2 (the director gained options, default 1).
+- Code: types clean, 120 unit tests, DSP parity, site check, camera clearance (never under 0.54 m), smoke passed.
 
 # 1.3: Echo moves + styles
 

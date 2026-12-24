@@ -1,11 +1,31 @@
 // The words on the Oculus review page (scripts/review-13o.mjs): what was looked at in each room, what was wrong, what changed.
 // "First version" is the style as first written, with a draft of the baked light.
+// Round 2 (his notes on the first review): SUMMARY, SOUNDS and SIGNATURE. Round 1's critique stays below it.
 export const SUMMARY = [
-  'Six rooms, all built: Oculus, Cross, Baths, Atrium, Portals and Stair. Monolith is gone; a saved Monolith opens Oculus.',
-  'Every room was looked at on two songs (one sparse, one dense), wide and tall, at calm, build, drop, kick and snare, then changed and looked at again. The tables under each room say what was wrong.',
-  'The biggest change came from the music, not the pictures: builds now shut the light down to a sliver, and the room stays shut until the drop throws it open.',
-  'Nothing clips in any frame measured. Colour comes only from the light; the default strength is 35%, and at 0% it is daylight.',
+  'The rooms, cameras and light are the ones you approved. What is new is what the music does in them.',
+  'Each sound has one job, so you can tell a kick from a snare from a melody by looking. The table below says which is which.',
+  'The camera no longer moves on a kick. A drop still pushes forward, softer and without the tilt.',
+  'The room no longer flashes as one: that swell is a third of what it was. A kick is now a wave on the water and a pulse of light that travels, so the picture still gets about as much brighter as before, but in one place after another.',
 ];
+export const SOUNDS = [
+  ['Kick', 'A wave spreads over the water, and a pulse of light sets off through the room.'],
+  ['Snare', 'The slit in the wall is drawn in one stroke: up on one, down on the next.'],
+  ['Hats', 'A patter of drops on the water.'],
+  ['Bass', 'The water trembles in a standing pattern, and the slabs breathe.'],
+  ['Melody, vocals', 'High notes turn the beam and send the ripple light up the walls; the stronger the tune, the wider the light.'],
+  ['Soft notes, no drums', 'One drop falls through the beam and rings on the water, and a slow pulse of light answers.'],
+  ['A big hit', 'The slabs jolt wider and settle back, heavily.'],
+  ['Build', 'The openings close to a sliver, the slit fills from its foot, the water trembles harder. Then everything holds still for the last breath.'],
+  ['Drop', 'The slabs open wide, a great wave crosses the pool, and rain falls inside the light, thinning over about eight seconds.'],
+];
+export const SIGNATURE = {
+  oculus: 'Its own: a swell of light falls down the shaft on each kick, then the sixteen niches light one after another, both ways round.',
+  cross: 'Its own: the four arms each follow a part of the music (bass, low mids, mids, highs), so the cross changes shape with the song.',
+  baths: 'Its own: each blade of light follows a part of the music and has its own width.',
+  atrium: 'Its own: the light runs along the roof cut, and the higher the melody goes, the higher the ripple light climbs the wall.',
+  portals: 'Its own: the pulse runs from arch to arch into the distance, and a drop opens the arches one after another.',
+  stair: 'Its own: the light climbs the steps on each kick, and after a drop water runs down them.',
+};
 const READ = 'Read in one second';
 export const CRITIQUE = {
   oculus: [
@@ -52,6 +72,7 @@ export const CRITIQUE = {
   ],
 };
 export const OPEN = [
+  'Rain, drips and the wave show best where light falls on water. Two Baths cameras ("Down the channel", "Past the corner") see little of either, so they stay the quietest views.',
   'Pace: a camera holds for 10 to 28 seconds, depending on the shot, before it walks on or changes place, and Auto stays in a room for 18 to 45 seconds, leaving at a drop or a breakdown when there is one. That suits the rooms, but it is slower than the other styles. Say if you want it quicker.',
   'Atrium is the softest of the six: light comes in along the whole roof, so its shadows stay dark grey on a drop.',
   'Stair has the least water: only the strip at its foot.',

@@ -8,6 +8,8 @@
  *
  *   patches   the surfaces: strips of quads between two lines (a flat wall is a strip of one)
  *   at(open)  where the moving slabs stand for an aperture (0 almost shut … 1 wide open), and the openings then
+ *             (v: up to five slabs' own places round that, -1 to 1 each: the music moves them, 0 = together)
+ *   run       how far along the room a point of the openings is, 0 to 1: the way a pulse of light travels
  *   path      the sun's directions (towards it) from one end of its sweep to the other; the bounce light is baked at each
  *   cut       the second light: a tall slit on a wall and the way its light goes (the snare)
  *   shots     the cameras: from a → b and back, standing on the floor (or wading), level, verticals upright
@@ -50,7 +52,13 @@ export interface Room {
   bottom: number;
   path: V3[]; /** Sun irradiance. */ E: number; /** Radiance of the sky in the openings. */ sky: number;
   haze: number; ev: number; caustics: number; /** How hard the film's toe pulls the shadows down (0.045 if not given). */ toe?: number;
-  at(open: number): Aperture;
+  at(open: number, v?: readonly number[]): Aperture;
+  /** The way light travels through the room: along an axis (x y z, offset) or out from a point (centre, 1 / reach), and how long it takes (s). None: the drum's niches light up one after another instead. */
+  run?: { axis?: [number, number, number, number]; /** Measured where the light lands, not at the openings. */ place?: boolean; out?: [number, number, number, number]; time: number; /** How dark it is between the pulses in a groove (0.42), how long one trails behind itself (0.17 of the way), and how strong it is (1.35). */ dark?: number; tail?: number; k?: number; /** How far before the first opening it starts (0.15 of the way). 0 where that opening is the picture's largest: until the pulse got there, the last one fading made a kick a dip. */ lead?: number };
+  /** A straight hall: its waves run as straight fronts (half the hall's width). */
+  front?: number;
+  /** Water runs down its steps after a drop: the height it comes from. */
+  flows?: number;
   cut: Cut;
   shots: ShotDef[];
   /** Pairs of shots with a clear straight line between them: the camera walks it (between the others it changes in the dark). */
@@ -170,6 +178,8 @@ function oculus(): Room {
   return {
     id: 'oculus', label: 'Oculus', patches: g.p, blocks: g.blocks, pool: { r: 19.6 }, bottom: 0.16,
     path: [nz([0.68, 0.80, 0.56]), nz([0.60, 0.86, 0.60]), nz([0.50, 0.93, 0.50]), nz([0.34, 1, 0.36])], E: 40, sky: 2.6, haze: 0.006, ev: 0.6, caustics: 0.5,
+    // (A swell of light falls down the shaft, from the eye to the water; then its niches answer.)
+    run: { axis: [0, -1 / TOP, 0, 1], place: true, time: 0.45, dark: 0.46, tail: 0.42, k: 1.25 },
     at(o) { const x = -(0.4 + 9.5 * o); return { moves: [[0, 0, 0], [x, 0, 0]], portals: [{ c: [0, TOP + 1.8, 0], u: [OR, 0, 0], v: [0, 0, OR], disc: true, cover: [x, LR, 0] }], frac: o }; },
     cut, walks: ['edge-wade', 'edge-round', 'edge-under', 'round-wade', 'under-wade', 'round-under'],
     shots: [
@@ -213,10 +223,13 @@ function cross(): Room {
   return {
     id: 'cross', label: 'Cross', patches: g.p, blocks: g.blocks, pool: { box: [-5.15, -40, 5.15, 1.2] }, bottom: 0.1,
     path: [nz([-0.09, 0.27, -1]), nz([-0.02, 0.31, -1]), nz([0.05, 0.36, -1]), nz([0.1, 0.42, -1])], E: 46, sky: 9, haze: 0.0008, ev: 0.8, caustics: 0.7,
-    at(o) {
-      const x = 0.5 * (1 - o), y = 0.35 * (1 - o), gx = vg - x, gy = hh - y;
-      return { moves: [[0, 0, 0], [x, -y, 0], [-x, -y, 0], [x, y, 0], [-x, y, 0]], frac: 0.12 + 0.88 * o,
-        portals: [{ c: [0, H / 2, Z - 1.5], u: [gx, 0, 0], v: [0, H / 2, 0] }, { c: [0, hy, Z - 1.5], u: [W + 2.3, 0, 0], v: [0, gy, 0] }] };
+    // (Each arm has its own width: up, down, left, right.)
+    run: { out: [0, 10.4, -41.5, 1 / 11], time: 0.7 }, front: 4.6,
+    at(o, e = []) {
+      const x = 0.5 * (1 - o), y = 0.35 * (1 - o), w = [0, 1, 2, 3].map((i) => (e[i] ?? 0) * (i < 2 ? 0.42 : 0.34) * o), g = [vg - x + w[0], vg - x + w[1], hh - y + w[2], hh - y + w[3]].map((k) => Math.max(0.05, k));
+      const [up, down, left, right] = g, t = (H - hy) / 2, a = (W + 2.3) / 2;
+      return { moves: [[0, 0, 0], [vg - up, left - hh, 0], [up - vg, right - hh, 0], [vg - down, hh - left, 0], [down - vg, hh - right, 0]], frac: 0.12 + 0.88 * o * ((up / (vg - x + 1e-3) + down / (vg - x + 1e-3) + left / (hh - y + 1e-3) + right / (hh - y + 1e-3)) / 4),
+        portals: [{ c: [0, hy + t, Z - 1.5], u: [up, 0, 0], v: [0, t, 0] }, { c: [0, hy / 2, Z - 1.5], u: [down, 0, 0], v: [0, hy / 2, 0] }, { c: [-a, hy, Z - 1.5], u: [a, 0, 0], v: [0, left, 0] }, { c: [a, hy, Z - 1.5], u: [a, 0, 0], v: [0, right, 0] }] };
     },
     cut, walks: ['ledge-steps', 'low-steps', 'behind-steps', 'ledge-low', 'behind-ledge', 'behind-low'],
     shots: [
@@ -247,7 +260,7 @@ function baths(): Room {
   holes.push([-3.4, -8, -2.85, -1]);
   g.slab('y', H, H + 1.3, X0, Z0, X1, Z1, holes, S);
   // Slabs on the roof that slide over the slits.
-  holes.forEach((h, i) => (i < 4 ? g.box(h[0] - 0.3, H + 1.32, h[3], h[2] + 0.3, H + 1.7, h[3] + 0.9, S, { group: 1, edges: 0 }) : g.box(h[2], H + 1.32, h[1] - 0.3, h[2] + 0.8, H + 1.7, h[3] + 0.3, S, { group: 2, edges: 0 })));
+  holes.forEach((h, i) => (i < 4 ? g.box(h[0] - 0.3, H + 1.32, h[3], h[2] + 0.3, H + 1.7, h[3] + 0.9, S, { group: i + 1, edges: 0 }) : g.box(h[2], H + 1.32, h[1] - 0.3, h[2] + 0.8, H + 1.7, h[3] + 0.3, S, { group: 5, edges: 0 })));
   // A stone ledge along the right wall and steps down into the water where you stand.
   g.box(10.9, -1, Z0, X1, 0.36, Z1, S);
   for (let i = 0; i < 4; i++) g.box(-9, -1, 3.4 + i * 0.6, 2, 0.16 * (i + 1), Z1, S);
@@ -256,10 +269,12 @@ function baths(): Room {
   return {
     id: 'baths', label: 'Baths', patches: g.p, blocks: g.blocks, pool: { box: [-13, -40, 10.9, 3.4] }, bottom: 0.14,
     path: [nz([-0.98, 1, 0.062]), nz([-0.80, 1, 0.062]), nz([-0.62, 1, 0.062]), nz([-0.42, 1, 0.062])], E: 26, sky: 46, haze: 0.007, ev: 1.75, caustics: 1,
-    at(o) {
-      const k = (1 - o) * 0.86, z = -D * k, x = -0.55 * k;
-      return { moves: [[0, 0, 0], [0, 0, z], [x, 0, 0]], frac: 1 - k, portals: holes.map((h, i): Portal => {
-        const x1 = i < 4 ? h[2] : h[2] + x, z1 = i < 4 ? h[3] + z : h[3];
+    // (Each blade of light has its own width.)
+    run: { axis: [0, 0, -1 / 40, -0.05], time: 0.75, dark: 0.36, k: 0.6 },
+    at(o, e = []) {
+      const k = holes.map((_, i) => Math.min(0.93, Math.max(0, (1 - o) * 0.86 - (i < 4 ? (e[i] ?? 0) : 0) * 0.42 * Math.sqrt(o)))), z = k.map((q) => -D * q), x = -0.55 * k[4];
+      return { moves: [[0, 0, 0], [0, 0, z[0]], [0, 0, z[1]], [0, 0, z[2]], [0, 0, z[3]], [x, 0, 0]], frac: 1 - (k[0] + k[1] + k[2] + k[3]) / 4, portals: holes.map((h, i): Portal => {
+        const x1 = i < 4 ? h[2] : h[2] + x, z1 = i < 4 ? h[3] + z[i] : h[3];
         return { c: [(h[0] + x1) / 2, H + 1.3, (h[1] + z1) / 2], u: [(x1 - h[0]) / 2, 0, 0], v: [0, 0, (z1 - h[1]) / 2] };
       }) };
     },
@@ -303,6 +318,7 @@ function atrium(): Room {
   return {
     id: 'atrium', label: 'Atrium', patches: g.p, blocks: g.blocks, pool: { box: [-11.5, -44, 21, 5] }, bottom: 0.12, caustics: 1.6,
     path: [nz([-0.72, 1, 0.24]), nz([-0.79, 1, 0.14]), nz([-0.86, 1, 0.04]), nz([-0.94, 1, -0.08])], E: 44, sky: 1.3, haze: 0.0007, ev: 0.35, toe: 0.085,
+    run: { axis: [0, 0, -1 / 60, -2 / 60], time: 0.9 },
     at(o) {
       const k = 5.2 * (1 - o), x0 = hx0 + k;
       return { moves: [[0, 0, 0], [k, 0, 0]], frac: 1 - k / 6, portals: [{ c: [(x0 + hx1) / 2, H + 2.2, (hz0 + hz1) / 2], u: [(hx1 - x0) / 2, 0, 0], v: [0, 0, (hz1 - hz0) / 2] }, { c: [2.5, H + 2.2, Z0 - 8.75], u: [3.5, 0, 0], v: [0, 0, 2.75] }] };
@@ -332,7 +348,7 @@ function portals(): Room {
   // And one before the end wall, so the last circle is a disc of light.
   holes.push([-9, Zend - 12, 13, Zend - 12 + D + 0.7]);
   g.slab('y', H, H + 2, -W - 2, Zend - 14, W + 2, 14, holes);
-  for (const h of holes) g.box(h[0] - 0.4, H + 2.03, h[3], h[2] + 0.4, H + 2.6, h[3] + 3.2, MAT.concrete, { group: 1, edges: 0 });
+  holes.forEach((h, i) => g.box(h[0] - 0.4, H + 2.03, h[3], h[2] + 0.4, H + 2.6, h[3] + 3.2, MAT.concrete, { group: i + 1, edges: 0 }));
   g.box(-W - 2, -1, Zend - 14, -W, H, 14); g.box(W, -1, Zend - 14, W + 2, H, 14); g.box(-W, -1, 12, W, H, 14);
   g.box(-W, -1, Zend - 14, W, H, Zend - 12);
   // Ledges down both sides with a door through every wall (a black recess on its face).
@@ -344,7 +360,8 @@ function portals(): Room {
   return {
     id: 'portals', label: 'Portals', patches: g.p, blocks: g.blocks, pool: { box: [-13.4, -73.5, 12, 6] }, bottom: 0.1,
     path: [nz([0.58, 1, 0.175]), nz([0.46, 1, 0.175]), nz([0.32, 1, 0.175]), nz([0.16, 1, 0.175])], E: 19, sky: 0.9, haze: 0.004, ev: 0.5, caustics: 1.2,
-    at(o) { const k = (1 - o) * 0.8 * D; return { moves: [[0, 0, 0], [0, 0, -k]], frac: 1 - k / D, portals: holes.map((h): Portal => ({ c: [(h[0] + h[2]) / 2, H + 2, (h[1] + h[3] - k) / 2], u: [(h[2] - h[0]) / 2, 0, 0], v: [0, 0, (h[3] - k - h[1]) / 2] })) }; },
+    run: { axis: [0, 0, -1 / 62, -12.6 / 62], time: 0.75, dark: 0.52, tail: 0.14, k: 0.85, lead: 0 },
+    at(o, e = []) { const q = holes.map((_, i) => (1 - Math.min(1, Math.max(0, o + (e[i] ?? 0)))) * 0.8 * D); return { moves: [[0, 0, 0], ...q.map((k): V3 => [0, 0, -k])], frac: 1 - q.reduce((a, k) => a + k, 0) / 5 / D, portals: holes.map((h, i): Portal => ({ c: [(h[0] + h[2]) / 2, H + 2, (h[1] + h[3] - q[i]) / 2], u: [(h[2] - h[0]) / 2, 0, 0], v: [0, 0, (h[3] - q[i] - h[1]) / 2] })) }; },
     cut, walks: ['axis-through', 'axis-side', 'axis-face', 'side-through', 'face-through', 'face-side'],
     shots: [
       { name: 'axis', label: 'On the axis', a: [0.2, 2.2, 9.6], b: [-1.2, 2.2, 5.6], la: [-0.9, 0, -30], lb: [-1.2, 0, -30], period: 84, fov: 56, shift: 0.24, calm: true, hold: [18, 28],
@@ -382,6 +399,7 @@ function stair(): Room {
   return {
     id: 'stair', label: 'Stair', patches: g.p, blocks: g.blocks, pool: { box: [-5.6, -6, 5.6, 4.6] }, bottom: 0.1, caustics: 0,
     path: [nz([-0.06, 0.41, -1]), nz([-0.03, 0.45, -1]), nz([0, 0.49, -1]), nz([0.04, 0.54, -1])], E: 46, sky: 13, haze: 0.0010, ev: 0.8,
+    run: { axis: [0, 0, -1 / 36, -5 / 36], place: true, time: 0.8 }, front: 4.6, flows: top,
     at(o) { const k = 1.52 * (1 - o); return { moves: [[0, 0, 0], [k, 0, 0], [-k, 0, 0]], frac: 1 - k / hw, portals: [{ c: [0, top + DH / 2, zt - 8.6], u: [hw - k, 0, 0], v: [0, DH / 2, 0] }] }; },
     cut, walks: ['climb-foot', 'foot-water', 'climb-water'],
     shots: [
