@@ -5,7 +5,9 @@
  *           edge is as soft as half a degree of sun makes it that far down, with no shadow map in it (that one only knows
  *           what stands inside the room)
  *   MESH    three concretes at full size, laid panel by panel as they were cast (no two panels alike); stains, worn corners; the
- *           slit is a well three metres deep, looked into: slabs across it, a tube of light at its far end
+ *           slit is a well three metres deep, looked into: slabs across it, a tube of light at its far end. The pockets in the wall
+ *           are lit by lines of light nobody sees, at foot, head and sides, each worked out exactly, and what they throw out through
+ *           the opening lies on the walk (which of them burn, and how, is oculus-show.ts's business)
  *   CAUS    the ripples' light as light: a sheet of it, bent by the waves and folded on to the floor or the wall, brightest
  *           where it folds
  *   WATER   a surface with nothing under it but depth: the beam goes on down, dim and soft, the blades' bars in it,
@@ -13,7 +15,6 @@
  *   SHAFT   the beam as sheets between the blades (exact along the ray), with vapour curling in it and nowhere else
  *   SKY     what is past the opening: cloud on the move, the sun burning through it, the blades with their ring and axle, and
  *           the light creeping round the slab that slides over it all
- *   LAMP    the thin beams of the lamps before the niches (what they do is oculus-show.ts's business)
  *   RAIN    drops in the beam and the small crowns they throw up
  *   GRADE   as every room's, with a shutter: what the camera's own movement smears in the time a film camera's stays open
  */
@@ -21,8 +22,8 @@ import { COMMON, GRADE_F } from './oculus-glsl';
 
 /** The pool's radius (m). It has no floor. */
 export const POOL = { r: 19.6 } as const;
-/** The lamps before the niches: how far out they stand, how wide their beams start, and how much wider a metre on (m). */
-export const LAMP = { r: 23.2, wide: 0.085, spread: 0.0125 } as const;
+/** The pockets: the wall they are in, their back, their floor, how tall and how wide (half, as an angle) they are; how far in their lights sit (oculus-rooms.ts has the drum). */
+export const NICHE = { r: 24, back: 27.6, floor: 0.41, tall: 8.99, half: 0.11781, light: 26.85 } as const;
 const f1 = (x: number): string => (Number.isInteger(x) ? `${x}.0` : String(x));
 
 export const OPEN = `
@@ -87,7 +88,7 @@ void main() {
 
 export const MESH_FINE_F = COMMON + OPEN + `
 centroid in vec3 v_p; in vec3 v_n; in vec4 v_t; centroid in vec2 v_uv; centroid in vec2 v_lm; centroid in vec4 v_e; flat in float v_m;
-uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_hitCol, u_cutF, u_mean3; uniform vec4 u_aim; uniform vec2 u_ends; uniform vec4 u_wk, u_pool;
+uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_hitCol, u_cutF, u_mean3; uniform vec4 u_pk[32]; uniform vec4 u_wk, u_pool;
 uniform sampler2D u_a0, u_n0, u_a1, u_n1, u_a2, u_n2, u_net, u_lA, u_lB;
 out vec4 frag;
 float ggx(vec3 n, vec3 l, vec3 V, float r) { vec3 H = normalize(l + V); float a = r * r, a2 = a * a, nh = max(dot(n, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
@@ -98,10 +99,23 @@ float inside(vec3 p) {
   vec3 s = (u_sunVP * vec4(p, 1.0)).xyz * 0.5 + 0.5; if (max(abs(s.x - 0.5), abs(s.y - 0.5)) > 0.499) return 1.0;
   vec2 e = 1.3 / vec2(textureSize(u_sm, 0)); return (texture(u_sm, s) * 2.0 + texture(u_sm, s + vec3(e.x, e.y * 0.4, 0.0)) + texture(u_sm, s + vec3(-e.x * 0.4, e.y, 0.0)) + texture(u_sm, s - vec3(e.x, e.y * 0.4, 0.0)) + texture(u_sm, s - vec3(-e.x * 0.4, e.y, 0.0))) / 6.0;
 }
-const float FOOT = ${f1(LAMP.r)};
-#define SPREAD(t) (${f1(LAMP.wide)} + ${f1(LAMP.spread)} * (t))
-/** A lamp of the ring: how bright, how much of the palette's colour. */
-vec2 lamp(float i) { return texelFetch(u_run, ivec2(int(mod(i + 32.0, 16.0)), 0), 0).ba; }
+const float NR = ${f1(NICHE.r)}, NB = ${f1(NICHE.back)}, NF = ${f1(NICHE.floor)}, NH = ${f1(NICHE.tall)}, NA = ${f1(NICHE.half)}, NL = ${f1(NICHE.light)}; const float WL = NL * NA, WF = NR * NA, WB = NB * NA;
+/** What a line of light gives a surface (a little less far off than it should: its glass throws it at the wall). v: across the line, to it; np: the surface's normal, that way; nl: its normal along the line; a to b: the line's ends, from the point. */
+float strip(vec2 np, float nl, vec2 v, float a, float b) { float d = dot(v, v) + 0.02, A = inversesqrt(d + a * a), B = inversesqrt(d + b * b); return max(dot(np, v) / d * (b * B - a * A) + nl * (A - B), 0.0) / (1.0 + 0.07 * d); }
+/** Pocket i's light at p (x: across, y: above its floor, z: out from the drum's middle), n the normal in the same axes. */
+vec3 pocket(float i, vec3 p, vec3 n) {
+  int k = int(mod(i + 32.0, 16.0)) * 2; vec4 q = u_pk[k], e = u_pk[k + 1]; if (q.x + q.y + q.z + q.w < 0.003) return vec3(0.0);
+  float dz = NL - p.z, y0 = e.x * NH - p.y, y1 = e.y * NH - p.y, all = 0.5 * (q.x + q.y) + 0.5 * (q.z + q.w) * (e.y - e.x), s = max(NR - p.z, 0.0);
+  vec4 l = vec4(strip(n.yz, n.x, vec2(0.28 - p.y, dz), -WL - p.x, WL - p.x), strip(n.yz, n.x, vec2(NH - 0.28 - p.y, dz), -WL - p.x, WL - p.x), strip(n.xz, n.y, vec2(-WL - p.x, dz), y0, y1), strip(n.xz, n.y, vec2(WL - p.x, dz), y0, y1));
+  // The floor takes it from the wall as much as from the lights: the nearer the opening, the more so.
+  float fl = max(n.y, 0.0) * smoothstep(NL, NR, p.z); l *= mix(vec4(1.0), vec4(2.4, 22.0, 8.0, 8.0), fl); all *= 1.0 + 3.0 * fl;
+  if (s > 0.0) {
+    // Out on the walk: only what comes through the opening. From one side it falls out slanting, the pocket's shape drawn long.
+    float t = (NL - NR) / dz, w = 0.07 + 0.11 * s, off = exp(-0.38 * s); vec2 x = abs(vec2(-WL, WL) + (p.x - vec2(-WL, WL)) * t);
+    l *= off * vec4(vec2(smoothstep(WF + 0.2 + 0.9 * s, WF - 0.1 - 0.5 * s, abs(p.x))), smoothstep(WF + w, WF - w, x)); all *= off * smoothstep(WF + 0.3 + s, WF - 0.6, abs(p.x));
+  }
+  return mix(u_lampCol, u_hitCol, e.w) * (dot(l, q) * 0.125 + 0.004 * all);
+}
 void main() {
   if (v_m > 3.5 && v_m < 4.5) {
     // The slit: a well three metres deep, looked into. Slabs of concrete across it, a tube of light standing at its far end.
@@ -173,23 +187,22 @@ void main() {
     if (s > 0.002) L += s * rn.x * u_sunCol * (max(dot(n, u_sun), 0.0) * alb * 0.31831 + max(nl, 0.0) * ggx(n, u_sun, V, rough) * (steel ? 6.0 : 1.0));
   }
   {
-    // A light at the foot of every niche, hidden behind its lip, washing up the back of it.
-    float t = atan(v_p.z, v_p.x) / 0.3926991, i = floor(t + 0.5), r = length(v_p.xz); vec2 la = lamp(i); vec3 lc = mix(u_lampCol, u_hitCol, la.y); float I = 0.78 * la.x / (1.0 + 0.40 * la.x);
-    if (I > 0.002 && v_p.y > 0.03 && r > 19.0 && v_p.y < 9.8 && r < 27.9) {
-      float x = abs(t - i) * 0.3926991 * r, in_ = smoothstep(24.0, 24.04, r) * step(abs(t - i), 0.31), h = v_p.y - 0.4, D = max(26.6 - r, 0.0) + 0.75, upw = max(N.y, 0.0), face = max(dot(N, vec3(-v_p.x, 0.0, -v_p.z) / r), 0.0);
-      float wash = 1.75 / (1.75 + h * h * 0.52) * (0.75 * face + 0.45 * (1.0 - face) * (1.0 - abs(N.y)) + 0.62 * upw) * in_;
-      float out_ = upw * (1.0 - step(24.02, r)) * 0.3 * exp((r - 24.0) / 1.7) * (1.0 - smoothstep(2.2, 3.6 + (24.0 - r) * 0.4, x));
-      L += alb * lc * I * (wash + out_) * (1.0 + 0.8 * dot(dn, vec3(0.0, -1.0, 0.0)));
-    }
-    // Set in the walk before each niche: a ring of steel, thick glass, the light its beam comes from.
-    if (N.y > 0.5 && abs(r - FOOT) < 0.4 && v_p.y > 0.3) {
-      float l = length(vec2(r - FOOT, (t - i) * 0.3926991 * r)), w = u_px * dist * 1.5 + 0.004; L = mix(L, L * 0.25 + (sky + bnc) * 0.03, smoothstep(0.20 + w, 0.20 - w, l)); L += lc * I * smoothstep(0.125 + w, 0.125 - w, l) * (0.8 + 1.4 * exp(-l * l / 0.004)) + alb * lc * I * 0.02 / (0.02 + l * l) * smoothstep(0.2, 0.21, l);
-    }
-    // Where the beams end: a spot on the dome's rings (even lamps and odd ones lean their own way).
-    if (v_p.y > 9.0) for (int e = u_zero; e < 2; e++) {
-      float hy = v_p.y - 0.47, in_ = e == 0 ? u_aim.x : u_aim.y, rd = e == 0 ? u_aim.z : u_aim.w, of_ = atan(rd * hy, FOOT - in_ * hy), kf = (t - of_ / 0.3926991 - float(e)) * 0.5, k = 2.0 * floor(kf + 0.5) + float(e), edge_ = 1.0 - smoothstep(0.30, 0.50, abs(kf - floor(kf + 0.5))); vec2 lk = lamp(k), hit_ = u_ends; float off = abs(hy - (e == 0 ? hit_.x : hit_.y)); if (lk.x < 0.01 || off > 1.4) continue;
-      float a = k * 0.3926991; vec3 ra = vec3(cos(a), 0.0, sin(a)), ax = normalize(vec3(0.0, 1.0, 0.0) - ra * in_ + vec3(-ra.z, 0.0, ra.x) * rd), v = v_p - ra * FOOT - vec3(0.0, 0.47, 0.0); float al_ = dot(v, ax), w = SPREAD(al_), d2 = dot(v, v) - al_ * al_;
-      L += alb * mix(u_lampCol, u_hitCol, lk.y) * lk.x * max(dot(n, -ax), 0.0) * 0.9 * smoothstep(1.4, 0.7, off) * edge_ * (exp(-d2 / (w * w) * 1.3) + 0.045 * exp(-d2 / (w * w * 12.0)));
+    // The pockets.
+    float t = atan(v_p.z, v_p.x) / 0.3926991, i = floor(t + 0.5), r = length(v_p.xz);
+    if (r > 19.0 && r < 27.75 && v_p.y > 0.03 && v_p.y < 9.43 && (r > NR - 0.02 || N.y > 0.5)) {
+      bool in_ = r > NR - 0.02;
+      for (float k = in_ ? 0.0 : -1.0; k < (in_ ? 0.5 : 1.5); k += 1.0) {
+        float j = i + k, a = j * 0.3926991, o = (t - j) * 0.3926991; vec3 er = vec3(cos(a), 0.0, sin(a)), et = vec3(-er.z, 0.0, er.x), q = vec3(sin(o) * r, max(v_p.y - NF, 0.0), cos(o) * r), ln = vec3(dot(n, et), n.y, dot(n, er));
+        if (in_ && abs(o) > NA + 0.004) continue; L += alb * pocket(j, q, ln);
+        // The line round its back wall, up one side, over and down the other, and what it throws on the stone beside it.
+        vec4 e = u_pk[int(mod(j + 32.0, 16.0)) * 2 + 1];
+        if (in_ && e.z > 0.004) {
+          float side = (NA - abs(o)) * r, top = NH - q.y, back = NB - r, w = 0.028, aw = max(w, 0.75 * u_px * dist), all = NH + WB, near = back < 0.15 ? 0.0 : back; vec3 lc = mix(u_lampCol, u_hitCol, e.w) * e.z;
+          // (Up the sides, then in along the head: how far along it burns, softer the further off it is seen.)
+          vec2 d = vec2(length(vec2(side - 0.11, near)), length(vec2(top - 0.11, near))), at = vec2(q.y, NH + WB - abs(q.x)), sf = 0.12 + d * 0.9, on = smoothstep(-sf, sf, at - e.x * all) * smoothstep(sf, -sf, at - e.y * all - 0.1);
+          L += alb * lc * dot(on, 0.022 / (0.05 + d) * exp(-d / 1.6)); if (near == 0.0) L += lc * 1.5 * (w / aw) * max(side > 0.08 && top > 0.11 ? on.x * smoothstep(aw + 0.6 * u_px * dist, aw - 0.6 * u_px * dist, d.x) : 0.0, side > 0.11 ? on.y * smoothstep(aw + 0.6 * u_px * dist, aw - 0.6 * u_px * dist, d.y) : 0.0);
+        }
+      }
     }
   }
   // The slab over the opening: light creeps round its rim.
@@ -369,30 +382,6 @@ void main() {
   // What carries them: a ring let into the stone, and an axle across.
   float rr = length(q.xz), axle = abs(al), ring = smoothstep(u_op.x - 0.20 - sf, u_op.x - 0.20 + sf, rr); vec3 steel = back * 0.6 + u_sunCol * 0.02 * smoothstep(0.03, 0.0, abs(rr - u_op.x + 0.19)); c = mix(c, steel, max(ring, (1.0 - smoothstep(0.045 - sf, 0.045 + sf, axle)) * min(1.0, 0.09 / max(sf, 0.01))));
   frag = vec4(min(c, vec3(u_cap)), 1.0);
-}`;
-
-/** The lamps' beams: a thin shaft each, seen only where there is mist in it. */
-export const LAMP_V = `#version 300 es
-precision highp float; precision highp int; uniform sampler2D u_run; uniform mat4 u_vp; uniform vec3 u_eye, u_lampCol, u_hitCol; uniform vec4 u_aim; uniform vec2 u_ends; uniform float u_flip, u_px; out vec3 v_p; flat out vec3 v_a, v_x; flat out vec3 v_c;
-void main() {
-  int i = gl_InstanceID; bool odd = (i & 1) == 1; vec4 l = texelFetch(u_run, ivec2(i, 0), 0); float a = float(i) * 0.3926991, k = l.b - 0.13; vec3 ra = vec3(cos(a), 0.0, sin(a)), ax = vec3(0.0, 1.0, 0.0) - ra * (odd ? u_aim.y : u_aim.x) + vec3(-ra.z, 0.0, ra.x) * (odd ? u_aim.w : u_aim.z);
-  // It stops where it lands.
-  float far = min(36.0, ((odd ? u_ends.y : u_ends.x) + 0.12) * length(ax)); ax = normalize(ax);
-  vec3 A = ra * ${f1(LAMP.r)} + vec3(0.0, 0.44, 0.0), E = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z); float t = float(gl_VertexID >> 1) * far, x = float(gl_VertexID & 1) * 2.0 - 1.0; vec3 P = A + ax * t, D = P - E, S = cross(ax, D); float per = length(S); S /= max(per, 1e-3);
-  // Never thinner than a pixel and a half: dimmer instead.
-  float w = ${f1(LAMP.wide)} + ${f1(LAMP.spread)} * t, wp = max(w, 0.8 * u_px * length(D)); v_p = P + S * x * wp * 2.2; v_a = A; v_x = ax; v_c = mix(u_lampCol, u_hitCol, l.a) * k * k / (0.35 + k);
-  gl_Position = k > 0.01 ? u_vp * vec4(v_p.x, v_p.y * u_flip, v_p.z, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  // (Up in the dome it passes the rings' corners by a hand's breadth: a metre nearer, as depth goes, or they would slice it.)
-  if (gl_VertexID > 1 && k > 0.01) { vec3 q = v_p - D / length(D) * min(1.4, 0.3 * length(D)); vec4 h = u_vp * vec4(q.x, q.y * u_flip, q.z, 1.0); if (h.w > 0.2) gl_Position.z = h.z / h.w * gl_Position.w; }
-}`;
-export const LAMP_F = `#version 300 es
-precision highp float; precision highp sampler3D; in vec3 v_p; flat in vec3 v_a, v_x; flat in vec3 v_c; uniform highp sampler3D u_fog; uniform vec3 u_eye; uniform float u_flip, u_time, u_px; uniform vec4 u_aim; out vec4 frag;
-void main() {
-  vec3 E = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z), D = v_p - E, o = v_p - v_a; float d = length(D), t = max(dot(o, v_x), 0.0), w = ${f1(LAMP.wide)} + ${f1(LAMP.spread)} * t;
-  float m = smoothstep(0.34, 0.74, texture(u_fog, v_p / 10.5 + vec3(0.012, -0.026, 0.009) * u_time).r), f = smoothstep(0.35, 0.70, texture(u_fog, v_p / 3.1 + vec3(-0.02, -0.05, 0.03) * u_time).g);
-  // How far from its middle: worked out here, not carried over from the strip's corners (which would skew it).
-  float wide = max(w, 0.8 * u_px * d), x2 = max(dot(o, o) - t * t, 0.0) / (wide * wide), core = exp(-x2 * 2.6), I = core * (0.28 + 1.5 * m * (0.6 + 0.8 * f)) * (0.30 / (w + 0.16) + 2.0 * exp(-t * 1.5)) * min(1.0, w / (0.8 * u_px * d)) * smoothstep(1.2, 6.0, d) * smoothstep(36.0, 26.0, t);
-  frag = vec4(v_c * I * 0.085, 0.0);
 }`;
 
 /** Rain in the beam (u_mode 0), single drips (1: x, z, age, strength), and the little crowns where drops land (2). */

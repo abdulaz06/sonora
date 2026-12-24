@@ -2,7 +2,7 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-25): round 4 of the review, Oculus room only: a light show, a bottomless pool, two proper light sources (D125); waiting for Abdul's verdict.** The other five rooms are as approved in round 2 and get the same treatment after his yes. Page: `verify/review-1.3-oculus/index.html` (local, real songs; earlier rounds linked from it)
+**Now (2026-12-25): round 5 of the review, Oculus room only: no lamps, no beams, the light show in the wall's pockets, in five versions (D126); waiting for Abdul to pick one.** The other five rooms are as approved in round 2 and get the same treatment after his yes. Page: `verify/review-1.3-oculus/index.html` (local, real songs; earlier rounds linked from it)
 
 **Summary:**
 - **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
@@ -117,7 +117,7 @@ His answers:
 - [x] Light show, beams, strobe switch with its warning (settings and controller share it; tried in the app's settings in a browser: Escape and "Keep it off" leave it off, a yes is saved; the controller window needs the desktop app and was not tried)
 - [x] Tuned on real songs, gates, review page (`scripts/oculus/review-r4.sh`, `review-r4.mjs`): **stopped for his verdict on the Oculus room**
 - [ ] After his yes: the other five rooms, their scans listed for his OK first. Re-record the menu picture and the palette thumbnails (they still show round 2) once the rooms are final
-- [ ] **Open question for Abdul:** the default show passes our whole-picture limit but not WCAG's limit by area (D125). Before release it needs a photosensitivity notice the first time Oculus opens (my pick), or a calmer default with the full show behind the switch. The README and the engineering page speak of WCAG 2.3.1; they must not cover Oculus as they stand.
+- [x] Asked: the default show passes our whole-picture limit but not WCAG's limit by area (D125). His answer (round 5): a short notice the first time Oculus opens, with a button for a calmer version; the full show stays the default. The README and the engineering page speak of WCAG 2.3.1; they must not cover Oculus as they stand.
 
 Results (Oculus room only; the other five rooms, Cosmos, Meadow, Ink, Silk and Warp compared with e4dfaf8 frame by frame: no further apart than that version is from itself):
 - Kicks seen 23 of 23, rise 21.4% over the whole picture, lag 71 ms; flicker 0.42 swings a second, largest one-frame step 0.081, nothing blown out; every palette passes; 120 and 165 fps pass against 60 over 12 s (over the old 6 s, 165 failed on the number of brightness swings; the window was too short to count them, D125).
@@ -126,6 +126,32 @@ Results (Oculus room only; the other five rooms, Cosmos, Meadow, Ink, Silk and W
 - Found by the refresh rate gate: one sequence of random numbers for everything dealt another show at another frame rate, and the show's beat clock never lined up with the song's. Both fixed, both tested; the kick's lag went from 81 to 70 ms. It also showed that the picture could get darker on a kick after a drop: patterns now play hardest on the beat.
 - Found by looking at the finished clip at full size: the glaring patch on the water, and a flat white disc of sun on the walk at the drop (highlights are eased in now, not cut off).
 - 138 unit tests, 1 to do (the flash guard's gap, D125), parity, site check, camera clearance, smoke.
+
+### Round 5: no lamps, no beams; the show in the pockets (2026-12-25)
+Abdul on round 4: "I don't like the lamps in the floor or their beams of light, I think it's doing too much, it was cooler when it was just the light from the pockets." Take them out, and make the show from the pockets better.
+
+His answers:
+- What the light does in a pocket: unsure from words alone. "I'd like to see all and choose": whole pocket at once, light that moves, light from the sides, outlines.
+- Spill: on the floor and in the water's mirror. Nothing in the air.
+- After a drop: big and clear. As fast and flickery as before, one idea at a time.
+- Safety: a notice the first time Oculus opens, with a button for a calmer version.
+
+- [x] Lamps, beams and the spots on the dome out
+- [x] Pockets lit by hidden lines of light at foot, head and sides; the light falls out on the walk and shows in the water (D126)
+- [x] Ten plays (what the light does inside a pocket) on top of the patterns; five versions, `oculusPockets=block|move|sides|lines` or none for all
+- [x] The calmer show (`Show.gentle`), tested; not reachable in the app yet
+- [x] Tuned on real songs, gates, page with a live switch between the versions (`scripts/oculus/review-r5.sh`, `review-r5.mjs`): **stopped for his choice**
+- [ ] After his choice: only that version stays (or his mix), the query goes; the notice on first open with the calmer version, measured against the area rule
+- [ ] After his yes on the room: the other five rooms, as under round 4
+
+Results (the version with everything, the default until he picks; Oculus room only):
+- Kicks seen 23 of 23 somewhere in the picture, 20 of 23 over the whole of it; rise 16.7% (21.4% with the lamps: the light covers less of the picture now), lag 85 ms (71). Flicker 0.33 swings a second (0.42), largest one-frame step 0.063 (0.081), nothing blown out; every palette passes. 120 and 165 fps pass against 60 (0.42 to 0.50 swings a second).
+- Kicks per version at 60 / 165 fps, median change over the drop (`rate.mjs`, 12 s): whole pocket 16 / 19%, moving 15 / 22, sides 20 / 20, outlines 14 / 18, everything 18 / 19.
+- One frame at 1080p: Low 1.8, Medium 2.6, High 4.4 ms; at 2560x1600: Low 2.2, Medium 3.1, High 7.0 ms. Medium is still just over the "about 2.5" he gave: the pockets' lights cost nearly what the beams did.
+- Flashes by area (WCAG 2.3.1, five seconds each): 9% of the picture over 3 a second in the seconds after a drop and in a dense song (35% of the worst third), 25% (65%) in the wildest pattern. Whole picture at most 0.5 a second. Round 4 had 13 to 26%. Still not a pass by area, so the notice stays needed.
+- Found on the way: with each pocket starting its flicker anywhere, all sixteen could go dark together (the whole ring blinked up to 11 times a second in some patterns); neighbours take turns now, up to 6 in the worst. A test holds it for the show as a whole.
+- The other five rooms against e4dfaf8, frame by frame: no further apart than that version is from itself (Atrium and Portals run three more times to be sure).
+- 140 unit tests, 1 to do (the flash guard's gap, D125), parity, site check, camera clearance, smoke.
 
 ### Gates
 (Round 1; round 2's are under it.)

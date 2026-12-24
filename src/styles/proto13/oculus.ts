@@ -27,6 +27,7 @@
  *   bars of light   blades across the opening: a groove turns them into the light, hats nudge, snares swing them
  *   mist            in the beam only: pushed by the bass, parted by a drop
  *   the pool        has no floor: the beam goes down into it until the water has taken it
+ *   the light show  in the wall's pockets, the slit and the blades (oculus-show.ts, D125, D126)
  */
 import { createRng, type Vec3 } from '../../engine/math';
 import type { QualityParams } from '../../engine/quality';
@@ -36,8 +37,8 @@ import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { createTarget, deleteTarget, makeProgram, setUniforms, type Program, type Target, type UniformValue } from '../shared/gl';
 import { Drive } from './drive';
 import { BRIGHT_F, DEPTH_F, SOLID_F, DOWN_F, FULL, GRADE_F, GROUPS, MAXP, MESH_F, MESH_V, NET_F, RAIN_F, RAIN_V, RIP_F, RUN, SHAFT_F, SKY_F, SKY_V, UP_F, WATER_F } from './oculus-glsl';
-import { BAYS, LAMPS, Show } from './oculus-show';
-import { CAUS_F, CAUS_V, FOG_F, GRADE_FINE_F, LAMP, LAMP_F, LAMP_V, MESH_FINE_F, RAIN_FINE_F, RAIN_FINE_V, SHAFT_FINE_F, SKY_FINE_F, WATER_FINE_F } from './oculus-fine-glsl';
+import { BAYS, Show, type Look } from './oculus-show';
+import { CAUS_F, CAUS_V, FOG_F, GRADE_FINE_F, MESH_FINE_F, RAIN_FINE_F, RAIN_FINE_V, SHAFT_FINE_F, SKY_FINE_F, WATER_FINE_F } from './oculus-fine-glsl';
 import { buildMesh, readCharts, STRIDE, type Charts } from './oculus-mesh';
 import { Melody } from './oculus-music';
 import { createWater, type Water } from './oculus-water';
@@ -88,24 +89,18 @@ function lightOf(c: readonly number[]): Vec3 {
 
 /** The palette's strongest colour: the accent, unless another is far more of a colour than it. */
 function strongest(p: StyleContext['palette']): readonly number[] { const c = (x: readonly number[]): number => Math.max(...x) - Math.min(...x); return [p.primary, p.secondary, p.highlight].reduce<readonly number[]>((a, b) => (c(b) > c(a) * 1.35 ? b : a), p.accent); }
-/** The palette's colour as a lamp throws it: as strong as it comes, as bright as white. */
+/** The palette's colour as a light throws it: as strong as it comes, as bright as white. */
 function vivid(c: readonly number[]): Vec3 { const n = lightOf(c), g = 0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]; return mul(n.map((x) => Math.max(0.02, g + (x - g) * 1.4)) as Vec3, 1); }
 
-/** How far up (m) a lamp's beam meets the dome, leaning in and round by so much a metre: the drum's own steps (oculus-rooms.ts). */
-function ends(lean: number, round: number): number {
-  for (let h = 11.4; h < 23.4; h += 0.05) { const y = h + 0.47, k = y < 12.7 ? 0 : Math.ceil((Math.asin(Math.min(1, (y - 12.7) / 10.8)) / Math.PI) * 14 - 1e-6), r = 23.1 - (17.6 * Math.min(7, k)) / 7; if (y > 12 && Math.hypot(LAMP.r - lean * h, round * h) > r) return h; }
-  return 99;
-}
-
 interface RoomGL { r: Room; vao: WebGLVertexArrayObject; buf: WebGLBuffer[]; seen: number; all: number; lA: WebGLTexture; lB: WebGLTexture; ch: Charts; csm: WebGLTexture | null; cutVP: Float32Array; land: Vec3[]; /** Points of the water the sun reaches, for each place on its path. */ lit: [number, number][][]; lo: Vec3; hi: Vec3; dir: Director; /** Rooms the camera flies through (the others go from shot to shot). */ fly: Flight | null; visits: number }
-interface Heavy { water: Program; mesh: Program; shaft: Program; sky: Program; rain: Program; grade: Program; lamp?: Program }
+interface Heavy { water: Program; mesh: Program; shaft: Program; sky: Program; rain: Program; grade: Program }
 interface Light { open: number; s: number; sun: number; sky: number; cut: number; swell: number; dim: number; /** How used to the dark the eye is: 1 opens the exposure by 0.42 stops. */ eye: number; time: number;
   /** The slabs' own places; the light's strength along the openings (RUN texels: as it lands, as it bounces, the niches' lights). */ v: number[]; run: Float32Array;
   /** The slit's stroke: how far, which way, how quickly it fades behind; and what that leaves of it in all. */ stroke: Vec3; strokeM: number;
   /** The net of light the ripples throw: its clock, how sharp, how high up the walls. */ net: number; sharp: number; climb: number;
   wat: { tex: WebGLTexture; box: number[] }; flow: Vec3; rain: number; rainT: number; drips: Float32Array; drip: number;
   /** Rooms seen from close by: how far the blades are turned from the sun (rad); rings on the water; the vapour: pushed outward (m), parted (how far out, how much). */ tilt: number; rings: number; push: number; part: [number, number];
-  /** The lamps' beams: how they lean; how far the slit has the palette's colour. */ aim: number[]; slitHue: number;
+  /** The pockets' lights (oculus-show.ts); how far the slit has the palette's colour. */ pockets: Float32Array; slitHue: number;
   /** The camera a moment ago and how long ago (s), for the shutter. */ was: Cam | null; ago: number }
 interface Frame { /** The picture's size, and the size it is drawn at. */ W: number; H: number; w: number; h: number; q: QualityParams['level']; ms: WebGLFramebuffer; rb: WebGLRenderbuffer[]; col: WebGLTexture; dep: WebGLTexture; fb: WebGLFramebuffer; rcol: WebGLTexture; rdep: WebGLTexture; rfb: WebGLFramebuffer; rw: number; rh: number; sh: Target; glow: Target[] }
 
@@ -133,7 +128,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   /** The programs for a quality; `fine`: for a room the camera flies through. */
   const forQ = (l: QualityParams['level'], fine: boolean): Heavy => {
     const id = l + (fine ? ' fine' : ''), F = Q[l].fine; let p = perQ.get(id);
-    if (!p && fine) { p = { water: makeProgram(gl, MESH_V, WATER_FINE_F, `#define DEPTHS ${F.depths}`), mesh: makeProgram(gl, MESH_V, MESH_FINE_F), shaft: makeProgram(gl, FULL, SHAFT_FINE_F, `#define STEPS ${F.steps}\n#define CUTS ${F.cuts}`), sky: makeProgram(gl, SKY_V, SKY_FINE_F), rain: makeProgram(gl, RAIN_FINE_V, RAIN_FINE_F), grade: makeProgram(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}`), lamp: makeProgram(gl, LAMP_V, LAMP_F) }; perQ.set(id, p); }
+    if (!p && fine) { p = { water: makeProgram(gl, MESH_V, WATER_FINE_F, `#define DEPTHS ${F.depths}`), mesh: makeProgram(gl, MESH_V, MESH_FINE_F), shaft: makeProgram(gl, FULL, SHAFT_FINE_F, `#define STEPS ${F.steps}\n#define CUTS ${F.cuts}`), sky: makeProgram(gl, SKY_V, SKY_FINE_F), rain: makeProgram(gl, RAIN_FINE_V, RAIN_FINE_F), grade: makeProgram(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}`) }; perQ.set(id, p); }
     if (!p) { p = { sky: P.sky, rain: P.rain, grade: P.grade, water: makeProgram(gl, MESH_V, WATER_F, `#define TAPS ${Q[l].taps}`), mesh: makeProgram(gl, MESH_V, MESH_F, `#define TAPS ${Q[l].taps}`), shaft: makeProgram(gl, FULL, SHAFT_F, `#define STEPS ${Q[l].steps}`) }; perQ.set(id, p); }
     return p;
   };
@@ -264,7 +259,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     if (pinShot) { const k = r.shots.findIndex((x) => x.name === pinShot); if (k >= 0) rooms[i]!.dir.pinned = k; }
   }
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const pinRoom = params?.get('oculusRoom') ?? '', pinShot = params?.get('camShot') ?? '', pinEye = params?.get('oculusEye')?.split(',').map(Number) ?? null; // (oculusEye: x,y,z of the eye, x,y,z it looks at, degrees: to look at one thing)
+  const pinRoom = params?.get('oculusRoom') ?? '', pinShot = params?.get('camShot') ?? '', askLook = params?.get('oculusPockets') ?? '', pinEye = params?.get('oculusEye')?.split(',').map(Number) ?? null; // (oculusEye: x,y,z of the eye, x,y,z it looks at, degrees: to look at one thing)
   let cur = Math.max(0, ROOM_IDS.indexOf(pinRoom)), next = -1, dip = 0, held = 0, auto = !pinRoom;
   // The order Auto walks the rooms in: Oculus first, the others shuffled.
   const order = [0, ...(() => { const o = [1, 2, 3, 4, 5]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; })()];
@@ -377,10 +372,10 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       u_cutU: mul(c.u, 1 / dot(c.u, c.u)), u_cutV: mul(c.v, 1 / dot(c.v, c.v)), u_zero: 0, u_cutOn: L.cut > 0.002 ? 1 : 0,
       u_run: runT, u_runA: r.run?.axis ?? [0, 0, 0, 0], u_runC: r.run?.out ?? [0, 0, 0, r.run?.place ? -1 : 0], u_port: port, u_portN: pN, u_stroke: L.stroke, u_wat: L.wat.tex, u_wbox: L.wat.box, u_rip: rip, ...open,
     };
-    const cap = 3.4 / ev, land2 = fine ? [0, 1].map((k) => ends(L.aim[k], L.aim[k + 2])) : [0, 0];
+    const cap = 3.4 / ev;
     const mesh: Record<string, UniformValue> = {
       ...common, u_vp: vp, u_move: m, u_caus: r.caustics, u_bnc: fine ? Math.max(0.17, frac * mix(1, gap, 0.7)) : frac, u_skyF: fine ? Math.max(0.17, frac * mix(1, gap, 0.6)) : frac, u_px: (2 * ty) / f.h, u_lsA: g.ch.top.slice(0, 3), u_lsB: g.ch.top.slice(3, 6), u_land: land, u_strokeM: L.strokeM, u_climb: L.climb, u_lamps: r.id === 'oculus' ? 1 : 0, u_lampCol: lampC, u_flow: L.flow,
-      u_wk: wk, u_pool: pool, u_mean: mean, ...(fine ? { u_hitCol: hit, u_cutF: slitC, u_aim: L.aim, u_ends: land2, u_a0: fineT.a0, u_n0: fineT.n0, u_a1: fineT.a1, u_n1: fineT.n1, u_a2: fineT.a2, u_n2: fineT.n2, u_net: caus!.t } : { u_a0: mats.a0, u_n0: mats.n0, u_a1: mats.a1, u_n1: mats.n1, u_net: net }), u_lA: g.lA, u_lB: g.lB,
+      u_wk: wk, u_pool: pool, u_mean: mean, ...(fine ? { u_hitCol: hit, u_cutF: slitC, u_pk: L.pockets, u_a0: fineT.a0, u_n0: fineT.n0, u_a1: fineT.a1, u_n1: fineT.n1, u_a2: fineT.a2, u_n2: fineT.n2, u_net: caus!.t } : { u_a0: mats.a0, u_n0: mats.n0, u_a1: mats.a1, u_n1: mats.n1, u_net: net }), u_lA: g.lA, u_lB: g.lB,
     };
     const view = { u_tan: tan, u_right: b.right, u_up: b.up, u_fwd: b.fwd, u_shift: shift };
     const see = (fb: WebGLFramebuffer, w: number, h: number, flip: number, hot: number): void => {
@@ -397,10 +392,6 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     const beams = { u_np: ports.length, u_pc: arr('c'), u_pu: arr('u'), u_pv: arr('v') };
     // Rain, and single drips: light added to the picture, behind whatever stands in front of it.
     const wetAir = (flip: number, h: number): void => {
-      if (pq.lamp) {
-        gl.useProgram(pq.lamp.prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.bindVertexArray(none);
-        setUniforms(gl, pq.lamp, { u_run: runT, u_vp: vp, u_eye: e, u_lampCol: lampC, u_hitCol: hit, u_aim: L.aim, u_ends: land2, u_flip: flip, u_px: (2 * ty) / h, u_fog: fog!, u_time: L.time }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, LAMPS); gl.depthMask(true); gl.disable(gl.BLEND);
-      }
       if (L.rain < 0.004 && !L.drip) return;
       gl.useProgram(pq.rain.prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.bindVertexArray(none);
       setUniforms(gl, pq.rain, { ...common, ...beams, u_vp: vp, u_flip: flip, u_right: b.right, u_t: L.rainT, u_px: (2 * ty) / h, u_span: 9, u_top: DRIP, u_col: mul(sunC, (0.55 / r.E) * RAINLIGHT), u_drip: L.drips, u_mode: 0 });
@@ -453,7 +444,9 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const mel = new Melody(), vs = [0, 1, 2, 3, 4].map(() => ({ x: 0, v: 0 }));
   /** Pulses of light on their way through the room: where (0 to 1), how strong, how long they take, which way. */
   let pulses: { at: number; k: number; time: number; back: boolean }[] = [];
-  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 < 2 || (i % 4 === 2 && i >> 2 >= 24 && i >> 2 < 32) ? 1 : i % 4 === 2 && i >> 2 < 16 ? [0.9, 0.12, 0.5, 0.06][(i >> 2) % 4] : 0)), show = new Show(1213), waves = new Float32Array(16);
+  // What the light may do inside a pocket (oculusPockets=block, move, sides, lines or any of them with a +: to compare).
+  const look: Look = { move: !askLook || askLook.includes('move'), sides: !askLook || askLook.includes('sides'), lines: !askLook || askLook.includes('lines') };
+  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 < 2 || (i % 4 === 2 && i >> 2 >= 24 && i >> 2 < 32) ? 1 : 0)), evenPk = Float32Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? [0.55, 0.1, 0.35, 0.05][(i >> 3) % 4] : i % 8 < 4 ? [0.3, 0.06, 0.2, 0.03][(i >> 3) % 4] : i % 8 === 5 ? 1 : 0)), show = new Show(1213, look), waves = new Float32Array(16);
   let strokeT = 9, strokeDir = 1, fill = 0, netT = 0, sharp = 0.3, climb = 0.5, shake = 0, wet = 0, rainT = 0, flowY = -9, flowOn = 0, pat = 0, notch = 0, notchT = 9, sinceDrop = 99, sinceDrip = 9, hHigh = 0.5, hStrong = 0.4, quiet = 0;
   // The blades' turn; the vapour.
   const tilt = { x: 0.1, v: 0 };
@@ -517,7 +510,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     }
     // What bounces comes from all round: the same, spread out.
     for (let i = 0; i < RUN; i++) { let a = 0, n = 0; for (let j = -16; j <= 16; j += 4) { const k = Math.min(RUN - 1, Math.max(0, i + j)), w = 1 - Math.abs(j) / 20; a += run[k * 4] * w; n += w; } run[i * 4 + 1] = a / n; }
-    const on = !!rooms[cur]?.fly; for (let i = 0; i < 32; i++) run[i * 4 + 2] = !on ? 0 : i < 16 ? show.lamps[i] : i < 16 + BAYS ? show.bays[i - 16] : show.gaps[i - 24]; for (let i = 0; i < LAMPS; i++) run[i * 4 + 3] = on ? show.hues[i] : 0;
+    const on = !!rooms[cur]?.fly; for (let i = 0; i < 32; i++) run[i * 4 + 2] = !on || i < 16 ? 0 : i < 16 + BAYS ? show.bays[i - 16] : show.gaps[i - 24];
   }
 
   // ── Scene picker ──
@@ -527,7 +520,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     if (!g || !lastPal || typeof document === 'undefined') { q.done(null); return; }
     if (!thumbF || thumbF.W !== q.w || thumbF.H !== q.h || thumbF.q !== quality.level) { freeFrame(thumbF); deleteTarget(gl, thumbO); thumbF = makeFrame(q.w, q.h, quality.level); thumbO = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
     const s = g.r.shots[0];
-    picture(thumbF, g, shotCam(s, q.h > q.w, s.period * 0.2), { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, time: 3, v: [], run: evenRun, stroke: [9, 1, 0], strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0, tilt: 0.3, rings: 0, push: 0.3, part: [99, 0], aim: [0.45, 0.45, 0.2, -0.2], slitHue: 1, was: null, ago: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
+    picture(thumbF, g, shotCam(s, q.h > q.w, s.period * 0.2), { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, time: 3, v: [], run: evenRun, stroke: [9, 1, 0], strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0, tilt: 0.3, rings: 0, push: 0.3, part: [99, 0], pockets: evenPk, slitHue: 1, was: null, ago: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
     const px = new Uint8Array(q.w * q.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.readPixels(0, 0, q.w, q.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const cv = document.createElement('canvas'); cv.width = q.w; cv.height = q.h;
     const im = new ImageData(q.w, q.h); for (let y = 0; y < q.h; y++) im.data.set(px.subarray((q.h - 1 - y) * q.w * 4, (q.h - y) * q.w * 4), y * q.w * 4);
@@ -635,7 +628,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
         // The vapour: pushed out by the bass, let back in; a drop parts it, and it closes again.
         push += (1.5 * sat(0.5 + 0.6 * mel.voices[0]) * bass + 0.5 * kE - push) * follow(dt, 0.16); if (d.dropNow) { partR = 0; partK = 1; } partR += dt * (0.7 + 6.5 * Math.exp(-sinceDrop / 0.55)); partK *= Math.exp(-dt / 3.4);
         if (g.fly) {
-          // The light show. (Which lamp the camera faces: where the middle of the picture meets the wall.)
+          // The light show. (Which pocket the camera faces: where the middle of the picture meets the wall.)
           const e = cam?.eye ?? [0, 2, 0], l = cam ? nz([cam.target[0] - e[0], 0, cam.target[2] - e[2]]) : [0, 0, -1], q = e[0] * l[0] + e[2] * l[2], far = -q + Math.sqrt(Math.max(0, q * q - e[0] ** 2 - e[2] ** 2 + 23.2 ** 2)), fr = Math.atan2(e[2] + l[2] * far, e[0] + l[0] * far) / 0.3926991;
           show.update({ dt, phase: ctx.beatPhase, sure: ctx.beatConfidence, kick: d.kicksNow ? hit : 0, snare: flash ? d.snare : 0, hat: d.hatsNow ? d.hats : 0, note: mel.notes ? mel.note : 0, bass: sat(mel.voices[0] * 0.8 + 0.4 * bass), level, calm: Math.max(d.calm, quiet), build: inBuild, wound: shut, still: !!still, drop: d.dropNow, front: (fr + 16) % 16, strobe });
           if (show.strobing) ctx.flash.asked();
@@ -690,7 +683,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       picture(frame, g, cam, {
         open: ap.x * on, s: sp.x, swell: 0.12 + 0.88 * bass * (1 - 0.6 * d.calm), dim: on * fade, eye, time, v: vs.map((q) => q.x), run, stroke, strokeM, net: netT, sharp, climb,
         wat: water ?? waters.flat, flow: [flowY, g.r.flows ? flowOn : 0, time * 0.55], rain: wet, rainT, drips, drip: drips.some((q, i) => i % 4 === 3 && q > 0) ? 1 : 0,
-        tilt: tilt.x, rings: sat(1.2 * wet + 0.22 * pat), push, part: [partR, partK], aim: show.aim, slitHue: show.slitHue, was, ago,
+        tilt: tilt.x, rings: sat(1.2 * wet + 0.22 * pat), push, part: [partR, partK], pockets: show.lights, slitHue: show.slitHue, was, ago,
         sun: st * (0.7 + 0.3 * level - 0.12 * d.calm) * (1 + 0.4 * quiet * (hStrong - 0.25)) * deep * (1 + 0.37 * kE) * (1 + 0.45 * wide), sky: st * (0.75 + 0.25 * level) * (1 + 0.3 * quiet * (hStrong - 0.25)) * deep * (1 + 0.24 * kE) * (1 + 0.4 * wide), cut: g.fly ? strokeM : 1.6 * cE + 0.5 * ease(fill * 3),
       }, pal, () => ctx.bindScene());
     },
