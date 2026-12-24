@@ -4,20 +4,25 @@
  *   OPEN    the way the sun comes in, worked out exactly: the round opening, the lid over it and the blades across it. Its
  *           edge is as soft as half a degree of sun makes it that far down, with no shadow map in it (that one only knows
  *           what stands inside the room)
- *   MESH    three concretes at full size, laid panel by panel as they were cast (no two panels alike); stains, worn corners
+ *   MESH    three concretes at full size, laid panel by panel as they were cast (no two panels alike); stains, worn corners; the
+ *           slit is a well three metres deep, looked into: slabs across it, a tube of light at its far end
  *   CAUS    the ripples' light as light: a sheet of it, bent by the waves and folded on to the floor or the wall, brightest
  *           where it folds
- *   WATER   a surface with a floor under it: refracted, lit by the bars and the folded light, dimmer with depth; lines of
- *           light in the floor; rings where rain falls
+ *   WATER   a surface with nothing under it but depth: the beam goes on down, its bars and the ripples' threads in it,
+ *           until the water has taken it; rings where rain falls
  *   SHAFT   the beam as sheets between the blades (exact along the ray), with vapour curling in it and nowhere else
- *   SKY     the sky in the opening, behind the blades
+ *   SKY     what is past the opening: cloud on the move, the sun burning through it, the blades with their ring and axle, and
+ *           the light creeping round the slab that slides over it all
+ *   LAMP    the thin beams of the lamps before the niches (what they do is oculus-show.ts's business)
  *   RAIN    drops in the beam and the small crowns they throw up
  *   GRADE   as every room's, with a shutter: what the camera's own movement smears in the time a film camera's stays open
  */
-import { COMMON, GRADE_F, RUN } from './oculus-glsl';
+import { COMMON, GRADE_F } from './oculus-glsl';
 
-/** Metres: the pool's radius and depth, and how far apart the lines in its floor start and end from the middle. */
-export const POOL = { r: 19.6, deep: 2.3, from: 3.4, to: 18.9 } as const;
+/** The pool's radius (m). It has no floor. */
+export const POOL = { r: 19.6 } as const;
+/** The lamps before the niches: how far out they stand, how wide their beams start, and how much wider a metre on (m). */
+export const LAMP = { r: 23.2, wide: 0.085, spread: 0.0125 } as const;
 const f1 = (x: number): string => (Number.isInteger(x) ? `${x}.0` : String(x));
 
 export const OPEN = `
@@ -34,9 +39,23 @@ float hole(vec3 p, float s) {
   return disc(u_op.x - r, s) * disc(length(q) - u_op.w, s);
 }
 float across(vec3 p) { return dot(p.xz + u_sun.xz * ((u_lv.w - p.y) / u_sun.y), u_lb.xy) + u_lv.z; }
+/** How much light each gap between two blades is let have (the light show plays on them). x: across the blades; s: how soft (m). */
+float gap(float i) { return texelFetch(u_run, ivec2(24 + int(clamp(i + 4.0, 0.0, 7.0)), 0), 0).b; }
+float gate(float x, float s) { float y = x / u_lv.x + 0.5, n = floor(y), f = y - n, d = min(f, 1.0 - f), a = gap(n), b = gap(n + (f > 0.5 ? 1.0 : -1.0)); return mix(0.5 * (a + b), a, smoothstep(0.0, clamp(s / u_lv.x, 0.03, 0.5), d)); }
 float sunAt(vec3 p, float soft) {
   float s = 0.0058 * max(u_op.y - p.y, 0.4) / u_sun.y + soft, o = hole(p, s); if (o <= 0.0) return 0.0;
-  float x = across(p); return o * between(x - s, x + s, u_lv.y);
+  float x = across(p); return o * between(x - s, x + s, u_lv.y) * gate(x, s);
+}
+/** The slit's light: eight bays, one over the other, with a slab of concrete between each two. v: from its foot (-1) to its head (1); s: how soft, in bays. */
+float bay(float i) { return i < 0.0 || i > 7.0 ? 0.0 : texelFetch(u_run, ivec2(16 + int(i), 0), 0).b; }
+float bays(float v, float s) {
+  float x = v * 4.0 + 4.0, n = floor(x), l = 0.0; for (float k = -1.0; k < 1.5; k += 1.0) l += bay(n + k) * (1.0 - smoothstep(0.45 - s, 0.45 + s, abs(x - n - k - 0.5))); return l;
+}
+/** How much of the slit's light reaches p. */
+float cutF(vec3 p) {
+  float t = dot(u_cutC - p, u_cutN) / dot(u_cut, u_cutN); if (t <= 0.02) return 0.0;
+  vec3 q = p + u_cut * t - u_cutC; float kv = dot(q, u_cutV); vec2 k = abs(vec2(dot(q, u_cutU), kv)); float b = 0.05 + 0.017 * t; if (max(k.x, k.y) > 1.0) return 0.0;
+  vec3 s = (u_cutVP * vec4(p, 1.0)).xyz; return smoothstep(1.0, 1.0 - b, k.x) * smoothstep(1.0, 1.0 - b * 0.12, k.y) * bays(kv, min(0.04 + 0.013 * t, 0.45)) * texture(u_csm, s * 0.5 + 0.5);
 }
 `;
 
@@ -68,7 +87,7 @@ void main() {
 
 export const MESH_FINE_F = COMMON + OPEN + `
 centroid in vec3 v_p; in vec3 v_n; in vec4 v_t; centroid in vec2 v_uv; centroid in vec2 v_lm; centroid in vec4 v_e; flat in float v_m;
-uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb, u_glow; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_lineCol, u_mean3; uniform vec4 u_wk, u_pool;
+uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_hitCol, u_cutF, u_mean3; uniform vec4 u_aim; uniform vec2 u_ends; uniform vec4 u_wk, u_pool;
 uniform sampler2D u_a0, u_n0, u_a1, u_n1, u_a2, u_n2, u_net, u_lA, u_lB;
 out vec4 frag;
 float ggx(vec3 n, vec3 l, vec3 V, float r) { vec3 H = normalize(l + V); float a = r * r, a2 = a * a, nh = max(dot(n, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
@@ -79,10 +98,28 @@ float inside(vec3 p) {
   vec3 s = (u_sunVP * vec4(p, 1.0)).xyz * 0.5 + 0.5; if (max(abs(s.x - 0.5), abs(s.y - 0.5)) > 0.499) return 1.0;
   vec2 e = 1.3 / vec2(textureSize(u_sm, 0)); return (texture(u_sm, s) * 2.0 + texture(u_sm, s + vec3(e.x, e.y * 0.4, 0.0)) + texture(u_sm, s + vec3(-e.x * 0.4, e.y, 0.0)) + texture(u_sm, s - vec3(e.x, e.y * 0.4, 0.0)) + texture(u_sm, s - vec3(-e.x * 0.4, e.y, 0.0))) / 6.0;
 }
+const float FOOT = ${f1(LAMP.r)};
+#define SPREAD(t) (${f1(LAMP.wide)} + ${f1(LAMP.spread)} * (t))
+/** A lamp of the ring: how bright, how much of the palette's colour. */
+vec2 lamp(float i) { return texelFetch(u_run, ivec2(int(mod(i + 32.0, 16.0)), 0), 0).ba; }
 void main() {
   if (v_m > 3.5 && v_m < 4.5) {
-    // The slit: a deep, narrow window; the light stands in the middle of it, its sides are the wall's own thickness.
-    float x = abs(dot(v_p - u_cutC, u_cutU)), y = dot(v_p - u_cutC, u_cutV), lit = stroke(y); frag = vec4(min(u_cutCol * lit * lit * (0.05 + 0.62 * exp(-x * x * 5.0) * smoothstep(1.0, 0.95, abs(y))) * (0.8 + 0.4 * luma(texture(u_a1, vec2(x * 0.1, y * 0.4)).rgb) / u_mean3.y), vec3(u_cap)), 1.0); return;
+    // The slit: a well three metres deep, looked into. Slabs of concrete across it, a tube of light standing at its far end.
+    vec3 Un = normalize(u_cutU), Vn = normalize(u_cutV), rd = normalize(v_p - vec3(u_eye.x, u_eye.y * u_flip, u_eye.z)); float W = 1.0 / length(u_cutU), H = 1.0 / length(u_cutV), h = H / 4.0, dn = max(abs(dot(rd, u_cutN)), 0.02), far = length(v_p - vec3(u_eye.x, u_eye.y * u_flip, u_eye.z));
+    vec2 o = vec2(dot(v_p - u_cutC, Un), dot(v_p - u_cutC, Vn)), d = vec2(dot(rd, Un), dot(rd, Vn)) / dn; const float Z0 = 0.30, ZB = 2.7;
+    float zs = abs(d.x) < 1e-4 ? 1e3 : ((d.x > 0.0 ? W : -W) - o.x) / d.x, y0 = o.y + d.y * Z0, b = (y0 + H) / h, f = (fract(b) - 0.5) * h, hh = 0.5 * h - 0.06, zf = abs(d.y) < 1e-4 ? 1e3 : Z0 + ((d.y > 0.0 ? hh : -hh) - f) / d.y;
+    float zz = min(zs, ZB); bool fin = zf < zz; if (fin) zz = max(zf, Z0); vec2 q = o + d * zz; float lev = bay(clamp(floor(b), 0.0, 7.0)) + 0.006; vec3 c;
+    if (!fin && zs >= ZB) {
+      // The tube, its glass, and the pale wall it stands against.
+      float tube = smoothstep(0.075 + u_px * far, 0.055, abs(q.x)); c = u_cutF * lev * (2.4 * tube + 0.24 * exp(-abs(q.x) / 0.11) + 0.060 * (0.6 + 0.4 * luma(texture(u_a1, q / 2.6).rgb) / u_mean3.y));
+    } else {
+      float tex = luma(textureLod(u_a1, (fin ? vec2(q.x, zz) : vec2(zz, q.y)) / 2.2, log2(1.0 + u_px * far * 500.0)).rgb) / u_mean3.y, r = ZB - zz, to = fin ? length(vec2(q.x, r)) : length(vec2(W, r)), cs = fin ? 0.35 * h / (0.35 * h + r) + 0.05 : W / to;
+      c = u_cutF * lev * 0.12 * tex * (0.45 + 0.55 * cs) / (0.25 + to * to * 0.55) * (fin ? 0.8 : 1.0);
+    }
+    // Mist stands in it too; and the slabs' faces, dark against it all.
+    c += u_cutF * lev * 0.010 * zz; vec3 room = 0.05 * (u_sunCol * u_bnc * 0.0045 + u_skyCol * 0.05) * luma(texture(u_a0, o / 3.0).rgb) / u_mean3.x * 4.0; if (zs < Z0) c += room;
+    c = mix(room + u_cutF * bays(y0 / H, 0.5) * 0.004, c, zs < Z0 ? 1.0 : smoothstep(hh + max(0.012, 0.8 * u_px * far), hh - max(0.012, 0.8 * u_px * far), abs(f)));
+    frag = vec4(min(c, vec3(u_cap)), 1.0); return;
   }
   if (v_m > 1.5 && v_m < 2.5) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec3 N = normalize(v_n), eye = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z), V = eye - v_p; float dist = length(V); V /= dist;
@@ -130,8 +167,6 @@ void main() {
   vec3 Rf = reflect(-V, normalize(mix(N, n, edge ? 1.0 : 0.35))); float lobe = 0.35 + 2.2 * pow(max(dot(Rf, dS), 0.0), mix(18.0, 4.0, soft));
   if (steel) fr = 0.5;
   vec3 L = alb * amb + (sky + bnc) * fr * lobe * (1.0 - 0.45 * soft);
-  // The lines in the pool's floor glow up what stands round it.
-  if (u_glow > 0.002) L += alb * u_lineCol * u_glow * exp(-max(v_p.y, 0.0) * 0.55) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-v_p.x, -4.0, -v_p.z))))) * smoothstep(10.0, 20.0, length(v_p.xz)) * step(length(v_p.xz), 27.8);
   float nl = max(dot(N, u_sun), edge ? dot(n, u_sun) : -1.0);
   if (nl > 0.0) {
     float s = sunAt(v_p, 0.0); if (s > 0.002) s *= inside(v_p + N * 0.025) * smoothstep(0.0, 0.05, edge ? nl : dot(N, u_sun));
@@ -139,15 +174,27 @@ void main() {
   }
   {
     // A light at the foot of every niche, hidden behind its lip, washing up the back of it.
-    float t = atan(v_p.z, v_p.x) / 0.3926991, i = floor(t + 0.5), I = 0.72 * texelFetch(u_run, ivec2(int(mod(i + 16.0, 16.0)), 0), 0).b, r = length(v_p.xz);
+    float t = atan(v_p.z, v_p.x) / 0.3926991, i = floor(t + 0.5), r = length(v_p.xz); vec2 la = lamp(i); vec3 lc = mix(u_lampCol, u_hitCol, la.y); float I = 0.78 * la.x / (1.0 + 0.40 * la.x);
     if (I > 0.002 && v_p.y > 0.03 && r > 19.0 && v_p.y < 9.8 && r < 27.9) {
       float x = abs(t - i) * 0.3926991 * r, in_ = smoothstep(24.0, 24.04, r) * step(abs(t - i), 0.31), h = v_p.y - 0.4, D = max(26.6 - r, 0.0) + 0.75, upw = max(N.y, 0.0), face = max(dot(N, vec3(-v_p.x, 0.0, -v_p.z) / r), 0.0);
-      float wash = 1.7 / (1.1 + h * h * 0.62) * (0.75 * face + 0.45 * (1.0 - face) * (1.0 - abs(N.y)) + 0.9 * upw) * in_;
-      float out_ = upw * (1.0 - step(24.02, r)) * 0.4 * exp((r - 24.0) / 1.7) * (1.0 - smoothstep(2.2, 3.6 + (24.0 - r) * 0.4, x));
-      L += alb * u_lampCol * I * (wash + out_) * (1.0 + 0.8 * dot(dn, vec3(0.0, -1.0, 0.0)));
+      float wash = 1.75 / (1.75 + h * h * 0.52) * (0.75 * face + 0.45 * (1.0 - face) * (1.0 - abs(N.y)) + 0.62 * upw) * in_;
+      float out_ = upw * (1.0 - step(24.02, r)) * 0.3 * exp((r - 24.0) / 1.7) * (1.0 - smoothstep(2.2, 3.6 + (24.0 - r) * 0.4, x));
+      L += alb * lc * I * (wash + out_) * (1.0 + 0.8 * dot(dn, vec3(0.0, -1.0, 0.0)));
+    }
+    // Set in the walk before each niche: a ring of steel, thick glass, the light its beam comes from.
+    if (N.y > 0.5 && abs(r - FOOT) < 0.4 && v_p.y > 0.3) {
+      float l = length(vec2(r - FOOT, (t - i) * 0.3926991 * r)), w = u_px * dist * 1.5 + 0.004; L = mix(L, L * 0.25 + (sky + bnc) * 0.03, smoothstep(0.20 + w, 0.20 - w, l)); L += lc * I * smoothstep(0.125 + w, 0.125 - w, l) * (0.8 + 1.4 * exp(-l * l / 0.004)) + alb * lc * I * 0.02 / (0.02 + l * l) * smoothstep(0.2, 0.21, l);
+    }
+    // Where the beams end: a spot on the dome's rings (even lamps and odd ones lean their own way).
+    if (v_p.y > 9.0) for (int e = u_zero; e < 2; e++) {
+      float hy = v_p.y - 0.47, in_ = e == 0 ? u_aim.x : u_aim.y, rd = e == 0 ? u_aim.z : u_aim.w, of_ = atan(rd * hy, FOOT - in_ * hy), kf = (t - of_ / 0.3926991 - float(e)) * 0.5, k = 2.0 * floor(kf + 0.5) + float(e), edge_ = 1.0 - smoothstep(0.30, 0.50, abs(kf - floor(kf + 0.5))); vec2 lk = lamp(k), hit_ = u_ends; float off = abs(hy - (e == 0 ? hit_.x : hit_.y)); if (lk.x < 0.01 || off > 1.4) continue;
+      float a = k * 0.3926991; vec3 ra = vec3(cos(a), 0.0, sin(a)), ax = normalize(vec3(0.0, 1.0, 0.0) - ra * in_ + vec3(-ra.z, 0.0, ra.x) * rd), v = v_p - ra * FOOT - vec3(0.0, 0.47, 0.0); float al_ = dot(v, ax), w = SPREAD(al_), d2 = dot(v, v) - al_ * al_;
+      L += alb * mix(u_lampCol, u_hitCol, lk.y) * lk.x * max(dot(n, -ax), 0.0) * 0.9 * smoothstep(1.4, 0.7, off) * edge_ * (exp(-d2 / (w * w) * 1.3) + 0.045 * exp(-d2 / (w * w * 12.0)));
     }
   }
-  if (u_cutOn > 0.5) { float cl = dot(n, u_cut); if (cl > 0.0) L += cut1(v_p + N * 0.03) * u_cutCol * (cl * alb * 0.31831 + cl * ggx(n, u_cut, V, rough)); }
+  // The slab over the opening: light creeps round its rim.
+  if (v_p.y > u_lid.z - 0.03 && N.y < -0.5 && v_p.y < u_lid.w) { float e = u_op.w - length(v_p.xz - u_lid.xy); L += u_sunCol * (0.035 * exp(-e / 0.05) + 0.0035 * exp(-e / 0.55)) * (0.7 + 0.3 * lum); }
+  if (u_cutOn > 0.5) { float cl = dot(n, u_cut); if (cl > 0.0) L += cutF(v_p + N * 0.03) * u_cutCol * (cl * alb * 0.31831 + cl * ggx(n, u_cut, V, rough)); }
   // The water's light, thrown back up: bright lines where its ripples fold it, crossing and drifting, softer the further up.
   vec3 md = vec3(u_sun.x, -u_sun.y, u_sun.z); float nm = dot(n, md), wide = length(fwidth(v_p.xz) + fwidth(v_p.y));
   if (u_caus > 0.0 && nm > 0.0 && v_p.y > 0.03 && v_p.y < 17.0) {
@@ -169,10 +216,10 @@ void main() {
 }`;
 
 export const WATER_FINE_F = COMMON + OPEN + `
-centroid in vec3 v_p; uniform sampler2D u_ref, u_rdep, u_rip, u_net, u_a2, u_n2; uniform vec2 u_res, u_nf; uniform mat4 u_vp; uniform float u_bottom, u_time, u_swell, u_cutOn, u_blur, u_px, u_rings, u_skyF, u_bnc; uniform vec3 u_fwd, u_lineCol, u_mean3;
+centroid in vec3 v_p; uniform sampler2D u_ref, u_rdep, u_rip, u_net, u_a2, u_n2; uniform vec2 u_res, u_nf; uniform mat4 u_vp; uniform float u_bottom, u_time, u_swell, u_cutOn, u_blur, u_px, u_rings, u_skyF, u_bnc; uniform vec3 u_fwd, u_mean3;
 out vec4 frag;
-const float DEEP = ${f1(POOL.deep)}, RIM = ${f1(POOL.r - 0.02)};
-const vec3 DIM = vec3(0.23, 0.155, 0.135);
+const float RIM = ${f1(POOL.r - 0.02)};
+const vec3 DIM = vec3(0.225, 0.150, 0.128);
 vec4 wat(vec2 p) {
   vec2 z = vec2(textureSize(u_wat, 0)), uv = (p - u_wbox.xy) * u_wbox.zw, x = uv * z - 0.5, f = fract(x), i = floor(x), dx = dFdx(uv) * 0.7, dy = dFdy(uv) * 0.7, f2 = f * f, f3 = f2 * f;
   vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, ca = (i - 0.5 + w1 / a) / z, cb = (i + 1.5 + w3 / b) / z;
@@ -189,13 +236,6 @@ vec2 rings(vec2 p, float on) {
   }
   return s;
 }
-/** The lines of light in the pool's floor: one towards each niche; the bass line runs out along them. */
-vec3 lines(vec2 p, float r, float wide) {
-  float t = atan(p.y, p.x) / 0.3926991, i = floor(t + 0.5), x = abs(sin((t - i) * 0.3926991)) * r, k = (r - ${f1(POOL.from)}) / ${f1(POOL.to - POOL.from)}, on = smoothstep(-0.02, 0.10, k) * smoothstep(1.0, 0.985, k), late = abs(mod(i + 12.0, 16.0) - 8.0) / 8.0;
-  float I = texture(u_run, vec2(clamp(k * 0.72 + 0.28 * late, 0.0, 1.0) * ${((RUN - 1) / RUN).toFixed(5)} + ${(0.5 / RUN).toFixed(5)}, 0.5)).a, w = max(wide, 0.022), core = min(1.0, 0.022 / w) * smoothstep(w * 1.6, w * 0.5, x);
-  I = I * I * (3.0 - 2.0 * I) + 0.012;
-  return u_lineCol * I * on * (core * 1.7 + 0.07 * exp(-x / 0.13) + 0.02 * exp(-x / 0.6));
-}
 void main() {
   vec3 D = v_p - u_eye; float d = length(D); D /= d; vec2 p = v_p.xz; float mass = length(p); if (mass > ${f1(POOL.r + 0.6)}) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float near = 1.0 / (1.0 + 0.02 * d * d);
@@ -211,24 +251,35 @@ void main() {
   float bl = u_blur * away / (away + d) * (1.0 + 1.5 * u_swell); vec3 c = vec3(0.0); const float W[5] = float[](0.12, 0.23, 0.30, 0.23, 0.12);
   for (int i = u_zero; i < 5; i++) c += texture(u_ref, q + vec2(float((i * 3) % 5 - 2) * 0.22, float(i - 2)) * bl).rgb * W[i];
   c *= F;
-  // Under it: down to the floor, or to the side of the pool.
-  vec3 R = refract(D, n, 0.7502); float t = DEEP / -R.y; vec3 f = v_p + R * t; bool wall = false;
-  if (dot(f.xz, f.xz) > RIM * RIM) { float A = dot(R.xz, R.xz), b2 = dot(p, R.xz), C = mass * mass - RIM * RIM; t = min(t, max(0.0, (-b2 + sqrt(max(b2 * b2 - A * C, 0.0))) / A)); f = v_p + R * t; wall = true; }
-  vec3 Ls = refract(-u_sun, vec3(0.0, 1.0, 0.0), 0.7502); float rf = length(f.xz), lz = -f.y / -Ls.y, foot = u_px * d / max(-D.y, 0.12) * 0.7;
-  vec2 fu = (wall ? vec2(atan(f.z, f.x) * 19.6, f.y) : f.xz) / 3.2; vec3 al = texture(u_a2, fu).rgb, fn = texture(u_n2, fu).rgb; float big = luma(texture(u_a2, f.zx / 21.0 + 0.2).rgb) / u_mean3.z;
-  vec3 alb = mix(vec3(luma(al)), al, 0.5) / u_mean3.z * u_bottom * 1.5 * mix(1.0, big, 0.35), nf = wall ? normalize(vec3(-f.x, 0.6 * (fn.y - 0.5), -f.z)) : normalize(vec3(fn.x * 2.0 - 1.0, 1.2, fn.y * 2.0 - 1.0));
-  // The sun on the floor: past the blades, bent by the surface, folded into lines by its ripples, dimmer for all the water it crosses.
-  vec3 at = f - Ls * lz; at.y = 0.0; float lit = length(at.xz) < RIM ? sunAt(at, 0.015) : 0.0, rn = 1.0; vec3 sun = vec3(0.0), T = exp(-DIM * t);
-  if (lit > 0.002) { rn = runAt(toPort(v_p)).x; vec2 cu = (wall ? vec2(atan(f.z, f.x) * 19.6, f.y * 1.3) : f.xz) + textureLod(u_wat, (at.xz - u_wbox.xy) * u_wbox.zw, 1.0).xy * 1.2; float net = texture(u_net, cu / 3.7).r; net = 0.10 + 0.80 * net * mix(1.0, net, 0.35); sun = u_sunCol * lit * rn * net * max(dot(nf, -Ls), 0.0) * 0.72 * exp(-DIM * lz); }
-  // What else reaches it: the sky through the opening and what the lit walls give back.
-  vec3 amb = u_skyCol * u_skyF * 0.055 + u_sunCol * u_bnc * 0.0016;
-  vec3 un = alb * (sun * 0.31831 + amb * 0.31831 * 2.2) * T;
-  if (!wall) un += lines(f.xz, rf, foot) * T;
-  // The light standing in the water itself.
-  float glow = 0.0; for (int i = u_zero; i < DEPTHS; i++) { vec3 w = v_p + R * t * (float(i) + 0.5) / float(DEPTHS); vec3 o = w - Ls * (-w.y / -Ls.y); o.y = 0.0; glow += sunAt(o, 0.03) * (0.55 + 0.45 * texture(u_net, w.xz / 3.7, 2.0).r); }
-  un += u_sunCol * rn * glow / float(DEPTHS) * t * 0.0062 * exp(-DIM * t * 0.6);
+  // Under it: no floor. The side goes down into black, and the light that falls in goes down with it until the water has taken it all.
+  vec3 R = refract(D, n, 0.7502), Ls = refract(-u_sun, vec3(0.0, 1.0, 0.0), 0.7502), un = vec3(0.0); float A = dot(R.xz, R.xz), b2 = dot(p, R.xz), C = mass * mass - RIM * RIM, t = max(0.0, (-b2 + sqrt(max(b2 * b2 - A * C, 0.0))) / max(A, 1e-5)), rn = runAt(toPort(v_p)).x;
+  if (t < 26.0) {
+    vec3 f = v_p + R * t, at = f - Ls * (f.y / Ls.y); vec2 fu = vec2(atan(f.z, f.x) * 19.6, f.y) / 3.2; vec3 al = texture(u_a2, fu).rgb; float ny = 0.6 * (texture(u_n2, fu).g - 0.5);
+    vec3 alb = mix(vec3(luma(al)), al, 0.5) / u_mean3.z * u_bottom * 1.5, nf = normalize(vec3(-f.x / RIM, ny, -f.z / RIM)), l = (u_skyCol * u_skyF * 0.055 + u_sunCol * u_bnc * 0.0016) * 0.7;
+    at.y = 0.0; float lit = length(at.xz) < RIM ? sunAt(at, 0.02) : 0.0;
+    if (lit > 0.002) { float net = texture(u_net, (at.xz + g.xy * 1.2) / 3.7).r; l += u_sunCol * lit * rn * (0.10 + 0.80 * net) * max(dot(nf, -Ls), 0.0) * 0.23 * exp(-DIM * (f.y / Ls.y)); }
+    if (u_cutOn > 0.5) l += cutF(v_p + vec3(0.0, 0.04, 0.0)) * u_cutCol * 0.03;
+    un += alb * l * exp(-DIM * t);
+  }
+  // The beam in the water: every step of the way down looks up its own place on the surface, so the blades' bars and the ripples' threads run down it.
+  {
+    vec2 o = p + u_sun.xz * (u_op.z / u_sun.y), dd = R.xz - Ls.xz * (R.y / Ls.y); float s0, s1;
+    vec2 qa = o / u_op.x, qb = dd / u_op.x; float QA = dot(qb, qb), QB = dot(qa, qb), QC = dot(qa, qa) - 1.0, QD = QB * QB - QA * QC;
+    if (QD > 0.0) {
+      QD = sqrt(QD); s0 = max((-QB - QD) / QA, 0.0); s1 = min((-QB + QD) / QA, t);
+      // (What the water leaves of it halves every few metres: past that there is nothing to look for.)
+      s1 = min(s1, s0 + 16.0);
+      if (s1 > s0) {
+        float j = ign(gl_FragCoord.xy), ds = (s1 - s0) / float(DEPTHS); vec3 v = vec3(0.0);
+        for (int i = u_zero; i < DEPTHS; i++) {
+          float s = s0 + ds * (float(i) + j), y = R.y * s; vec2 e = p + dd * s; if (dot(e, e) > RIM * RIM) continue;
+          float th = texture(u_net, e / 5.1 + vec2(0.0, 0.013) * u_time, 1.2).r; v += sunAt(vec3(e.x, 0.0, e.y), 0.03 - 0.012 * y) * (0.22 + 1.25 * th * th) * exp(-DIM * (s + y / Ls.y));
+        }
+        un += u_sunCol * rn * v * ds * 0.0125 * (0.55 + 0.9 * p5(0.5 + 0.5 * dot(R, Ls)));
+      }
+    }
+  }
   c += un * (1.0 - F);
-  if (u_cutOn > 0.5) c += (1.0 - F) * alb * 0.31831 * T * cut1(v_p + vec3(0.0, 0.04, 0.0)) * u_cutCol * max(u_cut.y, 0.12);
   // Glitter: the opening's light off ripples too small to draw, in a path under it.
   { vec3 hv = normalize(u_sun - D); float x = 1.0 - max(dot(hv, n), 0.0), sp = hole(v_p, 0.4); if (sp > 0.01) c += u_sunCol * sp * runAt(toPort(v_p)).x * 0.05 * exp(-x / 0.0016) * (0.3 + 2.2 * smoothstep(0.56, 0.78, texture(u_rip, p / 0.83 + vec2(0.07, -0.05) * u_time).r)); }
   // Where drops break it, it catches the light.
@@ -258,7 +309,7 @@ float seg(vec3 ro, vec3 rd, float s0, float s1, float t1, float j) {
   float v = 0.0, xa = across(ro), xb = across(ro + rd) - xa, dt = (s1 - s0) / float(STEPS), sf = 0.05;
   for (int i = u_zero; i < STEPS; i++) {
     float a = s0 + dt * float(i), m = a + dt * j; vec3 p = ro + rd * m; float x0 = xa + xb * a, x1 = x0 + xb * dt, w = (x1 < x0 ? -1.0 : 1.0) * sf;
-    v += between(x0 - w, x1 + w, u_lv.y) * runAt(toPort(p)).x * vapour(p) * smoothstep(0.5, 13.0, distance(p, u_eye));
+    v += between(x0 - w, x1 + w, u_lv.y) * gate(0.5 * (x0 + x1), 0.05 + 0.5 * abs(x1 - x0)) * runAt(toPort(p)).x * vapour(p) * smoothstep(0.5, 13.0, distance(p, u_eye));
   }
   return v * dt;
 }
@@ -274,7 +325,7 @@ float cutBeam(vec3 ro, vec3 rd, float t1, float j) {
   float s0, s1; if (!slab(vec2(dot(o, u_cutU), dot(o, u_cutV)), vec2(dot(d, u_cutU), dot(d, u_cutV)), s0, s1)) return 0.0;
   s0 = max(s0, 0.0); s1 = min(s1, t1); if (s1 <= s0) return 0.0;
   // (Mist here too, and none of it close by: inside this thin sheet of light it would hang over the whole picture as a flat veil.)
-  float v = 0.0; for (int i = u_zero; i < CUTS; i++) { float s = mix(s0, s1, (float(i) + j) / float(CUTS)); vec3 p = ro + rd * s; float c = cut1(p); if (c > 0.0) { float m = smoothstep(0.36, 0.72, textureLod(u_fog, p / 17.0 + vec3(0.013, -0.021, 0.009) * u_time, 0.0).r); v += c * (0.12 + 1.5 * m * m) * smoothstep(2.0, 20.0, distance(p, u_eye)); } }
+  float v = 0.0; for (int i = u_zero; i < CUTS; i++) { float s = mix(s0, s1, (float(i) + j) / float(CUTS)); vec3 p = ro + rd * s; float c = cutF(p); if (c > 0.0) { float m = smoothstep(0.36, 0.72, textureLod(u_fog, p / 17.0 + vec3(0.013, -0.021, 0.009) * u_time, 0.0).r); v += c * (0.12 + 1.5 * m * m) * smoothstep(2.0, 20.0, distance(p, u_eye)); } }
   return v / float(CUTS) * (s1 - s0) * phase(dot(rd, u_cut));
 }
 void main() {
@@ -289,17 +340,57 @@ void main() {
 }`;
 
 export const SKY_FINE_F = COMMON + OPEN + `
-uniform vec2 u_res, u_tan; uniform vec3 u_right, u_up, u_fwd; uniform float u_shift, u_flip, u_cap, u_px, u_blade, u_bnc; out vec4 frag;
+precision highp sampler3D; uniform highp sampler3D u_fog; uniform sampler2D u_a1; uniform vec2 u_res, u_tan; uniform vec3 u_right, u_up, u_fwd, u_mean3; uniform float u_shift, u_flip, u_cap, u_px, u_blade, u_bnc, u_time; out vec4 frag;
+float thick(vec3 q) { return texture(u_fog, q).g * 0.52 + texture(u_fog, q * 2.07 + 0.37).g * 0.29 + texture(u_fog, q * 4.4 + 0.71).r * 0.19; }
+/** The sky past the opening: a dark day, cloud on the move, the sun burning through it. */
+vec3 heaven(vec3 r) {
+  vec2 p = r.xz / (r.y + 0.22), to = u_sun.xz / (u_sun.y + 0.22) - p; vec3 q = vec3(p * 0.62 + vec2(0.0125, 0.0070) * u_time, 0.2 + 0.0038 * u_time); q.xy += (vec2(texture(u_fog, q * 0.7 + 0.3).g, texture(u_fog, q.yxz * 0.7 + 0.6).g) - 0.5) * 0.26;
+  float d = thick(q), cov = smoothstep(0.44, 0.54, d), c = max(dot(r, u_sun), 0.0), c2 = c * c, c8 = c2 * c2 * c2 * c2, near = 0.10 * c2 + 0.55 * c8 + 2.6 * pow(c, 60.0) + 16.0 * smoothstep(0.9985, 0.9994, c) * (1.0 - 0.7 * cov);
+  // How much cloud lies between here and the sun: its edges towards it burn, its far sides stay dark.
+  float s = max(thick(q + vec3(normalize(to + 1e-4) * min(length(to), 1.0) * 0.050, 0.012)) - 0.42, 0.0) + max(d - 0.45, 0.0) * 0.9, lit = exp(-13.0 * s);
+  vec3 blue = u_skyCol * (0.05 + 0.06 * r.y) + u_sunCol * near * 0.045, cl = u_skyCol * 0.055 + u_sunCol * (0.0016 + (0.088 + 0.24 * near) * pow(lit, 1.35));
+  return mix(blue, cl, cov) * u_cap / 2.27;
+}
 void main() {
-  vec2 ndc = gl_FragCoord.xy / u_res * 2.0 - 1.0; vec3 r = normalize(u_fwd + u_right * ndc.x * u_tan.x + u_up * (ndc.y + u_shift) * u_tan.y); r.y *= u_flip;
-  float c = max(dot(r, u_sun), 0.0), g = 0.80 + 0.34 * smoothstep(-0.1, 0.9, r.y); c *= c; c *= c; c *= c;
-  vec3 e = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z); float t = (u_lv.w - e.y) / max(r.y, 1e-3); vec3 q = e + r * t;
-  g *= mix(1.0, runAt(u_runC.w < 0.0 ? vec3(q.x, u_op.y, q.z) : q).x, 0.6);
-  vec3 sky = u_skyCol * g + u_sunCol * (0.012 * c + 0.10 * c * c * c * c);
-  // The blades, edge on or turned: each as wide as it looks from here.
-  float dp = dot(r.xz, u_lb.xy) / max(r.y, 1e-3), w = u_blade * abs(u_lb.z - u_lb.w * dp) + 0.03, s = max(0.7 * u_px * t / max(r.y, 0.2), 0.004), x = dot(q.xz, u_lb.xy) + u_lv.z, k = between(x - s, x + s, min(w, u_lv.x * 0.499));
-  float under = 0.5 + 0.5 * sign(u_lb.z * dp + u_lb.w); vec3 dark = u_sunCol * u_bnc * 0.0035 + u_skyCol * mix(0.02, 0.07, under);
-  frag = vec4(min(mix(dark, sky, k), vec3(u_cap)), 1.0);
+  vec2 ndc = gl_FragCoord.xy / u_res * 2.0 - 1.0; vec3 r = normalize(u_fwd + u_right * ndc.x * u_tan.x + u_up * (ndc.y + u_shift) * u_tan.y); r.y *= u_flip; if (r.y < 0.02) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 e = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z); float t = (u_lv.w - e.y) / max(r.y, 1e-3); vec3 q = e + r * t; float px = u_px * t;
+  vec3 sky = heaven(r) * mix(1.0, runAt(u_runC.w < 0.0 ? vec3(q.x, u_op.y, q.z) : q).x, 0.6);
+  // The slab eats the light like a moon: what is left of it burns round its rim.
+  { vec2 l = (e + r * ((u_lid.z - e.y) / r.y)).xz - u_lid.xy; float d = max(length(l) - u_op.w, 0.0); sky += u_sunCol * (0.030 * exp(-d / 0.10) + 0.009 * exp(-d / 0.65)); }
+  // The blades: slabs of steel on edge or turned, lit along the edge the sun meets, by each other's backs, and a little by the room.
+  float dp = dot(r.xz, u_lb.xy) / max(r.y, 1e-3), pr = u_lb.z - u_lb.w * dp, x = dot(q.xz, u_lb.xy) + u_lv.z, n = floor(x / u_lv.x), m = x - (n + 0.5) * u_lv.x, w = min(u_blade * abs(pr) + 0.035, u_lv.x * 0.499), sf = max(0.7 * px / max(r.y, 0.2), 0.004), k = between(x - sf, x + sf, w);
+  float at = clamp(m / max(abs(pr) * u_blade, 0.02) * sign(pr), -1.0, 1.0), sunny = sign(dot(u_sun.xz, u_lb.xy)), al = dot(q.xz, vec2(-u_lb.y, u_lb.x)), tex = luma(textureLod(u_a1, vec2(al / 5.0, at * 0.13 + n * 0.37), log2(1.0 + px * 300.0)).rgb) / u_mean3.y;
+  vec3 back = (u_sunCol * (u_bnc * 0.0026 + 0.0060 * exp(-(1.0 - at * sunny) * 2.2)) + u_skyCol * 0.030 * (1.0 + at * sunny)) * tex + u_sunCol * 0.075 * smoothstep(0.90, 1.0, at * sunny) * min(1.0, 0.05 / max(px, 0.01));
+  // Shut by the show: the gap goes dark, a line of light left down its middle.
+  float g = gate(x, 0.08 + sf), shut = clamp(1.0 - g, 0.0, 1.0); sky *= mix(max(g, 1.0), 0.10, shut);
+  vec3 c = mix(back, sky, k);
+  // What carries them: a ring let into the stone, and an axle across.
+  float rr = length(q.xz), axle = abs(al), ring = smoothstep(u_op.x - 0.20 - sf, u_op.x - 0.20 + sf, rr); vec3 steel = back * 0.6 + u_sunCol * 0.02 * smoothstep(0.03, 0.0, abs(rr - u_op.x + 0.19)); c = mix(c, steel, max(ring, (1.0 - smoothstep(0.045 - sf, 0.045 + sf, axle)) * min(1.0, 0.09 / max(sf, 0.01))));
+  frag = vec4(min(c, vec3(u_cap)), 1.0);
+}`;
+
+/** The lamps' beams: a thin shaft each, seen only where there is mist in it. */
+export const LAMP_V = `#version 300 es
+precision highp float; precision highp int; uniform sampler2D u_run; uniform mat4 u_vp; uniform vec3 u_eye, u_lampCol, u_hitCol; uniform vec4 u_aim; uniform vec2 u_ends; uniform float u_flip, u_px; out vec3 v_p; flat out vec3 v_a, v_x; flat out vec3 v_c;
+void main() {
+  int i = gl_InstanceID; bool odd = (i & 1) == 1; vec4 l = texelFetch(u_run, ivec2(i, 0), 0); float a = float(i) * 0.3926991, k = l.b - 0.13; vec3 ra = vec3(cos(a), 0.0, sin(a)), ax = vec3(0.0, 1.0, 0.0) - ra * (odd ? u_aim.y : u_aim.x) + vec3(-ra.z, 0.0, ra.x) * (odd ? u_aim.w : u_aim.z);
+  // It stops where it lands.
+  float far = min(36.0, ((odd ? u_ends.y : u_ends.x) + 0.12) * length(ax)); ax = normalize(ax);
+  vec3 A = ra * ${f1(LAMP.r)} + vec3(0.0, 0.44, 0.0), E = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z); float t = float(gl_VertexID >> 1) * far, x = float(gl_VertexID & 1) * 2.0 - 1.0; vec3 P = A + ax * t, D = P - E, S = cross(ax, D); float per = length(S); S /= max(per, 1e-3);
+  // Never thinner than a pixel and a half: dimmer instead.
+  float w = ${f1(LAMP.wide)} + ${f1(LAMP.spread)} * t, wp = max(w, 0.8 * u_px * length(D)); v_p = P + S * x * wp * 2.2; v_a = A; v_x = ax; v_c = mix(u_lampCol, u_hitCol, l.a) * k * k / (0.35 + k);
+  gl_Position = k > 0.01 ? u_vp * vec4(v_p.x, v_p.y * u_flip, v_p.z, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  // (Up in the dome it passes the rings' corners by a hand's breadth: a metre nearer, as depth goes, or they would slice it.)
+  if (gl_VertexID > 1 && k > 0.01) { vec3 q = v_p - D / length(D) * min(1.4, 0.3 * length(D)); vec4 h = u_vp * vec4(q.x, q.y * u_flip, q.z, 1.0); if (h.w > 0.2) gl_Position.z = h.z / h.w * gl_Position.w; }
+}`;
+export const LAMP_F = `#version 300 es
+precision highp float; precision highp sampler3D; in vec3 v_p; flat in vec3 v_a, v_x; flat in vec3 v_c; uniform highp sampler3D u_fog; uniform vec3 u_eye; uniform float u_flip, u_time, u_px; uniform vec4 u_aim; out vec4 frag;
+void main() {
+  vec3 E = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z), D = v_p - E, o = v_p - v_a; float d = length(D), t = max(dot(o, v_x), 0.0), w = ${f1(LAMP.wide)} + ${f1(LAMP.spread)} * t;
+  float m = smoothstep(0.34, 0.74, texture(u_fog, v_p / 10.5 + vec3(0.012, -0.026, 0.009) * u_time).r), f = smoothstep(0.35, 0.70, texture(u_fog, v_p / 3.1 + vec3(-0.02, -0.05, 0.03) * u_time).g);
+  // How far from its middle: worked out here, not carried over from the strip's corners (which would skew it).
+  float wide = max(w, 0.8 * u_px * d), x2 = max(dot(o, o) - t * t, 0.0) / (wide * wide), core = exp(-x2 * 2.6), I = core * (0.28 + 1.5 * m * (0.6 + 0.8 * f)) * (0.30 / (w + 0.16) + 2.0 * exp(-t * 1.5)) * min(1.0, w / (0.8 * u_px * d)) * smoothstep(1.2, 6.0, d) * smoothstep(36.0, 26.0, t);
+  frag = vec4(v_c * I * 0.085, 0.0);
 }`;
 
 /** Rain in the beam (u_mode 0), single drips (1: x, z, age, strength), and the little crowns where drops land (2). */

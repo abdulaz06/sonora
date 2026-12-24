@@ -4,7 +4,7 @@
  *   path    a curve through points a move hands out one after another, for as long as the move lasts; a new move starts
  *           from where the last one got to. The camera follows it rounded off over a few metres (over its length, not over
  *           time: the way it takes is the same however fast it goes), so nothing ever jumps, kinks or stops
- *   speed   slow in quiet parts, quicker in loud ones; it swells gently with the beat; a drop sends it off
+ *   speed   slow in quiet parts, quicker in loud ones; it follows the song's energy over seconds, never a single beat; a drop sends it off
  *   look    its own smooth turn, apart from the way it flies: it can back away from the light and still face it
  *   lean    a little into its turns, as a crane or a drone would
  * Moves begin on a phrase (16 beats counted from the last drop) where the beat is sure, else after a while. A build backs
@@ -83,7 +83,8 @@ export class Flight {
   private yaw: S1; private pitch: S1; private turnW: S1 = { x: 1, v: 0 }; private want = 0; private rate = 0;
   private fov: S1; private roll: S1 = { x: 0, v: 0 };
   private beats = 0; private last = 0; private surge = 0; private winding = false; private recent: string[] = [];
-  private swell: S1 = { x: 0, v: 0 };
+  /** The music's level, the way a slow hand would ride it. */
+  private energy = -1;
 
   constructor(readonly room: FlightRoom, private readonly rand: () => number, foot: V3 = [0, 0, 0]) {
     this.pos = [...room.start.at]; this.dir = unit(room.start.dir);
@@ -144,13 +145,11 @@ export class Flight {
   private step(m: FlightMusic, h: number): void {
     this.t += h; this.surge *= Math.exp(-h / 2.6);
     // Speed: the music's level; a drop's rush, spent over a few seconds; a build winds it down to a hover.
-    const lively = sat((m.level - 0.12) / 0.6), cruise = mix(mix(1.1, 3.5, lively), 0.75 + 0.5 * lively, m.calm) * this.move.pace;
+    this.energy += (m.level - this.energy) * (this.energy < 0 ? 1 : 1 - Math.exp(-h / 2.4));
+    const lively = sat((this.energy - 0.12) / 0.6), cruise = mix(mix(1.1, 3.5, lively), 0.75 + 0.5 * lively, m.calm) * this.move.pace;
     const to = this.leaving ? 5 : this.arriving ? 2.6 + 1.6 * lively : m.build ? mix(1.7, 0.16, sat(m.wound * 1.15)) : cruise + 9.5 * this.surge * this.surge;
     spring(this.speed, to, this.surge > 0.55 ? 5 : m.build ? 1.8 : 1.1, h);
-    // The beat: a swell of speed that is fullest just after it, not a push.
-    const beat = 0.5 + 0.5 * Math.cos((m.phase - 0.12) * Math.PI * 2);
-    spring(this.swell, m.sure * (m.build ? 0.3 : 1) * (1 - 0.8 * m.calm) * (beat - 0.5), 16, h);
-    const v = Math.max(0.02, this.speed.x * (1 + 0.85 * this.swell.x));
+    const v = Math.max(0.02, this.speed.x);
     const ds = v * h; this.u += ds / Math.max(len(this.curve(this.u).d), 0.05);
     if (this.u >= 1) this.onward();
     const c = this.curve(this.u); this.lead = this.leaving || this.arriving ? c.p : this.room.inside(c.p); this.way = unit(c.d);

@@ -110,6 +110,10 @@ export interface StyleOption {
   looks?: string[];
   /** Which settings section shows it (default 'visual'). */
   section?: 'visual' | 'colour';
+  /** A switch, not a slider: min is off, max is on. */
+  toggle?: boolean;
+  /** Asked before it is turned on. */
+  warn?: { title: string; body: string[]; yes: string; no: string };
 }
 
 /** Per-style settings (D102). */
@@ -129,6 +133,9 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
   oculus: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['daylight', 'palette'], unit: '%', section: 'colour' },
+    { key: 'strobe', label: 'Strobe', info: 'Off, single lights still flicker fast, but never the whole room at once. On, the whole room strobes at drops, up to ten flashes a second. Flashing light can trigger seizures in people with photosensitive epilepsy, and the strobe is far stronger.',
+      min: 0, max: 1, step: 1, default: 0, ends: ['off', 'on'], toggle: true,
+      warn: { title: 'Turn on full-room strobe?', body: ['At drops the whole screen will flash up to ten times a second. Flashing like this can trigger seizures in people with photosensitive epilepsy, including people who have never had one.', 'Leave it off if anyone who may see the screen could be affected. At a public show, warn people before they come in.'], yes: 'Turn on strobe', no: 'Keep it off' } },
   ],
   echo: [
     { key: 'glow', label: 'Glow', info: 'How much light pours off the dancer: its glowing body, the smear it leaves and the bloom. All the way down is crisp lines of light only.',
@@ -148,7 +155,7 @@ export function optionValue(o: StyleOption, stored: Record<string, number> | und
 }
 /** An option's value as shown beside its label. */
 export function optionText(o: StyleOption, v: number): string {
-  return o.unit === 's' ? `every ${Math.round(v)} s` : o.unit === '%' ? `${Math.round(v * 100)}%` : String(Math.round(v * 100) / 100);
+  return o.toggle ? (v > (o.min + o.max) / 2 ? 'on' : 'off') : o.unit === 's' ? `every ${Math.round(v)} s` : o.unit === '%' ? `${Math.round(v * 100)}%` : String(Math.round(v * 100) / 100);
 }
 /** Slider units: whole steps (a 0.05 step becomes 1 of 100). */
 export const optionScale = (o: StyleOption): number => (o.step < 1 ? Math.round(1 / Math.min(o.step, 0.01)) : 1);

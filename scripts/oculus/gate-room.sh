@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# One room's gates, as much at a time as the card takes: beat, flicker and refresh rates together, then the palettes; the cost comes last, on its own.
+#   scripts/oculus/gate-room.sh oculus [beat] [dt] [colour] [cost]     needs numpy and Pillow on PATH's python
+set -u
+R=$1; shift; G=verify/gates-1.3/oculus; mkdir -p $G; parts=" ${*:-beat dt colour cost} "
+has() { [[ $parts == *" $1 "* ]]; }
+has beat && { (ONLY=$R P=5241 bash scripts/gates-13o.sh beat | grep " $R") & sleep 1; }
+has dt && for r in 120 165; do (SONORA_QUERY="oculusRoom=$R" SONORA_HARNESS_PORT=$((5130 + r)) node scripts/verify.mjs --dt-sweep --style oculus --variant oculus --flat --track house-124 --rates 60,$r --out verify/dt-sweep/$R-r$r 2>&1 | grep -E "fps:|PASS|FAIL|rror" | sed "s/^/DT $R r$r /" > $G/dt-$R-$r.txt) & sleep 1; done
+wait
+has dt && { cat $G/dt-$R-120.txt $G/dt-$R-165.txt | tee $G/dt-$R.txt; for r in oculus cross baths atrium portals stair; do cat $G/dt-$r.txt 2>/dev/null; done > $G/dt.log; }
+has colour && ONLY=$R P=5261 bash scripts/gates-13o.sh colour | grep "COLOUR $R"
+has cost && ONLY=$R bash scripts/gates-13o.sh cost
+exit 0

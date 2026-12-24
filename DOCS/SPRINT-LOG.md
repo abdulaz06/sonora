@@ -2,7 +2,7 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-24): round 2 of the review. The looks are approved; the way the rooms answer the music is new (D123); waiting for Abdul's notes.** Page: `verify/review-1.3-oculus/index.html` (local, real songs; round 1's clips sit beside the new ones)
+**Now (2026-12-25): round 4 of the review, Oculus room only: a light show, a bottomless pool, two proper light sources (D125); waiting for Abdul's verdict.** The other five rooms are as approved in round 2 and get the same treatment after his yes. Page: `verify/review-1.3-oculus/index.html` (local, real songs; earlier rounds linked from it)
 
 **Summary:**
 - **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
@@ -96,6 +96,35 @@ Results (Oculus room only; the others are unchanged, compared with 97ed7fd frame
 - Kicks seen 23 of 23, rise 11.5% over the whole picture; flicker 0.08 swings a second, largest one-frame step 0.052, nothing blown out; every palette passes.
 - One frame at 1080p: Low 1.6, Medium 2.2, High 3.9 ms; at 2560x1600: 2.2, 2.8, 6.3 ms. High is about 10% dearer than round 2, side by side.
 - Flight: never closer than 0.70 m to a wall; median 3.0 m/s, top 11.3; turns at most 44 degrees a second; the beam is in the picture 95% of the time; 60 and 144 fps at most 0.12 m apart.
+
+### Round 4: no lines in the water, a bottomless pool, a light show (2026-12-25)
+Abdul on round 3: the lines in the water ruin "the dark vibe" ("tacky"): out. The pool looks shallow: much deeper. The camera's swell on each beat may read as lag: out. The wall lights are "really cool", but always run in the same order; they should be "more flashy and flickery, like a trippy techno light show at a DJ set, have no mercy".
+
+His answers:
+- Strobe: fast single lights, the whole picture never over 3 flashes a second; plus a **full strobe switch**, off by default, with a clear warning.
+- In the show: the 16 wall lights, **a thin beam up from each**, the big light from above (chopped by the blades), the slit. Not: lasers.
+- When: builds up with the song (quiet: a few slow lights; groove: patterns; build: faster and faster rolls; drop: everything).
+- Colour: cold white, with palette hits on snares and drops.
+- Pool: bottomless. Black, still; the beam fades out going down; no floor to be seen.
+- Camera: speed follows the song's energy only, over seconds; the rest of the flight "good as it is".
+- Bass: the glow of the wall lights and the trembling surface; nothing new in the water.
+
+- Added by Abdul while the work was under way (with a picture of the slit): the rays are nice, but **the sources should look better**: what is past the hole on top, and what is behind the slit.
+
+- [x] Lines and beat swell out (speed follows the loudness over about 2.4 s; a test holds that no beat shows in it)
+- [x] Bottomless pool
+- [x] Both light sources: a sky with moving cloud, blades and ring past the opening; a concrete well with slabs and a tube of light behind the slit
+- [x] Light show, beams, strobe switch with its warning (settings and controller share it; tried in the app's settings in a browser: Escape and "Keep it off" leave it off, a yes is saved; the controller window needs the desktop app and was not tried)
+- [x] Tuned on real songs, gates, review page (`scripts/oculus/review-r4.sh`, `review-r4.mjs`): **stopped for his verdict on the Oculus room**
+- [ ] After his yes: the other five rooms, their scans listed for his OK first. Re-record the menu picture and the palette thumbnails (they still show round 2) once the rooms are final
+- [ ] **Open question for Abdul:** the default show passes our whole-picture limit but not WCAG's limit by area (D125). Before release it needs a photosensitivity notice the first time Oculus opens (my pick), or a calmer default with the full show behind the switch. The README and the engineering page speak of WCAG 2.3.1; they must not cover Oculus as they stand.
+
+Results (Oculus room only; the other five rooms, Cosmos, Meadow, Ink, Silk and Warp compared with e4dfaf8 frame by frame: no further apart than that version is from itself):
+- Kicks seen 23 of 23, rise 19.9% over the whole picture, lag 70 ms; flicker 0.50 swings a second, largest one-frame step 0.086, nothing blown out; every palette passes; 120 and 165 fps pass against 60.
+- One frame at 1080p: Low 1.8, Medium 2.6, High 4.1 ms; at 2560x1600: Medium 3.3, High 7.2 ms. Medium is just over the "about 2.5" he gave. In turn with round 3 on the same day: Medium 2.41 → 2.61, High 4.18 → 4.46 (the card read about 10% slower than on the day before).
+- Flashes as WCAG 2.3.1 counts them, wildest five seconds of three songs: whole picture at most 1.0 a second; by area 12 to 31% of the picture over 3 a second. See the open question.
+- Found by the refresh rate gate: one sequence of random numbers for everything dealt another show at another frame rate, and the show's beat clock never lined up with the song's. Both fixed, both tested; the kick's lag went from 81 to 70 ms.
+- 138 unit tests, 1 to do (the flash guard's gap, D125), parity, site check, camera clearance, smoke.
 
 ### Gates
 (Round 1; round 2's are under it.)

@@ -4,7 +4,7 @@
 // <song>: a WAV under local-media/songs/_cache (name without .wav) or a test track name.
 // Writes verify/review-1.3a/<id>-clip.mp4 (960×540, 30 fps, the song's audio) and <id>-916.jpg (9:16 at stillAt).
 // Env: P13_QUERY (extra page query), P13_FILTER (filter=...), P13_OPTS (JSON style options), P13_SIZE (WxH, default
-// 960x540), P13_QUALITY (low / medium / high, default medium), P13_OUT (output folder), P13_WARM (seconds played before the start, default 8).
+// 960x540), P13_QUALITY (low / medium / high, default medium), P13_OUT (output folder), P13_FPS (frames a second, default 30), P13_WARM (seconds played before the start, default 8).
 import { chromium } from 'playwright';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -21,7 +21,7 @@ const songWav = existsSync(`local-media/songs/_cache/${song}.wav`) ? `local-medi
 const audio = songWav ?? `test-audio/${song}.wav`;
 const server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { shell: true, stdio: 'ignore', env: { ...process.env, SONORA_VITE_CACHE: 'node_modules/.vite-verify', SONORA_PRIVATE: process.env.SONORA_PRIVATE || '' } });
 const kill = () => { try { execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } };
-const FPS = 30, dt = 1 / 60;
+const FPS = Number(process.env.P13_FPS || 30), dt = 1 / 60;
 async function page(b, W, H) {
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.log('  [page exception]', e.message.slice(0, 300)));

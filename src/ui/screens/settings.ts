@@ -27,6 +27,7 @@ import {
 import { h } from '../ds/dom';
 import { albumInfo, albumTile } from './album-tile';
 import { lockup } from './brand';
+import { optionToggle } from './option-toggle';
 
 const PRESET_MATCH = 0.03;
 export const SECTIONS = ['visual', 'colour', 'filter', 'camera', 'feel', 'set mode', 'now playing', 'audio', 'recording', 'performance', 'system', 'keys', 'about'] as const;
@@ -223,6 +224,7 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
     const colourScope = s.matchColours ? 'all styles' : forStyle;
 
     const optionRow = (o: StyleOption): HTMLElement => {
+      if (o.toggle) return row(o.label, () => ({ title: o.label.toLowerCase(), scope: forStyle, body: [o.info] }), null, optionToggle(o, ctl.styleOption(o.key) > (o.min + o.max) / 2, (v) => ctl.setStyleOption(o.key, v)), true);
       const k = optionScale(o);
       return row(o.label, () => ({ title: o.label.toLowerCase(), scope: forStyle, body: [o.info] }), optionText(o, ctl.styleOption(o.key)),
         slider({ min: Math.round(o.min * k), max: Math.round(o.max * k), step: Math.max(1, Math.round(o.step * k)), value: Math.round(ctl.styleOption(o.key) * k), tick: Math.round(o.default * k),

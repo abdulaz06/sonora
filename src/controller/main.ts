@@ -19,6 +19,7 @@ import { getStyle, presetsFor } from '../styles/registry';
 import { optionScale, optionsFor, optionText } from '../styles/visual-style';
 import { button, icon, infoButton, meter, segmented, select, slider, thumb, toggle } from '../ui/ds/components';
 import { h } from '../ui/ds/dom';
+import { optionToggle } from '../ui/screens/option-toggle';
 import { createSettings } from '../ui/screens/settings';
 import { createProxy } from './proxy';
 import '../ui/ds/ds.css';
@@ -267,6 +268,7 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
         infoButton({ title: 'glow', scope: `for ${STYLE_INFO[id].label.toLowerCase()}`, body: ['How much light blooms around the brightest parts. The middle is the style as designed; brightness on hits stays within the same safe limits.'] })),
       // The style's own settings (D102).
       ...optionsFor(id, ctl.variantFor(id)).map((o) => {
+        if (o.toggle) return row(o.label.toLowerCase(), optionToggle(o, ctl.styleOption(o.key) > (o.min + o.max) / 2, (v) => ctl.setStyleOption(o.key, v)), infoButton({ title: o.label.toLowerCase(), scope: `for ${STYLE_INFO[id].label.toLowerCase()} · ${optionText(o, ctl.styleOption(o.key))}`, body: [o.info] }));
         const k = optionScale(o);
         return row(o.label.toLowerCase(), slider({ min: Math.round(o.min * k), max: Math.round(o.max * k), step: Math.max(1, Math.round(o.step * k)), value: Math.round(ctl.styleOption(o.key) * k), tick: Math.round(o.default * k),
           ends: o.ends, ariaLabel: o.label, onInput: (v) => ctl.setStyleOption(o.key, v / k), onReset: () => ctl.setStyleOption(o.key, o.default) }).el,

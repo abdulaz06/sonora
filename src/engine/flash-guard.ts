@@ -10,6 +10,7 @@
  *     (beat pulses, cuts, strobes) are counted; if the limit is reached the
  *     guard engages `damping` for a while, and the composite pulls each frame
  *     toward the running luminance so further swings stay small.
+ * The one way past it is `asked()`: a strobe the person at the screen has turned on themselves, past its warning.
  */
 
 // ── Tuning ──────────────────────────────────────────────────────
@@ -40,6 +41,7 @@ export class FlashGuard {
   private last = 0;
   private time = 0;
   private lastObserved = -1;
+  private free = -Infinity;
 
   /** 0–1: how strongly the composite holds luminance steady right now. */
   get damping(): number { return this.damp; }
@@ -63,6 +65,9 @@ export class FlashGuard {
     this.granted.push(t);
     return true;
   }
+
+  /** A strobe that was asked for (a setting, off unless turned on, with its warning): not held back while it runs. Call it every frame it does. */
+  asked(): void { this.free = this.time + 0.15; this.dampUntil = -Infinity; }
 
   /** Advance time (every rendered frame). */
   tick(dt: number): void {
@@ -92,7 +97,7 @@ export class FlashGuard {
     if (this.armed && change >= FLASH_DELTA) {
       this.measured.push(t);
       this.armed = false;
-      if (this.measured.length >= FLASHES_PER_SECOND) this.dampUntil = t + DAMP_HOLD_S;
+      if (this.measured.length >= FLASHES_PER_SECOND && t > this.free) this.dampUntil = t + DAMP_HOLD_S;
     } else if (!this.armed && change < FLASH_DELTA * 0.5) {
       this.armed = true;
     }

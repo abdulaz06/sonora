@@ -38,9 +38,9 @@ describe.each(Object.keys(FLIGHTS))('Oculus: the flight through %s', (id) => {
     fly(p, 9, 60, { ...groove, level: 0.9 }, t, (c) => { top = Math.max(top, p.speed.x); high = Math.max(high, c.eye[1]); }, true);
     expect(top).toBeGreaterThan(2 * cruise); expect(high - y).toBeGreaterThan(6);
   });
-  it('swells with the beat, softly', () => {
-    const p = make(2); let t = fly(p, 18, 60, groove), last = p.pos; const v: number[] = []; fly(p, 4, 60, groove, t, (c) => { v.push(dist(c.eye, last) * 60); last = c.eye; });
-    const s = v.slice(2), m = s.reduce((a, b) => a + b, 0) / s.length; expect((Math.max(...s) - Math.min(...s)) / m).toBeGreaterThan(0.15); expect((Math.max(...s) - Math.min(...s)) / m).toBeLessThan(0.9);
+  it('takes no notice of single beats: its speed only ever changes slowly', () => {
+    const p = make(2), t = fly(p, 18, 60, groove); let last = p.speed.x, most = 0; fly(p, 8, 60, groove, t, () => { most = Math.max(most, Math.abs(p.speed.x - last) * 60); last = p.speed.x; });
+    expect(most).toBeLessThan(0.9);
   });
   it('leaves by the door', () => {
     for (const seed of [1, 5, 9]) { const p = make(seed); const t = fly(p, 20 + seed * 3, 60, groove); expect(p.out).toBe(false); p.leave(FOOT); fly(p, 16, 60, groove, t, () => { if (p.out) p.speed.v = 0; }); expect(p.out).toBe(true); }
