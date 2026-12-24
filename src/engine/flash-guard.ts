@@ -33,8 +33,14 @@ const RUNNING_TAU = 0.6;
 export class FlashGuard {
   private granted: number[] = [];
   private measured: number[] = [];
+  /** Those that came before the picture had settled from the last one. */
+  private quick: number[] = [];
   private history: { t: number; l: number }[] = [];
   private armed = true;
+  /** Which way the picture has been going (1 brighter, -1 darker, 0 not known yet), and how far it got. */
+  private way = 0;
+  private far = -1;
+  private first = 1;
   private dampUntil = -Infinity;
   private damp = 0;
   private running = 0;
@@ -50,7 +56,7 @@ export class FlashGuard {
   /** Latest measured luminance (one frame or so late). */
   get current(): number { return this.last; }
   /** Large flashes measured in the last second. */
-  get recentFlashes(): number { return this.measured.length; }
+  get recentFlashes(): number { return this.measured.length + this.quick.length; }
   /** True while deliberate flashes are being refused. */
   get limited(): boolean { return this.time < this.dampUntil; }
 
@@ -59,7 +65,7 @@ export class FlashGuard {
     const t = this.time;
     this.granted = this.granted.filter((g) => t - g < 1);
     const lastGrant = this.granted[this.granted.length - 1] ?? -Infinity;
-    if (this.limited || this.granted.length + this.measured.length >= FLASHES_PER_SECOND || t - lastGrant < MIN_GAP_S) {
+    if (this.limited || this.granted.length + this.recentFlashes >= FLASHES_PER_SECOND || t - lastGrant < MIN_GAP_S) {
       return false;
     }
     this.granted.push(t);
@@ -77,6 +83,16 @@ export class FlashGuard {
     this.damp = Math.min(1, Math.max(0, this.damp + rate * dt));
   }
 
+  private hold(t: number): void { if (t > this.free) this.dampUntil = t + DAMP_HOLD_S; }
+
+  /** Has the picture just gone the way of its first flash again, there and back? */
+  private turned(l: number): boolean {
+    if ((l - this.far) * this.way > 0) { this.far = l; return false; }
+    if (Math.abs(l - this.far) < FLASH_DELTA) return false;
+    this.way = -this.way; this.far = l;
+    return this.way === this.first;
+  }
+
   /** Feed a measured mean luminance (0–1) of the displayed frame. */
   observe(luma: number): void {
     const t = this.time;
@@ -89,17 +105,23 @@ export class FlashGuard {
     this.history.push({ t, l: luma });
     while (this.history.length && t - this.history[0].t > TROUGH_WINDOW_S) this.history.shift();
     this.measured = this.measured.filter((m) => t - m < 1);
+    this.quick = this.quick.filter((m) => t - m < 1);
     let trough = Infinity, peak = -Infinity;
     for (const h of this.history) { trough = Math.min(trough, h.l); peak = Math.max(peak, h.l); }
     // Count each change once (a rise from the trough or a drop from the peak);
     // re-arm once the level is back near the recent range.
     const change = Math.max(luma - trough, peak - luma);
     if (this.armed && change >= FLASH_DELTA) {
-      this.measured.push(t);
       this.armed = false;
-      if (this.measured.length >= FLASHES_PER_SECOND && t > this.free) this.dampUntil = t + DAMP_HOLD_S;
-    } else if (!this.armed && change < FLASH_DELTA * 0.5) {
-      this.armed = true;
+      this.measured.push(t);
+      if (this.measured.length >= FLASHES_PER_SECOND) this.hold(t);
+      this.first = this.way = luma - trough >= peak - luma ? 1 : -1;
+      this.far = luma;
+    } else if (!this.armed) {
+      // While it keeps blinking faster than the window it never settles, so it would count as the one flash it began with: here
+      // every time it comes back up, or goes back down on a picture that darkens, is one more.
+      if (this.turned(luma)) { this.quick.push(t); if (this.recentFlashes > FLASHES_PER_SECOND) this.hold(t); }
+      if (change < FLASH_DELTA * 0.5) this.armed = true;
     }
   }
 }
