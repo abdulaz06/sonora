@@ -299,13 +299,14 @@ const S = ASCENT, stair: Hall = {
   }
 `,
   lamps: `  {
-    float r = abs(v_p.x), s = -v_p.z, side = v_p.x < 0.0 ? -1.0 : 1.0;
+    // (What is close fills the picture: it burns lower, or a hit would light the whole screen at once.)
+    float r = abs(v_p.x), s = -v_p.z, side = v_p.x < 0.0 ? -1.0 : 1.0, near = mix(0.42, 1.0, smoothstep(3.0, 17.0, dist));
     if (step_ && r < SX && s > -0.02 && s < SN * SD + 0.01) {
       // Under the edge of every step: on the riser it is on, and on the step below.
       float j = N.z > 0.5 ? floor(s / SD + 0.5) : floor(s / SD) + 1.0;
       if (j < SN) {
         int k = int(j / ${f1(S.per)}); vec4 q = u_pk[k * 2], e = u_pk[k * 2 + 1]; float h = smoothstep(-2.5, 2.5, v_p.x), v = q.x + 0.25 * q.y + mix(q.z, q.w, h) * min(1.0, 2.0 * (e.y - e.x));
-        L += alb * mix(u_lampCol, u_hitCol, e.w) * 0.0080 * v * strip(vec2(n.z, n.y), n.x, vec2(0.05 - j * SD - v_p.z, (j + 1.0) * SH - 0.035 - v_p.y), -SX - v_p.x, SX - v_p.x);
+        L += alb * mix(u_lampCol, u_hitCol, e.w) * 0.0064 * near * v * strip(vec2(n.z, n.y), n.x, vec2(0.05 - j * SD - v_p.z, (j + 1.0) * SH - 0.035 - v_p.y), -SX - v_p.x, SX - v_p.x);
         if (e.z > 0.004 && N.z > 0.5) { float o = (j + 1.0) * SH - 0.022 - v_p.y, aw = max(0.018, 0.75 * u_px * dist); L += mix(u_lampCol, u_hitCol, e.w) * e.z * 0.8 * (0.018 / aw) * smoothstep(aw + 0.6 * u_px * dist, aw - 0.6 * u_px * dist, abs(o)); }
       }
     } else if (r > SX - 0.02 && s > 0.0 && s < ${f1(S.per * S.d * S.n)}) {
@@ -314,7 +315,7 @@ const S = ASCENT, stair: Hall = {
       if (abs(o) < SW + 0.02 && y > -0.03 && y < SL + 0.03) {
         const float F = 1.5; int k = int(i) * 2; vec4 q = u_pk[k], e = u_pk[k + 1]; float m = smoothstep(-F, F, y - 0.5 * SL), d = r - SX;
         float v = 0.45 * q.x * (1.0 - m) + q.y * m + (side < 0.0 ? q.z : q.w) * smoothstep(-F, F, y - e.x * (SL + F) + F) * smoothstep(F, -F, y - e.y * (SL + 2.0 * F) + F); vec2 np = vec2(n.x * side, n.z), a = vec2(SB - 0.09 - d, 0.0);
-        L += alb * mix(u_lampCol, u_hitCol, e.w) * 0.0165 * v * (strip(np, n.y, a + vec2(0.0, SW - 0.07 - o), -y, SL - y) + strip(np, n.y, a + vec2(0.0, 0.07 - SW - o), -y, SL - y));
+        L += alb * mix(u_lampCol, u_hitCol, e.w) * 0.0140 * near * v * (strip(np, n.y, a + vec2(0.0, SW - 0.07 - o), -y, SL - y) + strip(np, n.y, a + vec2(0.0, 0.07 - SW - o), -y, SL - y));
         // A line drawn up the middle of its back.
         if (e.z > 0.004 && d > SB - 0.02) { float aw = max(0.026, 0.75 * u_px * dist), sf = 0.6 * u_px * dist; L += mix(u_lampCol, u_hitCol, e.w) * e.z * smoothstep(-0.4, 0.4, y - e.x * SL) * smoothstep(0.4, -0.4, y - e.y * SL) * (1.5 * (0.026 / aw) * smoothstep(aw + sf, aw - sf, abs(o)) + 0.03 / (0.06 + abs(o)) * dot(alb, vec3(0.33))); }
       }

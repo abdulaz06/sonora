@@ -22,6 +22,90 @@
     "responsiveness": 0.6
    }
   },
+  "cosmos": {
+   "kind": "style",
+   "style": "cosmos",
+   "look": "horizon",
+   "view": null,
+   "stills": {
+    "1920": "cosmos-1920.webp",
+    "640": "cosmos-640.webp"
+   },
+   "loop": "cosmos.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 62,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "cosmos-fog": {
+   "kind": "look",
+   "style": "cosmos",
+   "look": "fog",
+   "view": null,
+   "stills": {
+    "1920": "cosmos-fog-1920.webp",
+    "640": "cosmos-fog-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 52,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "cosmos-horizon": {
+   "kind": "look",
+   "style": "cosmos",
+   "look": "horizon",
+   "view": null,
+   "stills": {
+    "1920": "cosmos-horizon-1920.webp",
+    "640": "cosmos-horizon-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 52,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "cosmos-nebula": {
+   "kind": "look",
+   "style": "cosmos",
+   "look": "nebula",
+   "view": null,
+   "stills": {
+    "1920": "cosmos-nebula-1920.webp",
+    "640": "cosmos-nebula-640.webp"
+   },
+   "loop": null,
+   "loopSeconds": null,
+   "source": {
+    "track": "house-124",
+    "time": 70,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
   "echo": {
    "kind": "style",
    "style": "echo",
@@ -721,6 +805,27 @@
    "source": {
     "track": "house-124",
     "time": 64,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "meadow": {
+   "kind": "style",
+   "style": "meadow",
+   "look": "meadow",
+   "view": null,
+   "stills": {
+    "1920": "meadow-1920.webp",
+    "640": "meadow-640.webp"
+   },
+   "loop": "meadow.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 50.5,
     "palette": 0,
     "light": "auto",
     "camera": null,

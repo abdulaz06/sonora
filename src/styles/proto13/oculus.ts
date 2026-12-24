@@ -499,7 +499,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const mel = new Melody(), vs = [0, 1, 2, 3, 4].map(() => ({ x: 0, v: 0 }));
   /** Pulses of light on their way through the room: where (0 to 1), how strong, how long they take, which way. */
   let pulses: { at: number; k: number; time: number; back: boolean }[] = [];
-  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 !== 2 ? 1 : 0)), evenPk = Float32Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? [0.55, 0.1, 0.35, 0.05][(i >> 3) % 4] : i % 8 < 4 ? [0.3, 0.06, 0.2, 0.03][(i >> 3) % 4] : i % 8 === 5 ? 1 : 0)), waves = new Float32Array(16);
+  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 !== 2 ? 1 : 0)), evenPk = Float32Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? [1.5, 0.3, 0.9, 0.15][(i >> 3) % 4] : i % 8 < 4 ? [0.8, 0.16, 0.5, 0.08][(i >> 3) % 4] : i % 8 === 5 ? 1 : 0)), waves = new Float32Array(16);
   let netT = 0, sharp = 0.3, climb = 0.5, shake = 0, wet = 0, rainT = 0, flowY = -9, flowOn = 0, pat = 0, notch = 0, notchT = 9, sinceDrop = 99, sinceDrip = 9, hHigh = 0.5, hStrong = 0.4, quiet = 0;
   // The blades' turn; the vapour.
   const tilt = { x: 0.1, v: 0 };
@@ -573,8 +573,9 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     const g = rooms[q.i];
     if (!g || !lastPal || typeof document === 'undefined') { q.done(null); return; }
     if (!thumbF || thumbF.W !== q.w || thumbF.H !== q.h || thumbF.q !== quality.level) { freeFrame(thumbF); deleteTarget(gl, thumbO); thumbF = makeFrame(q.w, q.h, quality.level); thumbO = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
-    const s = g.r.shots[0];
-    picture(thumbF, g, shotCam(s, q.h > q.w, s.period * 0.2), { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, time: 3, v: [], run: evenRun, strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0, tilt: 0.3, rings: 0, push: 0.3, part: [99, 0], pockets: evenPk, slitHue: 1, was: null, ago: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
+    // (From the room's own still view, some of its lights on.)
+    const r = FLIGHTS[g.r.id].rest;
+    picture(thumbF, g, { eye: [...r.at], target: [...r.look], roll: 0, fov: ((r.fov + (q.h > q.w ? 17 : 0)) * Math.PI) / 180 }, { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, swell: 0.2, dim: 1, eye: 0, time: 3, v: [], run: evenRun, strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0, tilt: 0.3, rings: 0, push: 0.3, part: [99, 0], pockets: evenPk, slitHue: 1, was: null, ago: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
     const px = new Uint8Array(q.w * q.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.readPixels(0, 0, q.w, q.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const cv = document.createElement('canvas'); cv.width = q.w; cv.height = q.h;
     const im = new ImageData(q.w, q.h); for (let y = 0; y < q.h; y++) im.data.set(px.subarray((q.h - 1 - y) * q.w * 4, (q.h - y) * q.w * 4), y * q.w * 4);

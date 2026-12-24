@@ -25,6 +25,10 @@ describe.each<Lie>(['ring', 'pairs', 'stack', 'blocks'])('Oculus: the light show
     const f = play(make(), 120, 60, {}), names = f.map((x) => x.name.split(' ')[0]).filter((x, i, a) => x && x !== a[i - 1]);
     expect(names.length).toBeGreaterThan(20); expect(new Set(names).size).toBeGreaterThan(7); for (let i = 3; i < names.length; i++) expect(names.slice(i - 3, i)).not.toContain(names[i]);
   });
+  it('is on the beat at any refresh rate, though the song is heard sixty times a second', () => {
+    const at = [60, 90, 120, 165, 240].map((fps) => { const s = make(); for (let i = 1; i <= 20 * fps; i++) { const heard = Math.floor(i * 60 / fps + 1e-6) / 60; s.update({ dt: 1 / fps, phase: (heard / BEAT) % 1, sure: 0.9, kick: 0, snare: 0, hat: 0, note: 0, bass: 0.6, level: 0.6, calm: 0, build: false, wound: 0, still: false, drop: false, front: 4, strobe: false }); } return (s as unknown as { pos: number }).pos; });
+    for (const x of at) expect(Math.abs(x - 20 / BEAT)).toBeLessThan(0.02);
+  });
   it('is another show for another night', () => { const a = play(make(1), 40, 60, {}), b = play(make(2), 40, 60, {}); expect(a.map((x) => x.name).join()).not.toBe(b.map((x) => x.name).join()); });
   it('grows with the song: quiet, groove, drop', () => {
     const change = (f: Seen[]): number => mean(f.slice(1).map((x, i) => sum(x.lights.map((v, j) => Math.abs(v - f[i].lights[j])))));

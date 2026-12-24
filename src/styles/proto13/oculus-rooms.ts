@@ -493,8 +493,8 @@ function stair(): Room {
   const cut: Cut = { c: [0, roof - 0.03, 2.2], u: [0, 0, 0.4], v: [W - 0.5, 0, 0], d: nz([0.02, -1, -0.17]) };
   g.slit(cut);
   return {
-    id: 'stair', label: 'Stair', patches: g.p, blocks: g.blocks, pool: { box: [-W, 0, W, shore] }, bottom: 0.1, caustics: 0.5, inner: Z0, glow: 0.085,
-    path: [nz([-0.05, 0.47, -1]), nz([-0.02, 0.50, -1]), nz([0.015, 0.535, -1]), nz([0.045, 0.57, -1])], E: 46, sky: 13, haze: 0.0014, ev: 0.6,
+    id: 'stair', label: 'Stair', patches: g.p, blocks: g.blocks, pool: { box: [-W, 0, W, shore] }, bottom: 0.1, caustics: 0.5, inner: Z0, glow: 0.06,
+    path: [nz([-0.05, 0.47, -1]), nz([-0.02, 0.50, -1]), nz([0.015, 0.535, -1]), nz([0.045, 0.57, -1])], E: 46, sky: 13, haze: 0.0014, ev: 0.6, toe: 0.04, fill: 0.75,
     run: { axis: [0, 0, 1 / 60, 52 / 60], place: true, time: 0.8 }, front: W, flows: top,
     // (Each leaf stands where it likes.)
     at(o, e = []) { const k = [0, 1].map((i) => Math.min(hw - 0.1, Math.max(0, 1.66 * (1 - o) - (e[i] ?? 0) * 0.5 * Math.sqrt(o)))), a = -hw + k[0], b = hw - k[1]; return { moves: [[0, 0, 0], [k[0], 0, 0], [-k[1], 0, 0]], frac: (b - a) / (2 * hw), portals: [{ c: [(a + b) / 2, top + DH / 2, Z0 - 1.6], u: [(b - a) / 2, 0, 0], v: [0, DH / 2, 0] }] }; },

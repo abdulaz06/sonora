@@ -55,7 +55,12 @@ export const PLAN = [
   { name: 'silk-helix-depth', kind: 'look', style: 'silk', look: 'helix', depth: true, track: H, candidates: [44, 56, 62, 70], pick: 56, loop: 0 },
   ...[['glass', 'bubbles', 51], ['glass', 'fins', 44], ['glass', 'slats', 56], ['glass', 'chrome', 51], ['echo', 'glow', 62], ['echo', 'trace', 53], ['echo', 'visor', 30], ['echo', 'mask', 62]].map(([s, l, t]) => (
     { name: `${s}-${l}`, kind: 'look', style: s, look: l, track: H, candidates: [30, 44, 51, 53, 56, 62, 70, 86], pick: t, loop: 0 })),
-  // ── 1.3: Oculus (daylight and a little palette; `query` picks the room) ──
+  // ── 1.3 (`query` picks a room, a scene or a shot) ──
+  style('cosmos', { style: 'cosmos', look: 'horizon', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 62, loop: 3 }),
+  look('cosmos-nebula', { style: 'cosmos', look: 'nebula', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 70, loop: 0 }),
+  look('cosmos-fog', { style: 'cosmos', look: 'fog', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 52, loop: 0 }),
+  look('cosmos-horizon', { style: 'cosmos', look: 'horizon', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 52, loop: 0 }),
+  style('meadow', { style: 'meadow', look: 'meadow', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 50.5, loop: 3 }),
   style('oculus', { style: 'oculus', look: 'oculus', track: H, candidates: [30, 44, 50.5, 52, 54, 58, 64, 72], pick: 52, loop: 3, query: 'oculusRoom=oculus&camShot=edge' }),
   // Filter (i) card pictures: the same frame with each filter.
   ...[['none', ''], ['glyph', 'glyph'], ['reeded', 'reeded']].map(([n, f]) => (

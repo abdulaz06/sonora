@@ -75,7 +75,7 @@ export class Show {
   gentle = false;
 
   private L = Array.from({ length: POCKETS }, fresh); private B: Bay[] = Array.from({ length: BAYS }, () => ({ x: 0, tail: 0.1, hold: 0, go: -1, next: null, t: 9 }));
-  private pos = 0; private bps = 2; private last = -1; private time = 0; private pat: Pattern | null = null; private stepAt = 0; private until = 0; private recent: string[] = [];
+  private pos = 0; private bps = 2; private last = -1; private heldFor = 0; private time = 0; private pat: Pattern | null = null; private stepAt = 0; private until = 0; private recent: string[] = [];
   private roll = 0; private rollN = 0; private wasBuild = false; private sinceDrop = 99; private front = 0; private snared = 0; private strokeWay = 0; private sway: Sway | null = null; private swayStep = -1; private swing = 0; private aim = { a: 0, b: 0, w: 1 }; private win = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 }, w: { x: 1, v: 0 }, on: { x: 0, v: 0 } }; private slitJoins = false; private bassAt = 0; private accent = 0; private glint = 0; private glintN = 0; private way = 1; private span = 0.2; private lineK = 0;
 
   private stress = 1; private rand: () => number = () => 0.5; private drops = 0;
@@ -227,14 +227,13 @@ export class Show {
 
   update(m: ShowMusic): void {
     const dt = Math.min(m.dt, 0.1); this.time += dt; this.front = m.front; this.heard = m.voices ?? [m.bass, m.level, m.level, m.level]; this.sinceDrop = m.drop ? 0 : this.sinceDrop + dt;
-    // The beat's clock: the song's where it is sure of itself, else the last tempo it heard, running on.
-    let d = m.phase - this.last; if (d < -0.5) d += 1; const run = this.bps * dt;
-    if (this.last < 0) this.pos = m.sure > 0.3 ? m.phase : 0;
-    else if (m.sure > 0.3 && d > 0 && d < 0.35) {
-      const r = d / dt; if (r > 0.8 && r < 4) this.bps += (r - this.bps) * (1 - Math.exp(-dt / 1.5)); this.pos += Math.min(d, 3 * run);
-    } else this.pos += run;
+    // The beat's clock: it runs at the last tempo it heard. The song is heard sixty times a second whatever the screen does, so on a fast
+    // screen the phase stands still on some frames; the time since it last moved goes with it.
+    let d = m.phase - this.last; if (d < -0.5) d += 1; const run = this.bps * dt; this.heldFor += dt;
+    if (this.last < 0) this.pos = m.sure > 0.3 ? m.phase : 0; else this.pos += run;
+    if (d !== 0) { const r = d / this.heldFor; if (m.sure > 0.3 && this.last >= 0 && r > 0.8 && r < 4) this.bps += (r - this.bps) * (1 - Math.exp(-this.heldFor / 1.5)); this.heldFor = 0; }
     // On the beat: whatever it is off by, it makes up within a few beats, never going back.
-    if (m.sure > 0.3) { let off = m.phase - mod(this.pos, 1); off -= Math.round(off); this.pos += Math.max(off * (1 - Math.exp(-dt / 0.2)), -0.7 * run); }
+    if (m.sure > 0.3) { let off = m.phase + this.bps * Math.min(this.heldFor, 0.04) - mod(this.pos, 1); off -= Math.round(off); this.pos += Math.max(off * (1 - Math.exp(-dt / 0.2)), -0.7 * run); }
     this.last = m.phase;
 
     // How wild: the song's level, a drop's rush on top, nothing where it is quiet.
@@ -274,7 +273,8 @@ export class Show {
     let div = 4; while (div * this.bps > STROBE_MAX) div /= 2; const lit = mod(this.pos * div, 1) < 0.45; this.room = this.strobing ? (lit ? 1.7 : 0.05) : 1;
 
     // What burns.
-    const fa = 1 - Math.exp(-dt / 0.006), bed = m.still ? 0 : (0.05 + ((wild ? 0.09 : 0.15) * this.bassAt + KICK * this.accent) * (1 - m.calm)) * (m.build ? 1 - 0.8 * sat(m.wound) : 1); this.snared *= Math.exp(-dt / 0.2);
+    // (On the Stair a light is a sixth of the picture: it takes a frame more to come up.)
+    const fa = 1 - Math.exp(-dt / (this.lie === 'stack' ? 0.018 : 0.006)), bed = m.still ? 0 : (0.05 + ((wild ? 0.09 : 0.15) * this.bassAt + KICK * this.accent) * (1 - m.calm)) * (m.build ? 1 - 0.8 * sat(m.wound) : 1); this.snared *= Math.exp(-dt / 0.2);
     for (let i = 0; i < POCKETS; i++) {
       const l = this.L[i]; l.t += dt; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { if (l.next.k >= l.x * 0.8 && !(this.gentle && l.t < REST)) this.light(l, l.next); l.next = null; } }
       if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); if (l.x < 0.01) { l.x = 0; l.rate = 0; }
