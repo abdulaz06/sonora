@@ -85,6 +85,21 @@ async function poll(fn, timeout = SWITCH_TIMEOUT_MS) {
   while (!ok && Date.now() - t0 < timeout) { await wait(150); ok = await fn(); }
   return ok;
 }
+/** Looks whose id isn't their name in small letters. */
+const LOOK_ID = { 'nebula web': 'nebula', 'nebula fog': 'fog' };
+const lookId = (name) => LOOK_ID[name.toLowerCase()] ?? name.toLowerCase();
+/** A style may have something to say the first time it is opened (Oculus: flashing lights). It must come up, and an answer must settle it. */
+async function answerNotice(p, source, style) {
+  const calmer = p.locator('.s-scrim.is-open button', { hasText: /calmer/i });
+  if (style !== 'oculus' || answered.has(p)) return;
+  answered.add(p);
+  const came = await poll(() => calmer.count().then((n) => n > 0));
+  check(came, `${source}: ${style} says that it flashes before it does`);
+  if (!came) return;
+  await wait(400); await calmer.click();
+  check(await poll(async () => (await p.locator('.s-scrim.is-open').count()) === 0), `${source}: the answer closes the notice`);
+}
+const answered = new WeakSet();
 const wake = async (p) => { await p.mouse.move(700, 500); await p.mouse.move(720, 520); await wait(150); };
 
 async function startSource(p, source) {
@@ -139,8 +154,8 @@ async function toMenu(p) {
 /** Every style, and every look × view of it, through menu → detail → Start. */
 async function stylesViaDetail(p, source) {
   const count = await p.locator('.scr-menu .scard').count();
-  // Five styles where 1.2 is hidden (the deployed site before the release), seven where it shows (local, or released).
-  check(count === 5 || count === 7, `${source}: menu shows the styles (five, or seven with 1.2)`, `${count}`);
+  // Seven on the deployed site; eleven where the styles of 1.3 show too (a local preview, until they are released).
+  check(count === 7 || count === 11, `${source}: menu shows the styles (seven, or eleven with 1.3)`, `${count}`);
   for (let i = 0; i < count; i++) {
     if (!(await toMenu(p))) { check(false, `${source}: back to the menu`); return; }
     const card = p.locator('.scr-menu .scard').nth(i);
@@ -186,11 +201,12 @@ async function stylesViaDetail(p, source) {
       }
       await wait(STEP_PAUSE_MS);
       await detail.getByRole('button', { name: /start/i }).click();
-      const wantVariant = look && !(style === 'wisp' && view === 'Flat') ? look.toLowerCase() : null;
+      const wantVariant = look && !(style === 'wisp' && view === 'Flat') ? lookId(look) : null;
       const wantDepth = view ? view === 'Depth' : null;
       const s = await until(p, (x) => x.screen === 'visual' && x.style === style && (!wantVariant || x.variant === wantVariant) && (wantDepth === null || x.depth === wantDepth));
       check(s.style === style && (!wantVariant || s.variant === wantVariant) && (wantDepth === null || s.depth === wantDepth),
         `${source}: engine switched to ${[style, look, view].filter(Boolean).join(' · ').toLowerCase()}`, `engine: ${s.style} ${s.variant} ${s.depth ? 'depth' : 'flat'}`);
+      await answerNotice(p, source, style);
     }
   }
 }

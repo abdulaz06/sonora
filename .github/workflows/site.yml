@@ -4,7 +4,8 @@ name: site
 # Vercel's build image has no Rust, and the site needs the WASM analyser and
 # the demo frames recorded through it, so the build runs here (DECISIONS D74).
 # Production: pushes to main that touch the site or the engine, every release,
-# and a daily refresh. Preview: every other branch.
+# and a daily refresh. Preview: every other branch, except styles-*: those carry
+# styles and assets that aren't released yet, so they are only built and tested.
 # Needs the repository secrets VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID
 # (DOCS/SPRINT-LOG.md, "Website"); without them it only checks that the site builds.
 
@@ -89,7 +90,7 @@ jobs:
           npm run build
 
       - name: Deploy to Vercel
-        if: env.VERCEL_TOKEN != ''
+        if: env.VERCEL_TOKEN != '' && !startsWith(github.ref_name, 'styles-')
         run: |
           if [ "$PRODUCTION" = "true" ]; then ENV=production; FLAG=--prod; else ENV=preview; FLAG=; fi
           vc() { npx --yes vercel@66 "$@" --token=$VERCEL_TOKEN; }
