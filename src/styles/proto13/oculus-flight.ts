@@ -50,6 +50,8 @@ export interface FlightRoom {
   wind(s: Start): Move; drop(s: Start): Move;
   /** What should stay in the picture: a point to keep within a third of the frame, and how much that matters from here (0 to 1). */
   keep(at: V3, foot: V3): { at: V3; k: number };
+  /** The still view: where the camera comes to rest, what it looks at from there, its field of view; and the last stretch of the way in, if it can't go straight there. */
+  rest: { at: V3; look: V3; fov: number; way?: (s: Start) => V3[] };
   /** Out by a door: the way there, and where it is dark. */
   leave(s: Start): Move; door(at: V3): boolean;
 }
@@ -76,6 +78,8 @@ export class Flight {
   /** How fast it goes (m/s). */
   speed: S1 = { x: 0.5, v: 0 };
   leaving = false; private arriving = true;
+  /** Still (D128): go to the room's one picked view, slow down on the way in and rest there, whatever the music does. */
+  still = false; private homing = false; private home = 0; private stops: V3[] = [];
   private i = 0; private u = 0;
   private a: V3; private ta: V3; private b: V3; private tb: V3; private c: V3;
   /** The point it follows and the way that goes; how the camera goes along (per metre of path). */
@@ -117,15 +121,35 @@ export class Flight {
     return { p: f(k), d: f(q) };
   }
 
+  /** On the way to its rest: the points still to pass, the last one the place itself. */
+  private goHome(foot: V3): void {
+    const r = this.room.rest; this.stops = [...(r.way?.(this.from(foot)) ?? []), r.at]; this.homing = true; this.winding = false;
+    const n = this.stops.length - 1, a = this.stops[n], b = n ? this.stops[n - 1] : this.lead, d = unit(sub(a, b));
+    // (Past the place the curve would run on: it never gets that far.)
+    this.begin({ name: 'rest', pace: 1, fov: r.fov, way: (i) => (i <= n ? this.stops[i] : [a[0] + d[0] * (i - n), a[1] + d[1] * (i - n), a[2] + d[2] * (i - n)]), look: () => r.look });
+  }
+  /** Straight to its rest, if that is where it should be (a room that opens in Still). */
+  settle(foot: V3): void {
+    if (!this.still) return; const r = this.room.rest, l = unit(sub(r.look, r.at)); this.arriving = false; this.lead = this.pos = [...r.at]; this.way = this.dir = l; this.go = [0, 0, 0]; this.speed = { x: 0, v: 0 }; this.home = 1;
+    this.yaw = { x: Math.atan2(l[0], -l[2]), v: 0 }; this.want = this.yaw.x; this.rate = 0; this.pitch = { x: Math.asin(l[1]), v: 0 }; this.fov = { x: r.fov, v: 0 }; this.roll = { x: 0, v: 0 }; this.goHome(foot);
+  }
+  /** At rest: how far (0 to 1). */
+  get resting(): number { return this.homing ? this.home : 0; }
+  /** What is left of the way to its rest (m). */
+  private get left(): number { let d = len(sub(this.b, this.lead)); for (let i = this.i; i < this.stops.length - 1; i++) d += len(sub(this.stops[i + 1], this.stops[i])); return this.i >= this.stops.length ? 0 : d; }
+
   /** Go out by the door (the room changes once it is through). */
-  leave(foot: V3): void { if (this.leaving || this.arriving) return; this.leaving = true; this.begin(this.room.leave(this.from(foot))); }
+  leave(foot: V3): void { if (this.leaving || this.arriving) return; this.leaving = true; this.homing = false; this.begin(this.room.leave(this.from(foot))); }
   get out(): boolean { return this.leaving && this.room.door(this.pos); }
 
   update(m: FlightMusic): Cam {
     // Beats go by where the phase starts over; a drop is a phrase's first beat.
     if (m.phase < this.last - 0.5) this.beats++; this.last = m.phase;
     const calm = m.calm > 0.55;
-    if (this.arriving) { this.surge = m.drop ? 0.7 : this.surge; if (this.room.arrived(this.lead)) { this.arriving = false; this.begin(m.drop ? this.room.drop(this.from(m.foot)) : this.pick(calm, m.foot)); } }
+    if (this.homing && !this.still) { this.homing = false; this.beats = 0; this.begin(this.pick(calm, m.foot)); }
+    if (this.still && !this.leaving && !this.homing && (!this.arriving || this.room.arrived(this.lead))) { this.arriving = false; this.goHome(m.foot); }
+    if (this.homing) { this.surge *= 0; }
+    else if (this.arriving) { this.surge = m.drop ? 0.7 : this.surge; if (this.room.arrived(this.lead)) { this.arriving = false; this.begin(m.drop ? this.room.drop(this.from(m.foot)) : this.pick(calm, m.foot)); } }
     else if (m.drop) { this.beats = 0; this.surge = 1; this.winding = false; if (!this.leaving) this.begin(this.room.drop(this.from(m.foot))); }
     else if (!this.leaving) {
       if (m.build && !this.winding) { this.winding = true; this.begin(this.room.wind(this.from(m.foot))); }
@@ -143,24 +167,26 @@ export class Flight {
   }
 
   private step(m: FlightMusic, h: number): void {
-    this.t += h; this.surge *= Math.exp(-h / 2.6);
+    this.t += h; this.surge *= Math.exp(-h / 2.6); this.home += ((this.homing ? 1 : 0) - this.home) * (1 - Math.exp(-h / 1.6));
     // Speed: the music's level; a drop's rush, spent over a few seconds; a build winds it down to a hover.
     this.energy += (m.level - this.energy) * (this.energy < 0 ? 1 : 1 - Math.exp(-h / 2.4));
     const lively = sat((this.energy - 0.12) / 0.6), cruise = mix(mix(1.1, 3.5, lively), 0.75 + 0.5 * lively, m.calm) * this.move.pace;
-    const to = this.leaving ? 5 : this.arriving ? 2.6 + 1.6 * lively : m.build ? mix(1.7, 0.16, sat(m.wound * 1.15)) : cruise + 9.5 * this.surge * this.surge;
+    const to = this.homing ? Math.min(5.5, 0.5 * this.left) : this.leaving ? 5 : this.arriving ? 2.6 + 1.6 * lively : m.build ? mix(1.7, 0.16, sat(m.wound * 1.15)) : cruise + 9.5 * this.surge * this.surge;
     spring(this.speed, to, this.surge > 0.55 ? 5 : m.build ? 1.8 : 1.1, h);
-    const v = Math.max(0.02, this.speed.x);
+    const v = this.homing ? Math.max(0, Math.min(this.speed.x, 0.9 * this.left)) : Math.max(0.02, this.speed.x);
     const ds = v * h; this.u += ds / Math.max(len(this.curve(this.u).d), 0.05);
     if (this.u >= 1) this.onward();
     const c = this.curve(this.u); this.lead = this.leaving || this.arriving ? c.p : this.room.inside(c.p); this.way = unit(c.d);
-    this.go = this.go.map((g, j) => g + (HOLD * HOLD * (this.lead[j] - this.pos[j]) - 2 * HOLD * g) * ds) as V3;
-    this.pos = this.pos.map((p, j) => p + this.go[j] * ds) as V3; this.dir = unit(this.go);
+    // (Coming to rest it closes up on its path in time too, or it would hang back a few metres short of the place.)
+    const dw = ds + 1.5 * this.home * h;
+    this.go = this.go.map((g, j) => g + (HOLD * HOLD * (this.lead[j] - this.pos[j]) - 2 * HOLD * g) * dw) as V3;
+    this.pos = this.pos.map((p, j) => p + this.go[j] * dw) as V3; if (len(this.go) > 1e-3) this.dir = unit(this.go);
 
     // Look: towards what the move wants to see. A far turn is taken no quicker than a middling one: it has weight.
     const w = unit(sub(this.move.look(this.t, this.pos, this.dir, m.foot), this.pos)), to2 = Math.min(UP, Math.max(-DOWN, Math.asin(w[1])));
     spring(this.turnW, this.surge > 0.4 || this.leaving ? 2.1 : mix(0.95, 1.4, lively), 2, h);
     // Whatever the move looks at, the light stays in the picture.
-    let want = Math.atan2(w[0], -w[2]); if (!this.leaving) { const q = this.room.keep(this.pos, m.foot), b = Math.atan2(q.at[0] - this.pos[0], -(q.at[2] - this.pos[2])), W = m.tall ? 0.3 : 0.62; let o = want - b; o -= Math.round(o / TAU) * TAU; want -= q.k * (o - soft(o, W)); }
+    let want = Math.atan2(w[0], -w[2]); if (!this.leaving && !this.homing) { const q = this.room.keep(this.pos, m.foot), b = Math.atan2(q.at[0] - this.pos[0], -(q.at[2] - this.pos[2])), W = m.tall ? 0.3 : 0.62; let o = want - b; o -= Math.round(o / TAU) * TAU; want -= q.k * (o - soft(o, W)); }
     // (Going round something the look would trail behind: it leads by about as much.)
     let turn = want - this.want; turn -= Math.round(turn / TAU) * TAU; this.want = want; this.rate += (soft(turn / h, 1.3) - this.rate) * Math.min(1, h * 3);
     let dy = want + (1.7 * this.rate) / this.turnW.x - this.yaw.x; dy -= Math.round(dy / TAU) * TAU; if (Math.abs(dy) > 2.6 && dy * this.yaw.v < 0) dy = -dy;
@@ -239,6 +265,7 @@ export const DRUM: FlightRoom = {
     let d = f - a; d -= Math.round(d / TAU) * TAU; const k = Math.abs(d) > 2.6 ? spin(s) : Math.sign(d) || 1, near = Math.max(6.2, fr * 0.45);
     return { name: 'rise', pace: 1.3, fov: 74, way: (i) => i === 0 ? pol(a + k * 0.35, near + 3.5, Math.max(1.5, s.at[1])) : pol(a + k * (0.35 + i * 0.85), near + 2.6 + Math.min(i, 4) * 0.5, Math.min(16.4, 1.2 + i * 2.9)), look: (t, _at, _dir, foot) => blend(blend(onBeam(foot, 0.3), onBeam(foot, 0.62), sat(t / 1.8)), onBeam(foot, 0.03), sat((t - 2) / 3.4)) };
   },
+  rest: { at: pol(IN + 0.42, 19.2, 1.9), look: [0, 8.4, 0], fov: 76 },
   keep(at, foot) { const k = sat((at[1] - foot[1]) / (TOP - foot[1])) * 0.6, p = onBeam(foot, 0.18 + k * 0.5), d = Math.hypot(p[0] - at[0], p[2] - at[2]); return { at: p, k: sat((d - 2.5) / 3.5) }; },
   leave(s) {
     const a = angOf(s.at); let d = DOOR - a; d -= Math.round(d / TAU) * TAU;

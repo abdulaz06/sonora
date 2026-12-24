@@ -7,9 +7,11 @@
 import { describe, mediaFor, STYLE_INFO } from '../../app/catalog';
 import type { Controller } from '../../app/controller';
 import type { Platform } from '../../app/platform';
+import { sceneThumb } from '../../app/scene-thumbs';
 import { nowPlaying, type MediaInfo } from '../../app/stores';
 import { PALETTES, paletteFromHue, swatchCss } from '../../engine/color-engine';
 import { getStyle } from '../../styles/registry';
+import type { SceneControl } from '../../styles/visual-style';
 import { button, icon, thumb, toast, toggle, type Thumb, type Toggle } from '../ds/components';
 import { append, h } from '../ds/dom';
 import { albumTile } from './album-tile';
@@ -135,30 +137,29 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
   });
 
   // ── Scenes (1.3): a live thumbnail per scene and Auto; picking one moves there, Auto carries on from it if on ──
-  const thumbCache = new Map<string, Promise<string | null>>();
   let scnTiles: { id: string; t: Thumb }[] = [];
-  let scnAuto: Toggle | null = null;
+  let scnAuto: Toggle | null = null, scnStill: Toggle | null = null;
   let scnTimer = 0;
+  const sceneNote = (sc: SceneControl): string => (sc.auto() ? 'auto: changes with the music' : 'staying on this one') + (sc.still() ? ' · camera still' : '');
   function buildScenes(): void {
     const sc = ctl.scenes();
     scn.replaceChildren();
     scnTiles = [];
     if (!sc) return;
-    const look = ctl.variantFor(s.mode);
-    const colours = `${s.albumColours ? 'a' : s.paletteIndex}:${s.customHue}`;
     const r = h('div', { class: 'qs-row' });
     for (const x of sc.list()) {
       const t = thumb({ media: { still: '' }, title: x.label, selected: x.id === sc.current(), hoverPlay: false, onClick: () => { ctl.setScene(x.id); syncScenes(); } });
-      const key = `${s.mode}:${look}:${x.id}:${colours}`;
-      if (!thumbCache.has(key)) thumbCache.set(key, sc.thumb(x.id, 320, 180));
-      void thumbCache.get(key)!.then((url) => { if (url) t.media.set({ still: url }); });
+      void sceneThumb(ctl, x.id).then((url) => { if (url) t.media.set({ still: url }); });
       r.append(t.el);
       scnTiles.push({ id: x.id, t });
     }
     const tg = toggle('Auto', sc.auto(), (on) => { ctl.setSceneAuto(on); syncScenes(); });
     scnAuto = tg;
+    const st = toggle('Still camera', sc.still(), (on) => { ctl.setSceneStill(on); syncScenes(); });
+    st.el.title = 'The camera glides to one spot in each scene and stays there';
+    scnStill = st;
     const head = h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '18px' } },
-      h('span', { class: 's-label' }, 'scenes'), h('span', { class: 's-micro' }, sc.auto() ? 'auto: changes with the music' : 'staying on this one'), tg.el);
+      h('span', { class: 's-label' }, 'scenes'), h('span', { class: 's-micro', style: { marginRight: 'auto' } }, sceneNote(sc)), st.el, tg.el);
     scn.append(h('div', { class: 'qs-grp' }, head, r));
   }
   /** Keep the strip in step: Auto moves between scenes on its own. */
@@ -167,9 +168,9 @@ export function createHud(ctl: Controller, platform: Platform, on: HudHandlers):
     if (!sc) { closeScenes(); return; }
     const cur = sc.current();
     for (const x of scnTiles) x.t.setSelected(x.id === cur);
-    scnAuto?.set(sc.auto());
+    scnAuto?.set(sc.auto()); scnStill?.set(sc.still());
     const note = scn.querySelector('.qs-grp .s-micro');
-    if (note) note.textContent = sc.auto() ? 'auto: changes with the music' : 'staying on this one';
+    if (note) note.textContent = sceneNote(sc);
   }
   function closeScenes(): void {
     if (!scn.classList.contains('open')) return;

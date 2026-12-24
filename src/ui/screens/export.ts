@@ -16,7 +16,7 @@ import { presetsFor } from '../../styles/registry';
 import type { StyleId } from '../../styles/visual-style';
 import { WINDOW_LENGTHS } from '../../export/analysis';
 import type { Sink } from '../../export/mp4';
-import { renderExport, type AacEncoderLike, type ExportProgress, type ExportSettings } from '../../export/offline';
+import { renderExport, useSaved, type AacEncoderLike, type ExportProgress, type ExportSettings, type Saved } from '../../export/offline';
 import { FONTS, OUTRO_S, type Corner, type FontId, type OverlaySpec, type TextCase, type TextOverlay, type TextPos, type TextSize } from '../../export/overlay';
 import { PICKABLE as COMBOS } from '../../export/pickable';
 import { buildPlan, PALETTE_NAMES, snapToBar, styleLine, type PalettePick, type Plan, type StudioState } from '../../export/plan-lib.mjs';
@@ -75,7 +75,8 @@ export function outputSize(a: Aspect, r: Res): [number, number] {
 const fmt = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const fmtEta = (s: number): string => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.max(1, Math.round(s))} s`);
 
-export function createExport(io: ExportIo, on: { back(): void }): ExportScreen {
+export function createExport(io: ExportIo, on: { back(): void; saved: Saved }): ExportScreen {
+  useSaved(on.saved);
   const prefs: Prefs = { ...DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>; } catch { return {}; } })() };
   // The mark's corner and the outro are shared with recordings.
   const vp = videoPrefs();

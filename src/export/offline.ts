@@ -89,10 +89,16 @@ export function applyPalette(r: Renderer, p: PalettePick | undefined, album: Pal
   else { ce.setPalette(pick.index ?? 0, true); ce.setAutoDrift(true); }
 }
 
+/** What someone has set a style to (its own settings, and the look's glow): a video looks the way it does on screen (D127). */
+export type Saved = (style: StyleId, look: string) => { options: Record<string, number>; glow: number };
+let saved: Saved | null = null;
+export const useSaved = (f: Saved): void => { saved = f; };
+
 /** Configure an engine for a shot (style, look, view, camera, palette). */
 export function applyShot(r: Renderer, s: Omit<Shot, 'at'>, album: Palette | null, cut = true): void {
   if (cut) r.transition({ style: s.style as StyleId, variant: s.variant, depth: s.depth, cut: true });
   else { r.setStyle(s.style as StyleId, true); r.setVariant(s.variant); r.setDepth(s.depth); }
+  const own = saved?.(s.style as StyleId, s.variant); if (own) { r.setStyleOptions(s.style, own.options); r.setGlow(own.glow); }
   applyPalette(r, s.palette, album);
   const preset = presetsFor(s.style as StyleId).find((x) => x.id === s.camera);
   if (preset) r.camera.setView(preset.view);

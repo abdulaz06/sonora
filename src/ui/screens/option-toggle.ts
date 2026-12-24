@@ -3,8 +3,13 @@
  * off until the warning is answered. Turning it off never asks.
  */
 import type { StyleOption } from '../../styles/visual-style';
-import { button, sheet, toggle } from '../ds/components';
+import { button, segmented, sheet, toggle } from '../ds/components';
 import { h } from '../ds/dom';
+
+/** A setting that is one of a few, by name. */
+export function optionChoice(o: StyleOption, v: number, set: (v: number) => void): HTMLElement {
+  return segmented(o.choices!.map((label, i) => ({ value: String(i), label })), String(Math.round(v)), (x) => set(Number(x)), o.label).el;
+}
 
 export function optionToggle(o: StyleOption, on: boolean, set: (v: number) => void): HTMLElement {
   const t = toggle('', on, (v) => {

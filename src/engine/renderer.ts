@@ -194,7 +194,7 @@ export interface Renderer {
   /** 1.3: the current look's scene picker (places / camera shots), or null. */
   scenes(): SceneControl | null;
   /** 1.3: where each style's look should start (a saved scene and Auto), applied whenever a style is made or its look changes. */
-  setScenePrefs(fn: ((style: StyleId, look: string) => { id?: string; auto: boolean } | undefined) | null): void;
+  setScenePrefs(fn: ((style: StyleId, look: string) => { id?: string; auto: boolean; still?: boolean } | undefined) | null): void;
 }
 
 function sizeCanvas(canvas: HTMLCanvasElement, maxPixelRatio = Infinity): void {
@@ -288,11 +288,11 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     applyScenePref(s, d.id);
     return s;
   };
-  let scenePref: ((style: StyleId, look: string) => { id?: string; auto: boolean } | undefined) | null = null;
+  let scenePref: ((style: StyleId, look: string) => { id?: string; auto: boolean; still?: boolean } | undefined) | null = null;
   function applyScenePref(s: VisualStyle, id: StyleId): void {
     const sc = s.scenes?.(), pr = scenePref?.(id, variant);
     if (!sc || !pr) return;
-    sc.set({ auto: pr.auto, ...(pr.id && sc.list().some((x) => x.id === pr.id) ? { id: pr.id, instant: true } : {}) });
+    sc.set({ auto: pr.auto, still: !!pr.still, instant: true, ...(pr.id && sc.list().some((x) => x.id === pr.id) ? { id: pr.id } : {}) });
   }
   let style = makeStyle(descriptor);
   quality.onChange((q) => style.setQuality?.(q));

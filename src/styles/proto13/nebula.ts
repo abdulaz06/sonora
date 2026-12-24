@@ -53,7 +53,9 @@ import lagB from '../../assets/cosmos/neb-lagoon-b.jpg?url';
 import lagD from '../../assets/cosmos/neb-lagoon-depth.png?url';
 import lagS from '../../assets/cosmos/neb-lagoon-stars.bin?url';
 
-interface SceneDef { id: string; label: string; a: string; b: string; depth: string; stars: string; aspect: number; spikes: number[]; minor: number[]; dz: number; exposure?: number }
+interface SceneDef { id: string; label: string; a: string; b: string; depth: string; stars: string; aspect: number; spikes: number[]; minor: number[]; dz: number; exposure?: number;
+  /** The still view: where the eye is (in the cloud's half-widths, half-heights, and S from its middle), how far across and up it looks from there, the lens (degrees). */
+  rest?: [number, number, number, number, number, number] }
 const SCENES: SceneDef[] = [
   { id: 'cliffs', label: 'Cosmic Cliffs', a: cliffsA, b: cliffsB, depth: cliffsD, stars: cliffsS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.7 },
   { id: 'tarantula', label: 'Tarantula', a: tarA, b: tarB, depth: tarD, stars: tarS, aspect: 8192 / 4744, spikes: [90, 30, 150], minor: [0], dz: 0.6 },
@@ -369,6 +371,14 @@ function frameOf(def: SceneDef, pick?: Float32Array): GasFrame {
   return { cx: mx, cy: my, cz: clamp(mz, -zk, -0.15 * zk), ax: clamp(1.3 * sx, 0.25 * A, A), ay: clamp(1.3 * sy, 0.25 * S, S) };
 }
 
+/** A place's still view: the whole of its cloud, from a little in front of it (as far as a shape of gas like that asks for). */
+function restOf(def: SceneDef, f: GasFrame): Cam {
+  // (nebRest: the six numbers, to try a view out.)
+  const try6 = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('nebRest')?.split(',').map(Number) : undefined;
+  const [x, y, z, dx, dy, fov] = try6 ?? def.rest ?? [0, 0, 1.12, 0, 0, 56];
+  return { eye: V(f.cx + x * f.ax, f.cy + y * f.ay, f.cz + z * S), target: V(f.cx + (x + dx) * f.ax, f.cy + (y + dy) * f.ay, f.cz - 0.9 * S), roll: 0, fov: fov * DEG };
+}
+
 function shots(seed: number, f: GasFrame): Shot[] {
   const a0 = seed * 100, { cx, cy, ax, ay } = f, Zs = f.cz;
   return [
@@ -586,9 +596,12 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
   }
   load(sceneIdx);
 
+  /** Still: the camera rests on each place's one picked view. */
+  let still = false;
   const directorFor = (def: SceneDef): Director => {
     const f = frameOf(def, loaded.get(def.id)?.pick);
-    return new Director(shots(rng(), f), rng, V(f.cx, f.cy, f.cz), { blend: 5, heroBlend: 2.2, reactive: true });
+    const d = new Director(shots(rng(), f), rng, V(f.cx, f.cy, f.cz), { blend: 5, heroBlend: 2.2, reactive: true, restCam: restOf(def, f) });
+    d.still = still; d.settle(); return d;
   };
   let director = directorFor(SCENES[sceneIdx]);
   const pinShot = params?.get('camShot');
@@ -614,8 +627,10 @@ export function createNebula(deps: StyleDeps, rng: () => number): Nebula {
     list: () => SCENES.map((x) => ({ id: x.id, label: x.label })),
     current: () => SCENES[wantIdx >= 0 && swapping ? wantIdx : sceneIdx].id,
     auto: () => sceneAuto,
+    still: () => still,
     set(o) {
       if (o.auto !== undefined) sceneAuto = o.auto;
+      if (o.still !== undefined) { still = director.still = o.still; if (o.instant) director.settle(); }
       if (o.id === undefined) return;
       const i = SCENES.findIndex((x) => x.id === o.id);
       if (i < 0) return;

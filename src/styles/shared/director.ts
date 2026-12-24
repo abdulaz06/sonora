@@ -11,6 +11,9 @@
  * 1.3 round 3: scenes you can pick (go(): a smooth move there; auto off: stay on it), and a reactive camera (opts.reactive):
  * the shots run at the music's pace, a build pulls the camera in, a drop surges it forward with a wide-angle rush and a
  * partial roll. Every one of these is a spring, so speed changes are smooth: no stutters.
+ *
+ * Still (D128): the camera glides from wherever it is to one picked view (the shot's own, or one for them all) and rests
+ * there, dead still, whatever the music does; switched off, it sets off again the same way.
  */
 import type { Vec3 } from '../../engine/math';
 
@@ -38,12 +41,16 @@ export interface Shot {
   start?: number;
   /** The shot's time for its picker thumbnail (default 4 s). */
   thumbAt?: number;
+  /** The shot's time for its still view (default: its thumbnail's). */
+  rest?: number;
   /** A shot that tells a story once (Horizon's plunge): with Auto on, it moves on when its clock reaches this. */
   cycle?: number;
 }
 
 export interface DirectorMusic { dt: number; energy: number; kick: number; drop: boolean; breakdown: boolean; calm: number; /** 0..1 */ build?: number }
 
+/** How long the camera takes to come to rest, and to get going again (s). */
+const REST_S = 6.5, GO_S = 5;
 const smoother = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10); };
 /** One step of a critically damped spring toward `to` (angular frequency w): smooth in speed as well as place. */
 function spring(st: { x: number; v: number }, to: number, w: number, dt: number): void {
@@ -75,16 +82,30 @@ export class Director {
   pinned: number | null = null;
   /** Auto: move between shots with the music. Off: stay on the current one (it keeps looping). */
   auto = true;
+  /** Still: come to rest on the picked view. */
+  still = false;
+  /** How far it has come to rest (0 on the move, 1 at rest). */
+  private rest = 0;
 
   constructor(readonly shots: Shot[], private readonly rand: () => number, private readonly pivot: Vec3 = [0, 0, 0],
     private readonly opts: { blend?: number; heroBlend?: number; pickBlend?: number; reactive?: boolean;
       /** Shares of the lens punch on a kick, of the surge on a drop, and of the roll that goes with it (default 1 each). */
       punch?: number; surge?: number; dropRoll?: number;
+      /** One still view for all the shots (else each has its own). */
+      restCam?: Cam;
       /** A style's own way from one shot to the next (Oculus: closed rooms); from is -1 when it starts from a still picture. */
       mix?: (a: Cam, b: Cam, k: number, from: number, to: number) => Cam } = {}) {
     this.cur = Math.floor(rand() * shots.length);
     this.tCur = shots[this.cur].start ?? rand() * 20;
     this.hold = this.pickHold(0.5);
+  }
+
+  /** Straight to rest, or straight on the move (no glide): for a style that starts that way. */
+  settle(): void { this.rest = this.still ? 1 : 0; }
+  /** A shot's camera, as far as it has come to rest. */
+  private view(i: number, t: number, e: number): Cam {
+    const s = this.shots[i]; if (this.rest <= 0) return s.at(t, e);
+    const r = this.opts.restCam ?? s.at(s.rest ?? s.thumbAt ?? 4, 0.5); return this.rest >= 1 ? r : blendCams(s.at(t, e), r, smoother(this.rest), this.pivot);
   }
 
   get shotName(): string { return this.shots[this.cur].name + (this.next >= 0 ? ` → ${this.shots[this.next].name}` : ''); }
@@ -147,17 +168,19 @@ export class Director {
     const sdt = dt * (reactive ? Math.max(0.2, this.pace.x) : 1);
     this.tCur += sdt;
     this.held += dt;
+    this.rest = this.pinned !== null ? 0 : Math.min(1, Math.max(0, this.rest + (this.still ? dt / REST_S : -dt / GO_S)));
+    const live = 1 - smoother(this.rest);
     if (this.pinned !== null) {
       if (this.pinned !== this.cur) { this.cur = this.pinned; this.next = -1; this.from = null; this.tCur = 0; }
     } else if (this.next < 0 && this.auto) {
-      if (m.drop && !this.shots[this.cur].hero) this.start(this.choose(m), this.opts.heroBlend ?? 1.6);
-      else if (this.held > this.hold || this.tCur >= (this.shots[this.cur].cycle ?? Infinity)) this.start(this.choose(m), this.opts.blend ?? 4.5);
+      if (m.drop && !this.shots[this.cur].hero && !this.still) this.start(this.choose(m), this.opts.heroBlend ?? 1.6);
+      else if (this.held > this.hold * (this.still ? 2 : 1) || this.tCur >= (this.shots[this.cur].cycle ?? Infinity)) this.start(this.choose(m), this.opts.blend ?? 4.5);
     }
-    let cam = this.from ?? this.shots[this.cur].at(this.tCur, m.energy);
+    let cam = this.from ?? this.view(this.cur, this.tCur, m.energy);
     if (this.next >= 0) {
       this.tNext += sdt;
       this.blend += dt / this.blendDur;
-      const b = this.shots[this.next].at(this.tNext, m.energy);
+      const b = this.view(this.next, this.tNext, m.energy);
       if (this.blend >= 1) {
         this.recent.push(this.cur); if (this.recent.length > 6) this.recent.shift();
         this.cur = this.next; this.tCur = this.tNext; this.next = -1; this.from = null; this.held = 0; this.hold = this.pickHold(m.energy);
@@ -169,14 +192,14 @@ export class Director {
     if (m.kick > 0.6) this.punch = Math.max(this.punch, m.kick);
     this.punch *= Math.exp(-dt / 0.18);
     this.roll += (0 - this.roll) * (1 - Math.exp(-dt / 0.4));
-    let eye = cam.eye, fov = cam.fov * (1 + 0.035 * this.punch * (this.opts.punch ?? 1)), roll = cam.roll + this.roll;
+    let eye = cam.eye, fov = cam.fov * (1 + 0.035 * this.punch * live * (this.opts.punch ?? 1)), roll = cam.roll + this.roll * live;
     if (reactive) {
       // A build pulls the camera slowly in (tension); the drop releases it: a surge forward with a wide-angle rush and
       // a partial roll, springing back.
-      const sg = this.surge.x * (this.opts.surge ?? 1), k = 0.12 * this.push.x + 0.1 * sg;
+      const sg = this.surge.x * live * (this.opts.surge ?? 1), k = 0.12 * this.push.x * live + 0.1 * sg;
       eye = [eye[0] + (cam.target[0] - eye[0]) * k, eye[1] + (cam.target[1] - eye[1]) * k, eye[2] + (cam.target[2] - eye[2]) * k];
-      fov *= 1 - 0.05 * this.push.x + 0.16 * Math.max(0, sg) + 0.04 * m.calm;
-      roll += 0.16 * this.surge.x * this.dropRoll * (this.opts.dropRoll ?? 1);
+      fov *= 1 - 0.05 * this.push.x * live + 0.16 * Math.max(0, sg) + 0.04 * m.calm * live;
+      roll += 0.16 * this.surge.x * live * this.dropRoll * (this.opts.dropRoll ?? 1);
     }
     return { eye, target: cam.target, roll, fov, fx: cam.fx ?? 0 };
   }

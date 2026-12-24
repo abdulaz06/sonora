@@ -4,7 +4,8 @@
  *   pockets  the sixteen niches in the wall. Each has lights nobody sees: at its foot, at its head, up its left and its right side
  *            (from any height to any other, so light can climb in it), and a thin line round its back wall
  *   bays     the slit's eight, from its foot up
- *   gaps     eight ways between the blades of the opening: which sheets of the great beam are let through
+ *   beam     how much of the great beam is let through, from one rim of its opening to the other. It never goes on here and off there:
+ *            one or two windows of light with soft edges, moved as if they had weight. A hit sends them on their way
  *
  * Two things are drawn by lot, bar by bar: a pattern (which pockets, when: one clear idea round the whole ring) and a play (what the
  * light does inside a pocket when its turn comes: all of it at once, shot up from the floor, thrown up and falling back, across it
@@ -16,7 +17,7 @@
  * comes on somewhere else. Only `strobe`, a setting that is off unless someone turns it on, lets the whole room go at once.
  */
 import { createRng } from '../../engine/math';
-export const POCKETS = 16, BAYS = 8, GAPS = 8;
+export const POCKETS = 16, BAYS = 8, /** Places across the great beam. */ BEAM = 64;
 /** Numbers a pocket: foot, head, left, right; from where up its sides to where (0 to 1), its line, how much of the palette's colour. */
 export const EACH = 8;
 /** The whole room never strobes faster than this (Hz), even when asked to. */
@@ -37,10 +38,12 @@ export interface ShowMusic {
   /** The pocket the camera faces (a place on the ring, 0 to 16). */ front: number;
   /** The setting. */ strobe: boolean;
 }
-/** What a pocket's light may do besides burning as a whole: climb and fall in it, come from its sides, draw a line round it. */
-export interface Look { move: boolean; sides: boolean; lines: boolean }
 type Play = 'block' | 'rise' | 'fall' | 'toss' | 'grow' | 'level' | 'jump' | 'side' | 'cross' | 'trace';
-const NEEDS: Record<Play, keyof Look | null> = { block: null, rise: 'move', fall: 'move', toss: 'move', grow: 'move', level: 'move', jump: 'move', side: 'sides', cross: 'sides', trace: 'lines' };
+/** How the windows in the great beam go: to a new place on the beat; to and fro; apart and together; wide on the beat and narrow after it. */
+type Sway = 'glide' | 'swing' | 'part' | 'iris';
+interface S1 { x: number; v: number }
+/** A spring that never overshoots, worked out exactly (the same at any frame rate). */
+const spring = (s: S1, to: number, w: number, dt: number): void => { const d = s.x - to, b = s.v + w * d, e = Math.exp(-w * dt); s.x = to + (d + b * dt) * e; s.v = (s.v - w * b * dt) * e; };
 interface Hit { k: number; tail: number; hold: number; hue: number; play: Play; span: number; way: number }
 interface Pocket extends Hit { x: number; rate: number; at: number; go: number; next: Hit | null; /** Since it was lit (s). */ t: number; /** How high it stands (play `level`). */ lev: number; /** Gentle: whether it is on, how dark or bright it has been since it changed, and since when it is on (s). */ on: boolean; ext: number; since: number }
 interface Bay { x: number; tail: number; hold: number; go: number; next: [number, number, number] | null; t: number }
@@ -53,7 +56,7 @@ const fresh = (): Pocket => ({ x: 0, k: 0, tail: 0.1, hold: 0, rate: 0, at: 0, h
 
 export class Show {
   /** How bright each pocket is in all, and what its lights do (EACH numbers a pocket). */
-  readonly pockets = new Float32Array(POCKETS); readonly lights = new Float32Array(POCKETS * EACH); readonly bays = new Float32Array(BAYS); readonly gaps = new Float32Array(GAPS).fill(1);
+  readonly pockets = new Float32Array(POCKETS); readonly lights = new Float32Array(POCKETS * EACH); readonly bays = new Float32Array(BAYS); readonly beam = new Float32Array(BEAM).fill(1);
   /** How far the slit has the palette's colour; the whole room's strobe (1 but while it runs). */
   slitHue = 1; room = 1; strobing = false;
   /** The pattern playing (for tests and the curious). */
@@ -64,15 +67,15 @@ export class Show {
   /** For eyes that can't take flashing: every light rests before it comes again, and nothing flickers. */
   gentle = false;
 
-  private L = Array.from({ length: POCKETS }, fresh); private B: Bay[] = Array.from({ length: BAYS }, () => ({ x: 0, tail: 0.1, hold: 0, go: -1, next: null, t: 9 })); private G = new Float32Array(GAPS).fill(1);
+  private L = Array.from({ length: POCKETS }, fresh); private B: Bay[] = Array.from({ length: BAYS }, () => ({ x: 0, tail: 0.1, hold: 0, go: -1, next: null, t: 9 }));
   private pos = 0; private bps = 2; private last = -1; private time = 0; private pat: Pattern | null = null; private stepAt = 0; private until = 0; private recent: string[] = [];
-  private roll = 0; private rollN = 0; private wasBuild = false; private sinceDrop = 99; private front = 0; private snared = 0; private strokeWay = 0; private chop: { kind: number; div: number; at: number } | null = null; private chopStep = -1; private slitJoins = false; private bassAt = 0; private accent = 0; private glint = 0; private glintN = 0; private way = 1; private span = 0.2; private lineK = 0;
+  private roll = 0; private rollN = 0; private wasBuild = false; private sinceDrop = 99; private front = 0; private snared = 0; private strokeWay = 0; private sway: Sway | null = null; private swayStep = -1; private swing = 0; private aim = { a: 0, b: 0, w: 1 }; private win = { a: { x: 0, v: 0 }, b: { x: 0, v: 0 }, w: { x: 1, v: 0 }, on: { x: 0, v: 0 } }; private slitJoins = false; private bassAt = 0; private accent = 0; private glint = 0; private glintN = 0; private way = 1; private span = 0.2; private lineK = 0;
 
   private stress = 1; private rand: () => number = () => 0.5; private drops = 0;
   /** Where it is, in beats since the last drop (or since it began). */
   get beats(): number { return this.pos; }
 
-  constructor(private readonly seed: number, public look: Look = { move: true, sides: true, lines: true }) {}
+  constructor(private readonly seed: number) {}
   /**
    * New lots for what happens now, from where the song is and nothing else: what was drawn before (a hat more or less, another
    * frame rate) can't change them, so a song looks the same every time it is played or exported.
@@ -81,7 +84,7 @@ export class Show {
   private int(n: number): number { return Math.min(n - 1, Math.floor(this.rand() * n)); }
   private of<T>(l: readonly T[]): T { return l[this.int(l.length)]; }
 
-  private can(p: Play): Play { const n = NEEDS[p]; return (!n || this.look[n]) && !(this.gentle && p === 'jump') ? p : 'block'; }
+  private can(p: Play): Play { return this.gentle && p === 'jump' ? 'block' : p; }
   /** Light one pocket: how strongly, how long it stays, how it goes, and how fast it flickers while it does (Hz). */
   private fire(i: number, k: number, tail: number, hold = 0, rate = 0, hue = 0, play: Play = this.play, way = this.way, span = this.span): void {
     const l = this.L[mod(Math.round(i), POCKETS)]; k *= this.stress; if (k < l.x * 0.8 || (this.gentle && l.t < REST)) return;
@@ -134,14 +137,14 @@ export class Show {
     // Two waves at once, every other pocket each, half a beat apart.
     () => ({ name: 'echo', div: 2, plays: ['toss', 'side', 'trace'], step: (s) => { for (let i = -7; i <= 8; i++) if (mod(i + s, 2) === 0) this.later(this.front + i, 0.001 + Math.abs(i) * 0.03, { k: 1.9, tail: 0.1, hue: s & 4 ? 1 : 0 }); } }),
   ];
-  private ladder(div: number, hue: number): Pattern { return { name: 'ladder', div, plays: [], step: (s) => { for (let i = 0; i < 16; i++) { const up = mod(i + s, 2) === 0; if (this.look.move) this.fire(i, 1.35, 0.1, 0, 0, up ? 0 : hue, up ? 'rise' : 'fall'); else if (up) this.fire(i, 1.25, 0.09, this.beat(0.5 / div), 0, mod(s, 4) < 2 ? 0 : hue); } } }; }
+  private ladder(div: number, hue: number): Pattern { return { name: 'ladder', div, plays: [], step: (s) => { for (let i = 0; i < 16; i++) { const up = mod(i + s, 2) === 0; this.fire(i, 1.35, 0.1, 0, 0, up ? 0 : hue, up ? 'rise' : 'fall'); } } }; }
   /** A tide round the ring: n swells, w turns of one swell a bar. Where the light can climb it stands high and low; else it is bright and dim. */
   private tide(n: number, w: number, b: number, wild: number): void {
     const on = this.gentle ? 0.9 : 0.72 + 0.42 * Math.exp(-mod(this.pos, 1) * 3.2);
     for (let i = 0; i < 16; i++) {
-      const c = 0.5 + 0.5 * Math.cos((i * n * Math.PI) / 8 - (this.gentle ? Math.min(1, Math.abs(w)) * Math.sign(w) : w) * this.pos * 1.5708 * 2 + b), l = this.L[i], k = this.look.move ? (0.45 + 0.75 * c) * on * (1 + 0.4 * wild) : 1.35 * c * c * c * on * (1 + 0.35 * wild);
+      const c = 0.5 + 0.5 * Math.cos((i * n * Math.PI) / 8 - (this.gentle ? Math.min(1, Math.abs(w)) * Math.sign(w) : w) * this.pos * 1.5708 * 2 + b), l = this.L[i], k = (0.45 + 0.75 * c) * on * (1 + 0.4 * wild);
       if (k < l.x && l.play !== 'level' && l.play !== 'block') continue;
-      l.x = k; l.tail = 0.08; l.hold = 0; l.play = this.look.move ? 'level' : 'block'; l.lev = 0.05 + 0.95 * c ** 1.6; l.rate = wild && !this.gentle && c > 0.8 ? 15 : 0; l.t = 9; if (wild && c > 0.85) l.hue = Math.max(l.hue, 0.8);
+      l.x = k; l.tail = 0.08; l.hold = 0; l.play = 'level'; l.lev = 0.05 + 0.95 * c ** 1.6; l.rate = wild && !this.gentle && c > 0.8 ? 15 : 0; l.t = 9; if (wild && c > 0.85) l.hue = Math.max(l.hue, 0.8);
     }
   }
   /** A pocket drawn by lot, more likely than not one the camera sees. */
@@ -153,7 +156,7 @@ export class Show {
     // What the light does in a pocket while it plays: something that suits it, and not the same as before.
     const ok = p.plays.filter((x) => this.can(x) === x), other = ok.filter((x) => x !== this.play), c = other.length ? other : ok; this.play = c.length && this.rand() < 0.88 ? this.of(c) : 'block'; this.span = Math.min(0.32, Math.max(0.10, this.beat(1.5 / p.div))); this.way = p.way ?? 1;
     this.pat = p; this.name = p.name; this.recent.push(p.name.split(' ')[0]); if (this.recent.length > 3) this.recent.shift(); this.stepAt = Math.floor(this.pos * p.div) - 1;
-    this.chop = wild && !this.gentle && this.rand() < 0.55 ? { kind: this.int(4), div: this.of([2, 2, 4]), at: this.int(8) } : null; this.slitJoins = this.rand() < (wild ? 0.5 : 0.3);
+    this.sway = wild && this.rand() < 0.6 ? this.of<Sway>(['glide', 'glide', 'swing', 'part', 'iris']) : null; this.slitJoins = this.rand() < (wild ? 0.5 : 0.3);
   }
 
   /** A stroke down the slit, one of six. */
@@ -189,30 +192,26 @@ export class Show {
     const bar = Math.floor(this.pos / (wild ? 4 : 8));
     if (m.build && !m.drop) {
       // A roll: twice as fast, and twice again; more and more lights in it, each shorter; then the held breath.
-      if (!this.wasBuild) { this.deal(3, 0); this.roll = 0; this.rollN = this.int(16); this.pat = null; this.name = 'roll'; this.chop = null; this.play = 'level'; this.span = 0.2; }
+      if (!this.wasBuild) { this.deal(3, 0); this.roll = 0; this.rollN = this.int(16); this.pat = null; this.name = 'roll'; this.sway = null; this.swing = 0; this.play = 'level'; this.span = 0.2; }
       const w = sat(m.wound), div = w < 0.25 ? 1 : w < 0.5 ? 2 : w < 0.78 ? 4 : 8; this.roll += m.still ? 0 : dt * this.bps * div;
       while (this.roll >= 1) {
         // (The pockets fill as it winds up: light stands higher in them with every bar.)
-        this.roll--; this.rollN++; const s = this.rollN, n = 2 + Math.floor(w * 6), top = 0.12 + 0.88 * w; this.play = this.look.move ? 'level' : this.look.sides ? 'side' : 'trace'; this.way = s & 1 ? 1 : -1; for (const l of this.L) l.lev = top;
+        this.roll--; this.rollN++; const s = this.rollN, n = 2 + Math.floor(w * 6), top = 0.12 + 0.88 * w; this.play = 'level'; this.way = s & 1 ? 1 : -1; for (const l of this.L) l.lev = top;
         if (w < 0.5) for (let j = 0; j < 2; j++) this.fire(s * 3 + j * 8, 0.8 + w, 0.22); else for (let j = 0; j < n; j++) this.fire((s & 1) * n + j * 2 + s, 1.0 + 0.7 * w, mix(0.11, 0.035, w), 0, 0, w > 0.8 && s % 4 === 0 ? 1 : 0);
-        if (w > 0.4) { for (let i = 0; i < GAPS; i++) this.G[i] = mod(i + s, w > 0.8 ? 2 : 4) < (w > 0.8 ? 1 : 2) ? 1.75 : 0.12; }
       }
       const up = w * 8.4; for (let i = 0; i < BAYS; i++) if (i < up - 1) { const l = this.B[i]; l.x = Math.max(l.x, m.still ? 0 : 0.30 + 0.25 * w); l.tail = 0.12; } else if (i < up && !m.still) { this.B[i].x = Math.max(this.B[i].x, mod(this.time * 13, 1) < 0.5 ? 0.9 * w : 0.1); this.B[i].tail = 0.04; }
     } else if (!quiet) {
       if (!this.pat || bar !== this.until) { if (!(m.drop || (this.sinceDrop < 0.5 && !this.pat))) this.next(hot, wild); this.until = bar; }
       const p = this.pat; if (p) { const s = Math.floor(this.pos * p.div); for (let k = Math.max(this.stepAt + 1, s - 3); k <= s; k++) { this.deal(4, k); this.stress = mod(k, p.div) === 0 ? ON : wild ? OFF_WILD : OFF; if (this.play === 'side') this.way = k & 1 ? 1 : -1; p.step(k); this.stress = 1; if (this.slitJoins && mod(k, Math.max(1, p.div / 2)) === 0) { const q = Math.floor(k / Math.max(1, p.div / 2)); if (wild) { for (let i = q & 1; i < BAYS; i += 2) this.bay(i, 0.8, 0.05, 0, this.beat(0.2)); } else this.bay(mod(q * 3, 8), 0.5, 0.12); } } this.stepAt = Math.max(this.stepAt, s); }
       this.pat?.flow?.();
-    } else { this.pat = null; this.name = 'quiet'; this.chop = null; if (m.note) { this.deal(5, Math.round(this.pos * 2)); this.fire(this.near(1), 0.35 + 0.5 * m.note, 1.1, 0, 0, 0, this.of((['grow', 'side', 'trace'] as Play[]).filter((x) => this.can(x) === x).concat('block')), this.of([-1, 1]), 0.9); } }
+    } else { this.pat = null; this.name = 'quiet'; this.sway = null; if (m.note) { this.deal(5, Math.round(this.pos * 2)); this.fire(this.near(1), 0.35 + 0.5 * m.note, 1.1, 0, 0, 0, this.of((['grow', 'side', 'trace'] as Play[]).concat('block')), this.of([-1, 1]), 0.9); } }
     this.wasBuild = m.build;
 
     // Hits on top: a snare throws the palette's colour over what is lit, strokes the slit, and lights the lines; hats make what is lit twinkle.
-    if (m.snare && !quiet) { this.deal(6, Math.round(this.pos * 2)); this.snared = 1; if (!m.build) { this.stroke(0.9 + 0.7 * m.snare); if (this.look.lines) this.lineK = 1.2; } }
+    if (m.snare && !quiet) { this.deal(6, Math.round(this.pos * 2)); this.snared = 1; if (!m.build) { this.stroke(0.9 + 0.7 * m.snare); this.lineK = 1.2; } }
     if (m.hat && !quiet && !m.build && !this.gentle) { this.glint = 1; this.glintN++; } this.glint *= Math.exp(-dt / 0.035); this.lineK *= Math.exp(-dt / 0.16);
 
-    // The blades' gaps: their light goes back and forth between them, about as much in all.
-    const c = this.chop; let any = m.build && m.wound > 0.4 && !m.still;
-    if (c && this.sinceDrop > 0.35) { any = true; const s = Math.floor(this.pos * c.div) + c.at; if (s !== this.chopStep) { this.chopStep = s; this.deal(8, s); const a = mod(s, 7); for (let i = 0; i < GAPS; i++) { const on = c.kind === 0 ? mod(i + s, 2) === 0 : c.kind === 1 ? mod(i - a, 7) < 3 : c.kind === 2 ? (Math.abs(i - 3.8) < 1.7) === (s % 2 === 0) : this.rand() < 0.5; this.G[i] = on ? (c.kind === 1 ? 2 : 1.75) : 0.1; } } }
-    if (!any) this.G.fill(1); const fg = 1 - Math.exp(-dt / (any ? 0.010 : 0.25)); for (let i = 0; i < GAPS; i++) this.gaps[i] += (this.G[i] - this.gaps[i]) * fg;
+    this.drift(m, dt);
 
     // The whole room's strobe: only if asked for, for a bar at the drop and one in four after it.
     this.strobing = m.strobe && !this.gentle && !quiet && !m.build && this.heat > 0.6 && this.sinceDrop < 24 && this.sinceDrop > 0.1 && mod(Math.floor(this.pos / 4), 4) === 0;
@@ -236,6 +235,22 @@ export class Show {
     for (let i = 0; i < BAYS; i++) { const l = this.B[i]; l.t += dt; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { const [k, t, h] = l.next; if (k > l.x) { l.x = k; l.tail = t; l.hold = h; l.t = 0; } l.next = null; } } if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); const v = this.strobing ? (lit ? 1.4 : 0) : l.x; this.bays[i] += (v - this.bays[i]) * fa; }
     this.slitHue += ((m.drop || this.snared > 0.5 ? 1 : 0.35) - this.slitHue) * (1 - Math.exp(-dt / (this.snared > 0.5 ? 0.02 : 0.5)));
 
+  }
+
+  /** The great beam: its windows on their way. Every beat gives them somewhere to go; they set off at once and settle into it. */
+  private drift(m: ShowMusic, dt: number): void {
+    const W = this.win, A = this.aim, wound = sat(m.wound), roll = m.build && wound > 0.25 && !m.still, on = roll || (!!this.sway && this.sinceDrop > 0.5), s = Math.floor(this.pos), fresh = s !== this.swayStep; let quick = 7;
+    if (fresh) this.swayStep = s;
+    if (roll) { this.swing += dt * this.bps * mix(0.2, 0.45, wound) * 6.2832; A.a = A.b = 0.62 * Math.sin(this.swing); A.w = mix(0.62, 0.3, wound); quick = 14; }
+    else if (this.sway === 'swing') { A.a = A.b = 0.64 * Math.sin(this.pos * 1.5708); A.w = 0.36; quick = 14; }
+    else if (this.sway === 'glide') { if (fresh) { this.deal(8, s); const to = [-0.62, 0, 0.62].filter((x) => Math.abs(x - A.a) > 0.3); A.a = A.b = this.of(to); } A.w = 0.36; }
+    else if (this.sway === 'part') { const far = mod(s, 2) === 0 ? 0.68 : 0.12; A.a = -far; A.b = far; A.w = 0.25; }
+    else if (this.sway === 'iris') { A.a = A.b = 0; A.w = 0.24 + 0.72 * Math.exp(-mod(this.pos, 1) * 2.6); quick = 10; }
+    spring(W.a, A.a, quick, dt); spring(W.b, A.b, quick, dt); spring(W.w, A.w, quick, dt); spring(W.on, on ? 1 : 0, on ? 7 : 5, dt);
+    const k = sat(W.on.x), w = Math.max(0.12, W.w.x); let all = 0;
+    for (let i = 0; i < BEAM; i++) { const x = ((i + 0.5) / BEAM) * 2.1 - 1.05, f = (c: number): number => 1 - step(w - 0.2, w + 0.3, Math.abs(x - c)), v = 1 - (1 - f(W.a.x)) * (1 - f(W.b.x)); this.beam[i] = 0.05 + 0.95 * v; all += this.beam[i] / BEAM; }
+    // (What it lights less of, it lights the more: about as much in all.)
+    const more = Math.min(2.1, 0.92 / all); for (let i = 0; i < BEAM; i++) this.beam[i] = mix(1, this.beam[i] * more, k);
   }
 
   /** What a pocket's lights give now: `v` in all, `under` the glow that is always there. */

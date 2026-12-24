@@ -234,5 +234,7 @@ describe('scene choice per look (1.3)', () => {
       styles: { cosmos: { scenes: { nebula: { auto: false, id: 'lagoon' }, horizon: { id: 'plunge' }, fog: 'x', [`${'k'.repeat(40)}`]: { auto: false } } } },
     });
     expect(s.styles.cosmos?.scenes).toEqual({ nebula: { auto: false, id: 'lagoon' }, horizon: { auto: true, id: 'plunge' } });
+    const t = mergeWithDefaults({ settingsVersion: SETTINGS_VERSION, styles: { meadow: { scenes: { meadow: { auto: true, still: true }, other: { auto: true, still: 'yes' } } } } });
+    expect(t.styles.meadow?.scenes).toEqual({ meadow: { auto: true, still: true }, other: { auto: true } });
   });
 });

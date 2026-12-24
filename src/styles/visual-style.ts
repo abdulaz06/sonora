@@ -112,6 +112,8 @@ export interface StyleOption {
   section?: 'visual' | 'colour';
   /** A switch, not a slider: min is off, max is on. */
   toggle?: boolean;
+  /** One of a few, by name: the value is its place in this list. */
+  choices?: string[];
   /** Asked before it is turned on. */
   warn?: { title: string; body: string[]; yes: string; no: string };
 }
@@ -133,6 +135,10 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
   oculus: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['daylight', 'palette'], unit: '%', section: 'colour' },
+    { key: 'lightColour', label: 'Show lights', info: 'The colour of the lights hidden in the walls. White: cold white everywhere, your palette on snares and drops. Mood: every room has its own colour, your palette on snares and drops. Palette: your palette most of the time, white on snares and drops.',
+      min: 0, max: 2, step: 1, default: 0, ends: ['', ''], choices: ['White', 'Mood', 'Palette'], section: 'colour' },
+    { key: 'calmLights', label: 'Calmer lights', info: 'Keeps the light show but takes the flicker out of it: every light comes up gently and rests before it comes on again, and the strobe stays off. For anyone sensitive to flashing light.',
+      min: 0, max: 1, step: 1, default: 0, ends: ['off', 'on'], toggle: true },
     { key: 'strobe', label: 'Strobe', info: 'Off, single lights still flicker fast, but never the whole room at once. On, the whole room strobes at drops, up to ten flashes a second. Flashing light can trigger seizures in people with photosensitive epilepsy, and the strobe is far stronger.',
       min: 0, max: 1, step: 1, default: 0, ends: ['off', 'on'], toggle: true,
       warn: { title: 'Turn on full-room strobe?', body: ['At drops the whole screen will flash up to ten times a second. Flashing like this can trigger seizures in people with photosensitive epilepsy, including people who have never had one.', 'Leave it off if anyone who may see the screen could be affected. At a public show, warn people before they come in.'], yes: 'Turn on strobe', no: 'Keep it off' } },
@@ -145,6 +151,17 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
   ],
 };
 
+/** Said once, the first time someone opens a style that can do harm (D127). Until it is answered the style runs with its safer setting on. */
+export interface StyleNotice {
+  /** The switch that makes it safer (one of its STYLE_OPTIONS). A stored value for it, on or off, is the answer. */
+  key: string;
+  title: string; body: string[]; full: string; safer: string;
+}
+export const STYLE_NOTICE: Partial<Record<StyleId, StyleNotice>> = {
+  oculus: { key: 'calmLights', title: 'Oculus has fast, flickering lights', body: ['When a song gets loud, lights in this style flicker many times a second. Flashing light can trigger seizures in people with photosensitive epilepsy, including people who have never had one.',
+    'With calmer lights the show goes on without the flicker. You can switch at any time in settings, under Visual.'], full: 'Show everything', safer: 'Use calmer lights' },
+};
+
 /** A style's options for a look, and an option's value from stored values (clamped, else its default). */
 export function optionsFor(id: StyleId, look?: string): StyleOption[] {
   return (STYLE_OPTIONS[id] ?? []).filter((o) => !o.looks || !look || o.looks.includes(look));
@@ -153,9 +170,13 @@ export function optionValue(o: StyleOption, stored: Record<string, number> | und
   const v = stored?.[o.key];
   return typeof v === 'number' && Number.isFinite(v) ? Math.max(o.min, Math.min(o.max, v)) : o.default;
 }
+/** The notice a style still has to give, going by its stored settings. */
+export function openNotice(id: StyleId, stored: Record<string, number> | undefined): StyleNotice | null { const n = STYLE_NOTICE[id]; return n && stored?.[n.key] === undefined ? n : null; }
+/** What an option of a style is set to: its value, and the safer one where the style's notice hasn't been answered. */
+export const valueFor = (id: StyleId, o: StyleOption, stored: Record<string, number> | undefined): number => (openNotice(id, stored)?.key === o.key ? o.max : optionValue(o, stored));
 /** An option's value as shown beside its label. */
 export function optionText(o: StyleOption, v: number): string {
-  return o.toggle ? (v > (o.min + o.max) / 2 ? 'on' : 'off') : o.unit === 's' ? `every ${Math.round(v)} s` : o.unit === '%' ? `${Math.round(v * 100)}%` : String(Math.round(v * 100) / 100);
+  return o.choices ? o.choices[Math.round(v)].toLowerCase() : o.toggle ? (v > (o.min + o.max) / 2 ? 'on' : 'off') : o.unit === 's' ? `every ${Math.round(v)} s` : o.unit === '%' ? `${Math.round(v * 100)}%` : String(Math.round(v * 100) / 100);
 }
 /** Slider units: whole steps (a 0.05 step becomes 1 of 100). */
 export const optionScale = (o: StyleOption): number => (o.step < 1 ? Math.round(1 / Math.min(o.step, 0.01)) : 1);
@@ -283,8 +304,10 @@ export interface SceneControl {
   /** The scene on screen (during a change, the one it's moving to). */
   current(): string;
   auto(): boolean;
-  /** Go to a scene (a smooth move from the picture now; instant: straight there) and/or set Auto. */
-  set(o: { id?: string; auto?: boolean; instant?: boolean }): void;
+  /** Still: the camera has glided (or is gliding) to the scene's one picked view and rests there. */
+  still(): boolean;
+  /** Go to a scene (a smooth move from the picture now; instant: straight there), and/or set Auto, and/or Still. */
+  set(o: { id?: string; auto?: boolean; still?: boolean; instant?: boolean }): void;
   /** A still of a scene, as an image URL (null if it can't be made yet). */
   thumb(id: string, w: number, h: number): Promise<string | null>;
 }

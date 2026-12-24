@@ -306,7 +306,7 @@ function horizonShots(seed: number): Shot[] {
     } },
     // Plunge (a story, 16 s): a long fall toward the hole, spiralling in, everything streaming toward it faster and
     // faster (fx: the warp) until it whites out; then out of the white, far away again.
-    { name: 'plunge', label: 'Plunge', weight: 0.5, hold: [99, 99], start: 1.6, cycle: 16, thumbAt: 10, at: (t) => {
+    { name: 'plunge', label: 'Plunge', weight: 0.5, hold: [99, 99], start: 1.6, cycle: 16, thumbAt: 10, rest: 7, at: (t) => {
       const C = 16, tt = ((t % C) + C) % C;
       const u = Math.min(1, Math.max(0, (tt - 0.6) / (C - 0.6)));
       // Falling in, spiralling faster; the warp (fx) builds from halfway, everything streaming in toward the hole.
@@ -420,8 +420,10 @@ export function createHorizon(deps: StyleDeps, rng: () => number): Horizon {
     list: () => director.shots.map((x) => ({ id: x.name, label: x.label ?? x.name })),
     current: () => director.shots[director.current].name,
     auto: () => director.auto,
+    still: () => director.still,
     set(o) {
       if (o.auto !== undefined) director.auto = o.auto;
+      if (o.still !== undefined) { director.still = o.still; if (o.instant) director.settle(); }
       if (o.id !== undefined) { const i = director.shots.findIndex((x) => x.name === o.id); if (i >= 0) director.go(i, o.instant); }
     },
     thumb(id, w, h) {

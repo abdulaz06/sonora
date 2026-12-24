@@ -360,6 +360,9 @@ export function createMeadowStyle(deps: StyleDeps): VisualStyle {
   let time = 0, breathPh = 0, breathA = 0.3, windA = 0.3, cloudA = 0.3, lift = 0, glint = 0, hatN = 0, sun = 1, gold = 0;
   let windOff: [number, number] = [0, 0], cloudOff: [number, number] = [0, 0], gustX = 0, palMix = 0.2, camMove = 0.5, spread = 0.35;
   let push = 0, camT = 0;
+  /** Still: the drift dies down to the place's first framing (1 as it was, 0 at rest), over this long (s). */
+  let still = false, restK = 0, going = 1;
+  const REST_S = 6;
   let started = false;
   const mRng = createRng(deps.seed ^ 0x3ead);
   const mX = new Float32Array(MOTES_MAX), mT = new Float32Array(MOTES_MAX), mH = new Float32Array(MOTES_MAX), mS = new Float32Array(MOTES_MAX);
@@ -371,8 +374,10 @@ export function createMeadowStyle(deps: StyleDeps): VisualStyle {
     list: () => PLACES.map((p) => ({ id: p.id, label: p.label })),
     current: () => PLACES[wantIdx >= 0 ? wantIdx : placeIdx].id,
     auto: () => sceneAuto,
+    still: () => still,
     set(o) {
       if (o.auto !== undefined) sceneAuto = o.auto;
+      if (o.still !== undefined) { still = o.still; if (o.instant) restK = still ? 1 : 0; }
       if (o.id === undefined) return;
       const i = PLACES.findIndex((p) => p.id === o.id);
       if (i < 0) return;
@@ -403,8 +408,8 @@ export function createMeadowStyle(deps: StyleDeps): VisualStyle {
   function frame(pl: Place, aspectS: number, t: number): { c: [number, number]; e: [number, number] } {
     const [a, b] = pl.shots;
     const k = PLACES.indexOf(pl) * 1.7;
-    const u = camMove * (0.5 - 0.5 * Math.cos(t * (2 * Math.PI / 44) + k));
-    const z = (a.z + (b.z - a.z) * u) * (1 + 0.12 * push * camMove);
+    const go = camMove * going, u = go * (0.5 - 0.5 * Math.cos(t * (2 * Math.PI / 44) + k));
+    const z = (a.z + (b.z - a.z) * u) * (1 + 0.12 * push * go);
     let ex = 0.5, ey = 0.5;
     if (aspectS >= pl.aspect) ey = 0.5 * pl.aspect / aspectS; else ex = 0.5 * aspectS / pl.aspect;
     ex /= z; ey /= z;
@@ -538,6 +543,7 @@ export function createMeadowStyle(deps: StyleDeps): VisualStyle {
     update(ctx: StyleContext) {
       const dt = ctx.dt, d = drive;
       time += dt; camT += dt;
+      restK = Math.min(1, Math.max(0, restK + (still ? dt : -dt) / REST_S)); going = 1 - restK * restK * restK * (restK * (restK * 6 - 15) + 10);
       d.update(ctx);
       lift *= Math.exp(-dt / 0.2);
       glint *= Math.exp(-dt / 0.12);

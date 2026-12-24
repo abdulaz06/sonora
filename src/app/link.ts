@@ -27,7 +27,7 @@ export const REMOTE_CALLS = [
   'show', 'setVariant', 'setDepth', 'setLightMode', 'setShowClassic', 'setRingCount', 'setCamera', 'setFlatZoom',
   'setMatchColours', 'setPalette', 'setCustomHue', 'setAlbumColours', 'setAutoDrift', 'setDriftPeriod',
   'setResponsiveness', 'setGlow', 'setQuality', 'setFpsCap', 'setShowFps', 'setFilter', 'setBlackout', 'setFrozen', 'cycleCameraPreset',
-  'shuffleCameraPreset', 'setCameraAuto', 'setStyleOption',
+  'shuffleCameraPreset', 'setCameraAuto', 'setStyleOption', 'setScene', 'setSceneAuto', 'setSceneStill',
 ] as const;
 export type RemoteCall = typeof REMOTE_CALLS[number];
 
@@ -63,6 +63,8 @@ export interface RemoteState {
   /** Displays and the one the output is on (desktop). */
   monitors: MonitorInfo[];
   outputMonitor: string;
+  /** The scenes of the look on screen (null: it has none); `key` names their pictures (they come one by one, on `scene`). */
+  scenes: { key: string; list: { id: string; label: string }[]; current: string; auto: boolean; still: boolean } | null;
   /** Recording (desktop; null where there's none). */
   rec: { state: string; elapsed: number } | null;
 }
@@ -72,6 +74,7 @@ export type LinkMsg =
   | { t: 'ping' }
   | { t: 'state'; s: RemoteState }
   | { t: 'art'; key: string; art: string }
+  | { t: 'scene'; key: string; id: string; url: string }
   | { t: 'level'; v: number }
   | { t: 'call'; m: RemoteCall; a: unknown[] }
   | { t: 'commit'; patch: Partial<Pick<PersistedSettings, CommitField>> }

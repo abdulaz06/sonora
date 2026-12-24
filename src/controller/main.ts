@@ -19,8 +19,9 @@ import { getStyle, presetsFor } from '../styles/registry';
 import { optionScale, optionsFor, optionText } from '../styles/visual-style';
 import { button, icon, infoButton, meter, segmented, select, slider, thumb, toggle } from '../ui/ds/components';
 import { h } from '../ui/ds/dom';
-import { optionToggle } from '../ui/screens/option-toggle';
+import { optionChoice, optionToggle } from '../ui/screens/option-toggle';
 import { createSettings } from '../ui/screens/settings';
+import { createStyleNotice } from '../ui/screens/style-notice';
 import { createProxy } from './proxy';
 import '../ui/ds/ds.css';
 import '../ui/screens/screens.css';
@@ -233,6 +234,7 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
   /** Camera: a tile per preset (the camera flies there), next / surprise, and Auto camera (it moves by itself with the music). */
   function renderCamera(): void {
     const id = s.mode;
+    if (ctl.scenes()) { renderScenes(); return; }
     const depthOn = ctl.depthActive();
     const presets = presetsFor(id);
     const P = 0.03;
@@ -259,6 +261,20 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
     if (!live) for (const b of pCamera.querySelectorAll<HTMLButtonElement>('.ctl-btns .s-btn')) b.disabled = true;
   }
 
+  /** Scenes (1.3): where the camera is, or the place it looks at; Auto moves on with the music, Still rests it on each one's best view. */
+  function renderScenes(): void {
+    const sc = ctl.scenes()!, name = STYLE_INFO[s.mode].label.toLowerCase(), list = sc.list(), cur = sc.current();
+    const tiles = h('div', { class: 'ctl-cams' }, ...list.map((x) => thumb({ media: { still: px.scene(x.id) }, title: x.label, selected: x.id === cur, hoverPlay: false, onClick: () => ctl.setScene(x.id) }).el));
+    const next = (): void => ctl.setScene(list[(list.findIndex((x) => x.id === cur) + 1) % list.length].id);
+    pCamera.replaceChildren(
+      panelHead('scenes and camera', h('span', { class: 's-micro' }, `C next · for ${name}`)),
+      tiles,
+      row('scene', segmented([{ value: 'auto', label: 'Auto', title: 'Moves to another one with the music' }, { value: 'stay', label: 'Stay on this one' }], sc.auto() ? 'auto' : 'stay', (v) => ctl.setSceneAuto(v === 'auto'), 'Scene').el,
+        button('Next', { size: 'sm', title: 'The next scene (C)', onClick: next })),
+      row('camera', segmented([{ value: 'move', label: 'Moving', title: 'The camera moves with the music' }, { value: 'still', label: 'Still', title: 'The camera glides to one spot and stays there' }], sc.still() ? 'still' : 'move', (v) => ctl.setSceneStill(v === 'still'), 'Camera').el,
+        infoButton({ title: 'camera', scope: `for ${name}`, body: ['Moving: the camera flies with the music, as the style was made. Still: it glides to one picked spot in each scene, slows down and stays there. Switch back and it sets off again from where it is.'] })));
+  }
+
   function renderFeel(): void {
     const id = s.mode;
     pFeel.replaceChildren(
@@ -269,6 +285,7 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
       // The style's own settings (D102).
       ...optionsFor(id, ctl.variantFor(id)).map((o) => {
         if (o.toggle) return row(o.label.toLowerCase(), optionToggle(o, ctl.styleOption(o.key) > (o.min + o.max) / 2, (v) => ctl.setStyleOption(o.key, v)), infoButton({ title: o.label.toLowerCase(), scope: `for ${STYLE_INFO[id].label.toLowerCase()} · ${optionText(o, ctl.styleOption(o.key))}`, body: [o.info] }));
+        if (o.choices) return row(o.label.toLowerCase(), optionChoice(o, ctl.styleOption(o.key), (v) => ctl.setStyleOption(o.key, v)), infoButton({ title: o.label.toLowerCase(), scope: `for ${STYLE_INFO[id].label.toLowerCase()}`, body: [o.info] }));
         const k = optionScale(o);
         return row(o.label.toLowerCase(), slider({ min: Math.round(o.min * k), max: Math.round(o.max * k), step: Math.max(1, Math.round(o.step * k)), value: Math.round(ctl.styleOption(o.key) * k), tick: Math.round(o.default * k),
           ends: o.ends, ariaLabel: o.label, onInput: (v) => ctl.setStyleOption(o.key, v / k), onReset: () => ctl.setStyleOption(o.key, o.default) }).el,
@@ -298,6 +315,9 @@ export async function bootController(desktop: Desktop = {}): Promise<void> {
     renderActions(st); renderNp(nowPlaying.get(), st); renderSet(st); renderStyle(); renderColour(st); renderCamera(); renderFeel(); void renderOutput(st);
   };
   state.subscribe(render);
+  // A style that asks something first (Oculus's lights) asks here too: an answer on either screen settles it on both.
+  const notice = createStyleNotice(ctl, () => state.get()?.screen === 'visual' && !s.setMode.on);
+  ctl.subscribe(() => notice.check());
   ctl.album.subscribe(render, false);
 
   // ── Keys act on the output ──

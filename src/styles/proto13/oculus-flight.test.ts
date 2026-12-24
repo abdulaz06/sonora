@@ -42,6 +42,16 @@ describe.each(Object.keys(FLIGHTS))('Oculus: the flight through %s', (id) => {
     const p = make(2), t = fly(p, 18, 60, groove); let last = p.speed.x, most = 0; fly(p, 8, 60, groove, t, () => { most = Math.max(most, Math.abs(p.speed.x - last) * 60); last = p.speed.x; });
     expect(most).toBeLessThan(0.9);
   });
+  it('still: glides to its one view from wherever it is, stops there dead, and sets off again', () => {
+    for (const seed of [1, 4, 6, 8]) {
+      const p = make(seed); let last: V3 | null = null, look: V3 | null = null, t = 0;
+      const see = (c: { eye: V3; target: V3 }): void => { const l = c.target.map((x, i) => (x - c.eye[i]) / 12) as V3; if (last && look) { expect(dist(c.eye, last)).toBeLessThan(15 / 60); expect(dist(l, look)).toBeLessThan(0.025); } last = c.eye; look = l; };
+      t = fly(p, 12 + seed * 4, 60, groove, 0, see); p.still = true; t = fly(p, 26, 60, groove, t, see); expect(dist(last!, room.rest.at)).toBeLessThan(0.25);
+      const at = last!, l0 = look!; t = fly(p, 10, 60, { ...groove, build: true }, t, see); t = fly(p, 10, 60, { ...groove, level: 1 }, t, see, true); expect(dist(last!, at)).toBeLessThan(0.02); expect(dist(look!, l0)).toBeLessThan(0.004);
+      p.still = false; fly(p, 12, 60, groove, t, see); expect(dist(last!, at)).toBeGreaterThan(4);
+    }
+    const q = make(3); q.still = true; q.settle(FOOT); fly(q, 5, 60, groove, 0, (c) => expect(dist(c.eye, room.rest.at)).toBeLessThan(0.01));
+  });
   it('leaves by the door', () => {
     for (const seed of [1, 5, 9]) { const p = make(seed); const t = fly(p, 20 + seed * 3, 60, groove); expect(p.out).toBe(false); p.leave(FOOT); fly(p, 16, 60, groove, t, () => { if (p.out) p.speed.v = 0; }); expect(p.out).toBe(true); }
   });

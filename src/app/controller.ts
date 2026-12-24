@@ -14,7 +14,7 @@ import type { Renderer } from '../engine/renderer';
 import { defaultStylePrefs, LOOK_GLOW, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
 import { SHOW_13 } from './release';
 import { getStyle, presetsFor } from '../styles/registry';
-import { optionValue, STYLE_OPTIONS, type LightMode, type SceneControl, type StyleId } from '../styles/visual-style';
+import { openNotice, STYLE_OPTIONS, valueFor, type LightMode, type SceneControl, type StyleId, type StyleNotice } from '../styles/visual-style';
 import { toggleDebugOverlay, updateDebugOverlay } from '../ui/debug-overlay';
 import type { AudioFeatureFrame } from '../types/audio-frame';
 import { createAlbumColours, type AlbumState } from './album-colours';
@@ -52,6 +52,8 @@ export interface Controller {
   setScene(id: string): void;
   /** 1.3: Auto on (move between scenes with the music) or off (stay on the one on screen). */
   setSceneAuto(on: boolean): void;
+  /** Still: the camera glides to the scene's one picked view and rests there. */
+  setSceneStill(on: boolean): void;
   setDepth(on: boolean): void;
   setLightMode(m: LightMode): void;
   setShowClassic(on: boolean): void;
@@ -68,6 +70,10 @@ export interface Controller {
   setStyleOption(key: string, value: number): void;
   /** Its value now (stored, else the default). */
   styleOption(key: string): number;
+  /** What a style and look are set to, for a video of them. */
+  saved(id: StyleId, look: string): { options: Record<string, number>; glow: number };
+  /** What has to be said about the current style before it runs at full strength, until it is answered (by setting its switch). */
+  styleNotice(): StyleNotice | null;
   setBlackout(on: boolean): void;
   isBlackout(): boolean;
   setFrozen(on: boolean): void;
@@ -118,8 +124,13 @@ export function initController(opts: ControllerOptions): Controller {
 
   // ── Per-style preferences ──
   const prefsOf = (id: StyleId): StylePrefs => (settings.styles[id] ??= defaultStylePrefs(id));
+  /** Remember a look's scene (the one now, or the one being picked), Auto and Still. */
+  const keepScene = (sc: SceneControl, id = sc.current()): void => {
+    (prefsOf(settings.mode).scenes ??= {})[variantFor(settings.mode)] = { auto: sc.auto(), id, ...(sc.still() ? { still: true } : {}) };
+    changed();
+  };
   // Each look starts where it was left: its saved scene (when Auto was off) and Auto.
-  renderer.setScenePrefs((id, look) => { const v = settings.styles[id]?.scenes?.[look]; return v ? { auto: v.auto, id: v.auto ? undefined : v.id } : undefined; });
+  renderer.setScenePrefs((id, look) => { const v = settings.styles[id]?.scenes?.[look]; return v ? { auto: v.auto, still: v.still, id: v.auto ? undefined : v.id } : undefined; });
   // ── Glow per look (1.3; before, one glow per style) ──
   const glowDefaultOf = (id: StyleId, look: string): number => (SHOW_13 ? LOOK_GLOW[`${id}:${look}`] ?? 1 : 1);
   /** The per-look map, made on first use: a style whose glow was set before 1.3 keeps it on every look. */
@@ -158,9 +169,9 @@ export function initController(opts: ControllerOptions): Controller {
     renderer.colorEngine.setAutoDrift(settings.autoDrift);
     renderer.colorEngine.setDriftPeriod(settings.driftPeriod);
   }
-  /** Every option of a style with its value (stored, else the default). */
+  /** Every option of a style with its value (stored, else the default; the safer one until its notice is answered). */
   const optionValuesOf = (id: StyleId): Record<string, number> =>
-    Object.fromEntries((STYLE_OPTIONS[id] ?? []).map((o) => [o.key, optionValue(o, prefsOf(id).options)]));
+    Object.fromEntries((STYLE_OPTIONS[id] ?? []).map((o) => [o.key, valueFor(id, o, prefsOf(id).options)]));
   /** Load a style's own settings into the engine and the mirrored fields. */
   function applyPrefs(id: StyleId): void {
     const p = prefsOf(id);
@@ -242,17 +253,19 @@ export function initController(opts: ControllerOptions): Controller {
       const sc = renderer.scenes();
       if (!sc) return;
       sc.set({ id });
-      const look = variantFor(settings.mode);
-      (prefsOf(settings.mode).scenes ??= {})[look] = { auto: sc.auto(), id };
-      changed();
+      keepScene(sc, id);
     },
     setSceneAuto(on: boolean): void {
       const sc = renderer.scenes();
       if (!sc) return;
       sc.set({ auto: on });
-      const look = variantFor(settings.mode);
-      (prefsOf(settings.mode).scenes ??= {})[look] = { auto: on, id: sc.current() };
-      changed();
+      keepScene(sc);
+    },
+    setSceneStill(on: boolean): void {
+      const sc = renderer.scenes();
+      if (!sc) return;
+      sc.set({ still: on });
+      keepScene(sc);
     },
     setDepth(on: boolean): void {
       renderer.setDepth(on);
@@ -324,8 +337,10 @@ export function initController(opts: ControllerOptions): Controller {
     },
     styleOption(key: string): number {
       const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === key);
-      return o ? optionValue(o, prefsOf(settings.mode).options) : 0;
+      return o ? valueFor(settings.mode, o, prefsOf(settings.mode).options) : 0;
     },
+    saved: (id, look) => ({ options: optionValuesOf(id), glow: glowOf(id, look) }),
+    styleNotice: () => openNotice(settings.mode, prefsOf(settings.mode).options),
     setBlackout(on: boolean): void { blackout = on; renderer.setBlackout(on); changed(); },
     isBlackout: () => blackout,
     setFrozen(on: boolean): void { renderer.setFrozen(on); changed(); },

@@ -40,12 +40,11 @@ float hole(vec3 p, float s) {
   return disc(u_op.x - r, s) * disc(length(q) - u_op.w, s);
 }
 float across(vec3 p) { return dot(p.xz + u_sun.xz * ((u_lv.w - p.y) / u_sun.y), u_lb.xy) + u_lv.z; }
-/** How much light each gap between two blades is let have (the light show plays on them). x: across the blades; s: how soft (m). */
-float gap(float i) { return texelFetch(u_run, ivec2(24 + int(clamp(i + 4.0, 0.0, 7.0)), 0), 0).b; }
-float gate(float x, float s) { float y = x / u_lv.x + 0.5, n = floor(y), f = y - n, d = min(f, 1.0 - f), a = gap(n), b = gap(n + (f > 0.5 ? 1.0 : -1.0)); return mix(0.5 * (a + b), a, smoothstep(0.0, clamp(s / u_lv.x, 0.03, 0.5), d)); }
+/** How much of the beam is let through here (the light show moves it): soft windows sliding across the opening. x: across the blades (m). */
+float gate(float x) { return texture(u_run, vec2(x / (2.1 * u_op.x) + 0.5, 0.5)).a; }
 float sunAt(vec3 p, float soft) {
   float s = 0.0058 * max(u_op.y - p.y, 0.4) / u_sun.y + soft, o = hole(p, s); if (o <= 0.0) return 0.0;
-  float x = across(p); return o * between(x - s, x + s, u_lv.y) * gate(x, s);
+  float x = across(p); return o * between(x - s, x + s, u_lv.y) * gate(x);
 }
 /** The slit's light: eight bays, one over the other, with a slab of concrete between each two. v: from its foot (-1) to its head (1); s: how soft, in bays. */
 float bay(float i) { return i < 0.0 || i > 7.0 ? 0.0 : texelFetch(u_run, ivec2(16 + int(i), 0), 0).b; }
@@ -321,10 +320,10 @@ float vapour(vec3 p) {
 float seg(vec3 ro, vec3 rd, float s0, float s1, float t1, float j) {
   s0 = max(s0, 0.0); s1 = min(s1, t1); if (s1 <= s0) return 0.0;
   // Between the blades: how open they are over each stretch of the ray, exactly.
-  float v = 0.0, xa = across(ro), xb = across(ro + rd) - xa, dt = (s1 - s0) / float(STEPS), sf = 0.05;
+  float v = 0.0, xa = across(ro), xb = across(ro + rd) - xa, dt = (s1 - s0) / float(STEPS);
   for (int i = u_zero; i < STEPS; i++) {
-    float a = s0 + dt * float(i), m = a + dt * j; vec3 p = ro + rd * m; float x0 = xa + xb * a, x1 = x0 + xb * dt, w = (x1 < x0 ? -1.0 : 1.0) * sf;
-    v += between(x0 - w, x1 + w, u_lv.y) * gate(0.5 * (x0 + x1), 0.05 + 0.5 * abs(x1 - x0)) * runAt(toPort(p)).x * vapour(p) * smoothstep(0.5, 13.0, distance(p, u_eye));
+    float a = s0 + dt * float(i), m = a + dt * j; vec3 p = ro + rd * m; float x0 = xa + xb * a, x1 = x0 + xb * dt, w = (x1 < x0 ? -1.0 : 1.0) * (0.04 + 0.011 * max(u_lv.w - p.y, 0.0)); // (Crisp under the blades, softer the further it has come: light, not slabs.)
+    v += between(x0 - w, x1 + w, u_lv.y) * gate(0.5 * (x0 + x1)) * runAt(toPort(p)).x * vapour(p) * smoothstep(0.5, 13.0, distance(p, u_eye));
   }
   return v * dt;
 }
@@ -377,7 +376,7 @@ void main() {
   float at = clamp(m / max(abs(pr) * u_blade, 0.02) * sign(pr), -1.0, 1.0), sunny = sign(dot(u_sun.xz, u_lb.xy)), al = dot(q.xz, vec2(-u_lb.y, u_lb.x)), tex = luma(textureLod(u_a1, vec2(al / 5.0, at * 0.13 + n * 0.37), log2(1.0 + px * 300.0)).rgb) / u_mean3.y;
   vec3 back = (u_sunCol * (u_bnc * 0.0026 + 0.0060 * exp(-(1.0 - at * sunny) * 2.2)) + u_skyCol * 0.030 * (1.0 + at * sunny)) * tex + u_sunCol * 0.075 * smoothstep(0.90, 1.0, at * sunny) * min(1.0, 0.05 / max(px, 0.01));
   // Shut by the show: the gap goes dark, a line of light left down its middle.
-  float g = gate(x, 0.08 + sf), shut = clamp(1.0 - g, 0.0, 1.0); sky *= mix(max(g, 1.0), 0.10, shut);
+  float g = gate(x), shut = clamp(1.0 - g, 0.0, 1.0); sky *= mix(max(g, 1.0), 0.10, shut);
   vec3 c = mix(back, sky, k);
   // What carries them: a ring let into the stone, and an axle across.
   float rr = length(q.xz), axle = abs(al), ring = smoothstep(u_op.x - 0.20 - sf, u_op.x - 0.20 + sf, rr); vec3 steel = back * 0.6 + u_sunCol * 0.02 * smoothstep(0.03, 0.0, abs(rr - u_op.x + 0.19)); c = mix(c, steel, max(ring, (1.0 - smoothstep(0.045 - sf, 0.045 + sf, axle)) * min(1.0, 0.09 / max(sf, 0.01))));

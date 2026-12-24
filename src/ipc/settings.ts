@@ -38,6 +38,8 @@ export function migratePaletteIndex(index: number, version: number): number {
   return i >= 0 ? i : DEFAULT_SETTINGS.paletteIndex;
 }
 
+/** What someone picked for a look with scenes: Auto or one of them, and whether the camera rests on a still view (D128). */
+export interface SceneChoice { auto: boolean; id?: string; still?: boolean }
 /** Settings each style keeps for itself (v5): changing one style never
  * changes another. Colours can be shared with `matchColours`. */
 export interface StylePrefs {
@@ -55,7 +57,7 @@ export interface StylePrefs {
   /** The style's own settings (STYLE_OPTIONS, by key; absent = default). */
   options: Record<string, number>;
   /** 1.3: per look, the scene picker's state: Auto, and the scene to stay on when it's off. */
-  scenes?: Record<string, { auto: boolean; id?: string }>;
+  scenes?: Record<string, SceneChoice>;
 }
 
 /** Glow range offered (bloom multiplier). */
@@ -581,12 +583,12 @@ function parseStylePrefs(raw: unknown, fallback: StylePrefs, version: number): S
   };
 }
 
-function parseScenes(raw: object): Record<string, { auto: boolean; id?: string }> {
-  const out: Record<string, { auto: boolean; id?: string }> = {};
+function parseScenes(raw: object): Record<string, SceneChoice> {
+  const out: Record<string, SceneChoice> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (k.length > 32 || !v || typeof v !== 'object') continue;
-    const o = v as { auto?: unknown; id?: unknown };
-    out[k] = { auto: o.auto !== false, ...(typeof o.id === 'string' && o.id.length <= 32 ? { id: o.id } : {}) };
+    const o = v as { auto?: unknown; id?: unknown; still?: unknown };
+    out[k] = { auto: o.auto !== false, ...(o.still === true ? { still: true } : {}), ...(typeof o.id === 'string' && o.id.length <= 32 ? { id: o.id } : {}) };
   }
   return out;
 }

@@ -10,12 +10,15 @@ import type { Controller } from './controller';
 import { COMMIT_FIELDS, LINK_TIMEOUT_MS, openLink, REMOTE_CALLS, type CommitField, type LinkMsg, type RemoteState } from './link';
 import type { Platform } from './platform';
 import { PreviewTap } from './preview-tap';
+import { sceneKey, sceneThumb } from './scene-thumbs';
 import type { Shell } from './shell';
 import { audioStatus, nowPlaying } from './stores';
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Level meter updates to the controller per second. */
 const LEVEL_HZ = 12;
+/** How often the scene on screen is looked at while a controller is linked (ms). */
+const SCENES_MS = 400;
 /** Display list refresh while a controller is linked (ms). */
 const MONITORS_MS = 4000;
 
@@ -33,12 +36,13 @@ export function initRemoteHost(ctl: Controller, shell: Shell, platform: Platform
   let lastPing = -Infinity;
   let monitors: RemoteState['monitors'] = [];
   let outputMonitor = '';
-  let sentArt = '';
+  let sentArt = '', sentScenes = '', lastScene = '';
   let queued = false;
   let fullscreen = platform.isFullscreen();
 
   const linked = (): boolean => performance.now() - lastPing < LINK_TIMEOUT_MS;
 
+  const scenesNow = (): RemoteState['scenes'] => { const sc = ctl.scenes(); return sc && { key: sceneKey(ctl), list: sc.list(), current: sc.current(), auto: sc.auto(), still: sc.still() }; };
   const state = (): RemoteState => {
     const a = ctl.album.get();
     const m = nowPlaying.get();
@@ -58,8 +62,20 @@ export function initRemoteHost(ctl: Controller, shell: Shell, platform: Platform
       platform: platform.kind,
       monitors,
       outputMonitor,
+      scenes: scenesNow(),
       rec: platform.recorder ? { state: platform.recorder.status().state, elapsed: platform.recorder.status().elapsed } : null,
     };
+  };
+  /** The scenes' pictures, one after another, once per look and colours while a controller is there. */
+  const sendScenes = async (): Promise<void> => {
+    const key = sceneKey(ctl), sc = ctl.scenes();
+    if (!sc || key === sentScenes || shell.screen() !== 'visual') return;
+    sentScenes = key;
+    for (const x of sc.list()) {
+      const url = await sceneThumb(ctl, x.id);
+      if (sceneKey(ctl) !== key) return;
+      if (url) link.send({ t: 'scene', key, id: x.id, url });
+    }
   };
   const sendArt = (): void => {
     // Covers are big: sent once per new cover, not with every state.
@@ -72,7 +88,7 @@ export function initRemoteHost(ctl: Controller, shell: Shell, platform: Platform
   const broadcast = (): void => {
     if (!linked() || queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; sendArt(); link.send({ t: 'state', s: state() }); });
+    queueMicrotask(() => { queued = false; sendArt(); link.send({ t: 'state', s: state() }); void sendScenes(); });
   };
 
   ctl.subscribe(broadcast);
@@ -101,8 +117,10 @@ export function initRemoteHost(ctl: Controller, shell: Shell, platform: Platform
     const was = linked();
     lastPing = performance.now();
     tap?.setActive(true);
-    if (!was) { sentArt = ''; void refreshMonitors(); broadcast(); }
+    if (!was) { sentArt = ''; sentScenes = ''; void refreshMonitors(); broadcast(); }
   };
+  // Auto moves between scenes on its own, and a look's scenes appear once it has loaded.
+  window.setInterval(() => { if (!linked()) return; const k = JSON.stringify(scenesNow()); if (k !== lastScene) { lastScene = k; broadcast(); } }, SCENES_MS);
   // Drop the preview as soon as the controller goes quiet.
   window.setInterval(() => { if (!linked() && tap?.isActive()) tap.setActive(false); }, 500);
 

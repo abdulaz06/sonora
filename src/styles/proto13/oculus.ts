@@ -37,7 +37,7 @@ import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { createTarget, deleteTarget, makeProgram, setUniforms, type Program, type Target, type UniformValue } from '../shared/gl';
 import { Drive } from './drive';
 import { BRIGHT_F, DEPTH_F, SOLID_F, DOWN_F, FULL, GRADE_F, GROUPS, MAXP, MESH_F, MESH_V, NET_F, RAIN_F, RAIN_V, RIP_F, RUN, SHAFT_F, SKY_F, SKY_V, UP_F, WATER_F } from './oculus-glsl';
-import { BAYS, Show, type Look } from './oculus-show';
+import { BAYS, BEAM, Show } from './oculus-show';
 import { CAUS_F, CAUS_V, FOG_F, GRADE_FINE_F, MESH_FINE_F, RAIN_FINE_F, RAIN_FINE_V, SHAFT_FINE_F, SKY_FINE_F, WATER_FINE_F } from './oculus-fine-glsl';
 import { buildMesh, readCharts, STRIDE, type Charts } from './oculus-mesh';
 import { Melody } from './oculus-music';
@@ -64,6 +64,9 @@ const BLADE = { apart: 1.42, half: 0.66, way: [0.921, -0.390] } as const;
 /** How long the shutter is open (s): what the camera's movement smears. */
 const SHUTTER = 1 / 120;
 /** Daylight: sun, sky, and the slit's (linear, luminance 1). */
+/** The show's white, and each room's own colour for it (setting: Mood). */
+const COLD = [0.80, 1.0, 1.22] as const;
+const MOOD: Record<string, readonly number[]> = { oculus: [0.55, 0.95, 1.75], cross: [1.7, 0.92, 0.36], baths: [1.95, 0.78, 0.40], atrium: [0.62, 1.15, 0.86], portals: [0.42, 1.02, 1.95], stair: [2.5, 0.60, 0.22] };
 const DAY = { sun: [1.1, 0.99, 0.80], sky: [0.76, 1.03, 1.32], cut: [1.22, 0.97, 0.62] } as const;
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -118,6 +121,8 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const { gl } = deps;
   const rng = createRng(deps.seed ^ 0x0c17), drive = new Drive();
   let quality = deps.quality, palMix = 0.35, tall = false, dead = false;
+  /** The show lights' colour: 0 white, 1 each room's own, 2 the palette's. And whether the camera rests. */
+  let lightColour = 0, still = false;
 
   // ── Programs (the heavy ones per quality) ──
   const P = {
@@ -228,6 +233,8 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const rooms: (RoomGL | null)[] = ROOM_IDS.map(() => null);
   const asShots = (r: Room): Shot[] => r.shots.map((s) => ({ name: s.name, label: s.label, at: (t: number) => shotCam(s, tall, t), hold: s.hold, hero: s.hero, calm: s.calm, thumbAt: s.thumbAt ?? s.period * 0.2, start: s.period * 0.02 }));
   const flight = (g: RoomGL): Flight | null => { const f = FLIGHTS[g.r.id]; return f && !pinShot ? new Flight(f, rng, g.land[1]) : null; };
+  /** Still, or not, for a room (at once: it opens at rest). */
+  function rest(g: RoomGL, atOnce: boolean): void { g.dir.still = still; if (g.fly) g.fly.still = still; if (atOnce) { g.dir.settle(); g.fly?.settle(g.land[1]); } }
   async function loadRoom(i: number): Promise<void> {
     const id = ROOM_IDS[i], r = ROOMS[id](), fine = !!FLIGHTS[id] && typeof Image !== 'undefined' ? loadFine(Q[quality.level].fine.tex) : null, ch = readCharts((CHARTS as Record<string, string>)[id]);
     const ext = FILES[`../../assets/oculus/${id}-a.webp`] ? 'webp' : 'png';
@@ -255,11 +262,11 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
         if (how === 'walk') return walk(a, b, k);
         blink = ease(Math.abs(2 * k - 1) * 4.6 - 0.12); return k < 0.5 ? a : b;
       } }) };
-    rooms[i]!.dir.go(0, true); rooms[i]!.fly = flight(rooms[i]!);
+    rooms[i]!.dir.go(0, true); rooms[i]!.fly = flight(rooms[i]!); rest(rooms[i]!, true);
     if (pinShot) { const k = r.shots.findIndex((x) => x.name === pinShot); if (k >= 0) rooms[i]!.dir.pinned = k; }
   }
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const pinRoom = params?.get('oculusRoom') ?? '', pinShot = params?.get('camShot') ?? '', askLook = params?.get('oculusPockets') ?? '', pinEye = params?.get('oculusEye')?.split(',').map(Number) ?? null; // (oculusEye: x,y,z of the eye, x,y,z it looks at, degrees: to look at one thing)
+  const pinRoom = params?.get('oculusRoom') ?? '', pinShot = params?.get('camShot') ?? '', pinEye = params?.get('oculusEye')?.split(',').map(Number) ?? null; // (oculusEye: x,y,z of the eye, x,y,z it looks at, degrees: to look at one thing)
   let cur = Math.max(0, ROOM_IDS.indexOf(pinRoom)), next = -1, dip = 0, held = 0, auto = !pinRoom;
   // The order Auto walks the rooms in: Oculus first, the others shuffled.
   const order = [0, ...(() => { const o = [1, 2, 3, 4, 5]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; })()];
@@ -351,7 +358,9 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     // Light: where the sun is on its path (and how much each baked place counts), what the slabs leave open.
     const x = sat(L.s) * 3, i0 = Math.min(2, Math.floor(x)), fr = x - i0, sun = nz(mixV(r.path[i0], r.path[i0 + 1], fr)), wk = [0, 1, 2, 3].map((k) => (k === i0 ? 1 - fr : k === i0 + 1 ? fr : 0)), land = mixV(g.land[i0], g.land[i0 + 1], fr);
     const { m, p: ports, frac } = moves(g, L.open, L.v), ev = 2 ** (r.ev + (fine ? 1.75 : 0.42) * L.eye);
-    const sunC = mul(mixV(DAY.sun, lightOf(pal.primary), palMix), r.E * L.sun), skyC = mul(mixV(DAY.sky, lightOf(pal.secondary), palMix * mix(0.5, 1, palMix)), r.sky * L.sky), cutL = mixV(DAY.cut, lightOf(pal.accent), palMix), cutC = mul(cutL, r.E * 0.8 * L.cut), cold = mixV([0.80, 1.0, 1.22], lightOf(pal.primary), 0.35 * palMix), hitC = vivid(strongest(pal)), lampC = fine ? mul(cold, r.E * 0.42) : mul(mixV(mixV(DAY.sun, lightOf(pal.primary), palMix), cutL, 0.35), r.E * 0.3), slitC = mul(mixV(cold, hitC, L.slitHue * (0.4 + 0.6 * palMix)), r.E * 0.8), hit = mul(mixV(cold, hitC, 0.72 + 0.28 * palMix), r.E * 0.5);
+    const sunC = mul(mixV(DAY.sun, lightOf(pal.primary), palMix), r.E * L.sun), skyC = mul(mixV(DAY.sky, lightOf(pal.secondary), palMix * mix(0.5, 1, palMix)), r.sky * L.sky), cutL = mixV(DAY.cut, lightOf(pal.accent), palMix), cutC = mul(cutL, r.E * 0.8 * L.cut), palC = vivid(strongest(pal)),
+      // White lights hit in colour; a room's own colour hits in the palette's; the palette's hits in white.
+      cold = lightColour === 2 ? palC : lightColour === 1 ? [...MOOD[r.id]] as Vec3 : mixV(COLD, lightOf(pal.primary), 0.35 * palMix), hitC = lightColour === 2 ? mul(COLD, 1.25) : palC, lampC = fine ? mul(cold, r.E * 0.42) : mul(mixV(mixV(DAY.sun, lightOf(pal.primary), palMix), cutL, 0.35), r.E * 0.3), slitC = mul(mixV(cold, hitC, L.slitHue * (0.4 + 0.6 * palMix)), r.E * 0.8), hit = mul(mixV(cold, hitC, 0.72 + 0.28 * palMix), r.E * 0.5);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(0, 0, 0, 1);
     if (!g.csm) cutShadow(g);
     if (smSize !== q.sm) { gl.deleteTexture(smT); gl.deleteFramebuffer(smFb); smT = depthTex(q.sm, q.sm, true); smFb = fbOf(null, smT); smSize = q.sm; }
@@ -444,9 +453,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const mel = new Melody(), vs = [0, 1, 2, 3, 4].map(() => ({ x: 0, v: 0 }));
   /** Pulses of light on their way through the room: where (0 to 1), how strong, how long they take, which way. */
   let pulses: { at: number; k: number; time: number; back: boolean }[] = [];
-  // What the light may do inside a pocket (oculusPockets=block, move, sides, lines or any of them with a +: to compare).
-  const look: Look = { move: !askLook || askLook.includes('move'), sides: !askLook || askLook.includes('sides'), lines: !askLook || askLook.includes('lines') };
-  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 < 2 || (i % 4 === 2 && i >> 2 >= 24 && i >> 2 < 32) ? 1 : 0)), evenPk = Float32Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? [0.55, 0.1, 0.35, 0.05][(i >> 3) % 4] : i % 8 < 4 ? [0.3, 0.06, 0.2, 0.03][(i >> 3) % 4] : i % 8 === 5 ? 1 : 0)), show = new Show(1213, look), waves = new Float32Array(16);
+  const run = new Float32Array(RUN * 4), evenRun = new Float32Array(RUN * 4).map((_, i) => (i % 4 !== 2 ? 1 : 0)), evenPk = Float32Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? [0.55, 0.1, 0.35, 0.05][(i >> 3) % 4] : i % 8 < 4 ? [0.3, 0.06, 0.2, 0.03][(i >> 3) % 4] : i % 8 === 5 ? 1 : 0)), show = new Show(1213), waves = new Float32Array(16);
   let strokeT = 9, strokeDir = 1, fill = 0, netT = 0, sharp = 0.3, climb = 0.5, shake = 0, wet = 0, rainT = 0, flowY = -9, flowOn = 0, pat = 0, notch = 0, notchT = 9, sinceDrop = 99, sinceDrip = 9, hHigh = 0.5, hStrong = 0.4, quiet = 0;
   // The blades' turn; the vapour.
   const tilt = { x: 0.1, v: 0 };
@@ -459,7 +466,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   /** Into another room. */
   function enter(i: number, shot: number): void {
     const g = rooms[i]; if (!g) return;
-    cur = i; held = 0; g.visits++; g.dir.go(shot, true); g.fly = flight(g); pulses = []; drips.fill(0);
+    cur = i; held = 0; g.visits++; g.dir.go(shot, true); g.fly = flight(g); g.dir.still = still; if (g.fly) g.fly.still = still; pulses = []; drips.fill(0);
   }
   const nextRoom = (): number => { const k = order.indexOf(cur); for (let i = 1; i < order.length; i++) { const n = order[(k + i) % order.length]; if (rooms[n]) return n; } return cur; };
   const opening = (g: RoomGL): number => (g.visits === 0 ? 0 : Math.floor(rng() * g.r.shots.length));
@@ -510,7 +517,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     }
     // What bounces comes from all round: the same, spread out.
     for (let i = 0; i < RUN; i++) { let a = 0, n = 0; for (let j = -16; j <= 16; j += 4) { const k = Math.min(RUN - 1, Math.max(0, i + j)), w = 1 - Math.abs(j) / 20; a += run[k * 4] * w; n += w; } run[i * 4 + 1] = a / n; }
-    const on = !!rooms[cur]?.fly; for (let i = 0; i < 32; i++) run[i * 4 + 2] = !on || i < 16 ? 0 : i < 16 + BAYS ? show.bays[i - 16] : show.gaps[i - 24];
+    const on = !!rooms[cur]?.fly; for (let i = 0; i < BAYS; i++) run[(16 + i) * 4 + 2] = on ? show.bays[i] : 0; for (let i = 0; i < BEAM; i++) run[i * 4 + 3] = on ? show.beam[i] : 1;
   }
 
   // ── Scene picker ──
@@ -530,8 +537,10 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     list: () => ROOM_IDS.map((id) => ({ id, label: ROOM_LABELS[id] })),
     current: () => ROOM_IDS[next >= 0 ? next : cur],
     auto: () => auto,
+    still: () => still,
     set(o) {
       if (o.auto !== undefined) { auto = o.auto; held = 0; }
+      if (o.still !== undefined) { still = o.still; rooms.forEach((g) => { if (g) rest(g, !!o.instant); }); }
       if (o.id === undefined) return;
       const i = ROOM_IDS.indexOf(o.id); if (i < 0) return;
       if (i === cur) { next = -1; return; }
@@ -688,7 +697,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       }, pal, () => ctx.bindScene());
     },
     setQuality(q) { quality = q; },
-    setOption(key, v) { if (key === 'palMix') palMix = v; else if (key === 'strobe') strobe = v > 0.5; },
+    setOption(key, v) { if (key === 'palMix') palMix = v; else if (key === 'strobe') strobe = v > 0.5; else if (key === 'calmLights') show.gentle = v > 0.5; else if (key === 'lightColour') lightColour = Math.round(v); },
     scenes: () => scenes,
     dispose() {
       dead = true;

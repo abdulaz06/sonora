@@ -16,7 +16,7 @@ import type { QualityPreset } from '../engine/quality';
 import type { Renderer } from '../engine/renderer';
 import { defaultSettings, type PersistedSettings } from '../ipc/settings';
 import { getStyle } from '../styles/registry';
-import { optionValue, STYLE_OPTIONS, type LightMode, type StyleId } from '../styles/visual-style';
+import { openNotice, STYLE_OPTIONS, valueFor, type LightMode, type StyleId } from '../styles/visual-style';
 
 export interface Proxy {
   ctl: Controller;
@@ -26,6 +26,8 @@ export interface Proxy {
   act(a: RemoteAction): void;
   /** Covers by key (sent once each). */
   art(key: string): string;
+  /** The picture of a scene on screen ('' until it has come). */
+  scene(id: string): string;
 }
 
 export function createProxy(link: Link, desktop: { listDevices?: Platform['listDevices']; listMonitors?: () => Promise<MonitorInfo[]> } = {}): Proxy {
@@ -34,6 +36,7 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
   const state = new Store<RemoteState | null>(null);
   const album = new Store<AlbumState>({ status: 'none', art: '', palette: null });
   const arts = new Map<string, string>();
+  let pics = new Map<string, string>(), picsOf = '';
   const listeners: ((s: PersistedSettings) => void)[] = [];
   const fsListeners: ((fs: boolean) => void)[] = [];
 
@@ -43,6 +46,7 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
 
   link.on((msg) => {
     if (msg.t === 'art') { arts.set(msg.key, msg.art); apply(); return; }
+    if (msg.t === 'scene') { if (msg.key !== picsOf) { pics = new Map(); picsOf = msg.key; } pics.set(msg.id, msg.url); state.set(state.get()); return; }
     if (msg.t === 'level') { audioStatus.patch({ level: msg.v }); return; }
     if (msg.t === 'bye') { state.set(null); return; }
     if (msg.t !== 'state') return;
@@ -91,10 +95,10 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
     depthActive: () => getStyle(settings.mode).supportsDepth && depthFor(settings.mode),
     show: (id: StyleId, o?: ShowOptions) => call('show', id, o ?? {}),
     setVariant: (v: string) => call('setVariant', v),
-    // The scene picker lives on the visual's own bar, not the remote.
-    scenes: () => null,
-    setScene: () => undefined,
-    setSceneAuto: () => undefined,
+    scenes: () => { const x = state.get()?.scenes; return x ? { list: () => x.list, current: () => x.current, auto: () => x.auto, still: () => x.still, set: () => undefined, thumb: (id) => Promise.resolve(pics.get(id) ?? null) } : null; },
+    setScene: (id: string) => call('setScene', id),
+    setSceneAuto: (on: boolean) => call('setSceneAuto', on),
+    setSceneStill: (on: boolean) => call('setSceneStill', on),
     setDepth: (on: boolean) => call('setDepth', on),
     setLightMode: (m: LightMode) => call('setLightMode', m),
     setShowClassic: (on: boolean) => call('setShowClassic', on),
@@ -120,7 +124,10 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
     shuffleCameraPreset: () => call('shuffleCameraPreset'),
     setCameraAuto: (m) => call('setCameraAuto', m),
     setStyleOption: (k: string, v: number) => call('setStyleOption', k, v),
-    styleOption: (k: string) => { const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === k); return o ? optionValue(o, settings.styles[settings.mode]?.options) : 0; },
+    styleOption: (k: string) => { const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === k); return o ? valueFor(settings.mode, o, settings.styles[settings.mode]?.options) : 0; },
+    // (Asked where the picture is, not here.)
+    saved: () => ({ options: {}, glow: 1 }),
+    styleNotice: () => openNotice(settings.mode, settings.styles[settings.mode]?.options),
     toggleDebug: () => undefined,
     setCanvasInput: () => undefined,
   };
@@ -138,5 +145,5 @@ export function createProxy(link: Link, desktop: { listDevices?: Platform['listD
     checkForUpdate: async () => null,
   };
 
-  return { ctl, platform, state, act, art: artOf };
+  return { ctl, platform, state, act, art: artOf, scene: (id) => (picsOf === state.get()?.scenes?.key ? pics.get(id) ?? '' : '') };
 }

@@ -21,6 +21,7 @@ import { createFpsReadout } from '../ui/screens/fps-readout';
 import { createHud } from '../ui/screens/hud';
 import { playLaunch } from '../ui/screens/launch';
 import { createMenu } from '../ui/screens/menu';
+import { createStyleNotice } from '../ui/screens/style-notice';
 import { runOnboarding } from '../ui/screens/onboarding';
 import { createSettings } from '../ui/screens/settings';
 import '../ui/ds/ds.css';
@@ -154,7 +155,8 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
   document.body.append(menu.el, detail.el);
   const fps = createFpsReadout(renderer);
   const syncFps = (): void => fps.set(s.showFps && screen === 'visual', s.fpsCorner);
-  ctl.subscribe(() => { if (screen === 'menu') menu.refresh(); syncFps(); });
+  const notice = createStyleNotice(ctl, () => screen === 'visual' && !s.setMode.on);
+  ctl.subscribe(() => { if (screen === 'menu') menu.refresh(); syncFps(); notice.check(); });
 
   function overlay(on: boolean): void { document.body.classList.toggle('scr-overlay', on); }
 
@@ -171,7 +173,7 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
     syncFps();
     if (!exportScr) {
       const [{ createExport }, io] = await Promise.all([import('../ui/screens/export'), platform.videoIo()]);
-      exportScr = createExport(io, { back: () => goMenu() });
+      exportScr = createExport(io, { back: () => goMenu(), saved: ctl.saved });
       document.body.append(exportScr.el);
     }
     if (screen === 'export') exportScr.show();
@@ -216,6 +218,7 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
     hud.show();
     entering = false;
     if (exp) await exp.dissolve();
+    notice.check();
   }
 
   function startIntro(): void {
@@ -293,7 +296,7 @@ export async function initShell(ctl: Controller, platform: Platform, opts: Shell
         ctl.show(nx);
         toast(STYLE_INFO[nx].label.toLowerCase(), { ms: 1200 });
       } else if (lower === 'v') nextLook();
-      else if (lower === 'c') ctl.cycleCameraPreset();
+      else if (lower === 'c') { const sc = ctl.scenes(); if (sc) { const l = sc.list(), nx = l[(l.findIndex((x) => x.id === sc.current()) + 1) % l.length]; ctl.setScene(nx.id); toast(nx.label.toLowerCase(), { ms: 1200 }); } else ctl.cycleCameraPreset(); }
       else if (lower === 'n') hud.toggleScenes();
       else if (lower === 'p') { ctl.setShowFps(!s.showFps); toast(s.showFps ? 'fps on' : 'fps off', { ms: 900 }); }
       else if (lower === 'g' && SHOW_12) {
