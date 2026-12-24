@@ -27,7 +27,7 @@ describe.each(ROOM_IDS)('Oculus: %s', (id) => {
     expect(m.seen).toBeGreaterThan(0);
   });
 
-  // The walks between shots are checked by scripts/oculus/clear.mjs (slower).
+  // (All along their way: scripts/oculus/clear.mjs, slower.)
   it('every camera stands in the room, above the water and clear of the walls', () => {
     const { tris } = triangles(room, 0.1), dirs: V3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]];
     for (const s of room.shots) for (const tall of [false, true]) for (const t of [0, 0.25, 0.5]) {

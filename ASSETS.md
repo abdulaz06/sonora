@@ -189,28 +189,26 @@ under 5 MB (the largest, `wildflower-g.jpg`, is 4.4 MB); ~49 MB in all.
 
 ## Oculus concrete and light, 1.3 (`src/assets/oculus/`, behind RELEASED_13)
 
-ambientCG materials (CC0 1.0), packed at 1024 by `scripts/build-oculus-tex.py`:
-`-a.jpg` is the colour with its ambient occlusion multiplied in, `-n.png` the
-normal map (R, G) with the roughness in B. Sources (the 2K JPG zips) are kept in
-the git-ignored `local-media/monolith-src/`.
+Scanned concrete from ambientCG and Poly Haven (CC0 1.0), packed at 2048 from the 4K JPG
+files by `scripts/build-oculus-tex.py`: `-a.jpg` is the colour with its ambient occlusion
+multiplied in, `-n.jpg` the normal map (R, G) with the roughness in B (JPEG at full colour
+resolution, a quarter of the size of PNG). Sources are kept in the git-ignored
+`local-media/oculus-src/`; no packed file is over 3.4 MB.
 
-| Files | ambientCG material | Licence |
+| Files | Material | Licence |
 |---|---|---|
-| `concrete-*` | Concrete 028 (https://ambientcg.com/view?id=Concrete028) | CC0 1.0 |
-| `stone-*` | Concrete 035 (https://ambientcg.com/view?id=Concrete035) | CC0 1.0 |
-| `boards-*` | Concrete 044 A (https://ambientcg.com/view?id=Concrete044A) | CC0 1.0 |
-| `cast-*` | Concrete 042 A (https://ambientcg.com/view?id=Concrete042A) | CC0 1.0 |
-| `damp-*` | Concrete 033 (https://ambientcg.com/view?id=Concrete033) | CC0 1.0 |
+| `boards-*` (Oculus) | Concrete 044 A (https://ambientcg.com/view?id=Concrete044A) | CC0 1.0 |
+| `cast-*` (floors and steps everywhere) | Concrete 042 A (https://ambientcg.com/view?id=Concrete042A) | CC0 1.0 |
+| `damp-*` (ceilings and pools everywhere) | Concrete 033 (https://ambientcg.com/view?id=Concrete033) | CC0 1.0 |
 | `panels-*` (Cross) | Concrete 031 (https://ambientcg.com/view?id=Concrete031) | CC0 1.0 |
 | `planks-*` (Stair) | Concrete 029 (https://ambientcg.com/view?id=Concrete029) | CC0 1.0 |
 | `plaster-*` (Atrium) | Concrete 034 (https://ambientcg.com/view?id=Concrete034) | CC0 1.0 |
 | `strata-*` (Baths) | Poly Haven, Concrete Layers 02, Rob Tuytel (https://polyhaven.com/a/concrete_layers_02) | CC0 1.0 |
 | `ribs-*` (Portals) | Poly Haven, Concrete, Rob Tuytel (https://polyhaven.com/a/concrete) | CC0 1.0 |
 
-All but the first two are for rooms seen from close by (D124): packed at 2048 from the 4K
-JPG files in the git-ignored `local-media/oculus-src/`, 22.5 MB together, no file over
-3.4 MB. Their `-n` files are JPEG at full colour resolution (`-n.jpg`), a quarter of
-the size of PNG.
+`ribs-*` is shifted sideways by 1713 of its 2048 texels, so that a board ends where a block of
+the arches does (`ROLL` in the script). Concrete 028 and 035, used by the first version of the
+rooms, were taken out with it.
 
 `<room>-a.webp`, `<room>-b.webp` and `charts.json` are Sonora's own: the bounce
 light of each of the six rooms, path traced from `src/styles/proto13/oculus-rooms.ts`

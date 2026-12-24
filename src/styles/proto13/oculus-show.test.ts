@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EACH, POCKETS, Show, type ShowMusic } from './oculus-show';
+import { EACH, POCKETS, Show, type Lie, type ShowMusic } from './oculus-show';
 
 const BPM = 124, BEAT = 60 / BPM;
 type Part = Partial<ShowMusic> & { drums?: boolean; hats?: boolean };
@@ -14,12 +14,13 @@ function play(s: Show, secs: number, fps: number, m: Part, t0 = 0, drop = false)
   }
   return out;
 }
-const make = (seed = 3): Show => new Show(seed), sum = (a: number[]): number => a.reduce((x, y) => x + y, 0), mean = (a: number[]): number => sum(a) / a.length, lit = (a: number[], k = 0.5): number => a.filter((x) => x > k).length;
+const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0), mean = (a: number[]): number => sum(a) / a.length, lit = (a: number[], k = 0.5): number => a.filter((x) => x > k).length;
 
 /** When a light came on: up by `a` after having gone down by as much. */
 const flashes = (v: number[], t: number[], a: number): number[] => { const on: number[] = []; let lo = 9, hi = 0, up = false; v.forEach((x, i) => { if (up) { hi = Math.max(hi, x); if (x < hi - a) { up = false; lo = x; } } else { lo = Math.min(lo, x); if (x > lo + a) { up = true; hi = x; on.push(t[i]); } } }); return on; };
 
-describe('Oculus: the light show', () => {
+describe.each<Lie>(['ring', 'pairs', 'stack', 'blocks'])('Oculus: the light show, places in a %s', (lie) => {
+  const make = (seed = 3): Show => new Show(seed, lie);
   it('never plays the same thing twice running, and gets through many patterns', () => {
     const f = play(make(), 120, 60, {}), names = f.map((x) => x.name.split(' ')[0]).filter((x, i, a) => x && x !== a[i - 1]);
     expect(names.length).toBeGreaterThan(20); expect(new Set(names).size).toBeGreaterThan(7); for (let i = 3; i < names.length; i++) expect(names.slice(i - 3, i)).not.toContain(names[i]);
@@ -28,13 +29,14 @@ describe('Oculus: the light show', () => {
   it('grows with the song: quiet, groove, drop', () => {
     const change = (f: Seen[]): number => mean(f.slice(1).map((x, i) => sum(x.lights.map((v, j) => Math.abs(v - f[i].lights[j])))));
     const s = make(), q = play(s, 20, 60, { calm: 1, level: 0.2, bass: 0.1, drums: false }), g = play(s, 30, 60, {}, 20), d = play(s, 14, 60, { level: 0.9 }, 50, true);
-    expect(Math.max(...q.flatMap((x) => x.lights))).toBeLessThan(0.5); expect(change(g)).toBeGreaterThan(8 * change(q)); expect(change(d)).toBeGreaterThan(1.7 * change(g));
+    expect(Math.max(...q.flatMap((x) => x.lights))).toBeLessThan(0.5); expect(change(g)).toBeGreaterThan(8 * change(q)); // (Up a stair the groove already runs through all sixteen.)
+    expect(change(d)).toBeGreaterThan((lie === 'stack' ? 1.35 : 1.7) * change(g));
   });
   it('lets single pockets strobe, but never the lot of them at once', () => {
     const s = make(5); play(s, 20, 60, {}); const d = play(s, 16, 60, { level: 0.9 }, 20, true).slice(60);
     // Most pockets are dark at any time; what all give together swings far less than any one of them.
     expect(mean(d.map((x) => lit(x.lights)))).toBeLessThan(10); const one = d.map((x) => x.lights[4]), all = d.map((x) => mean(x.lights)), dev = (a: number[]): number => Math.sqrt(mean(a.map((v) => (v - mean(a)) ** 2))) / mean(a);
-    expect(dev(all)).toBeLessThan(0.6 * dev(one)); const f = flashes(all, d.map((x) => x.t), 0.25); for (let k = 3; k < f.length; k++) expect(f[k] - f[k - 3]).toBeGreaterThan(1); expect(d.some((x) => x.strobing || x.room !== 1)).toBe(false);
+    expect(dev(all)).toBeLessThan((lie === 'ring' ? 0.6 : 0.72) * dev(one)); const f = flashes(all, d.map((x) => x.t), 0.25); for (let k = 3; k < f.length; k++) expect(f[k] - f[k - 3]).toBeGreaterThan(1); expect(d.some((x) => x.strobing || x.room !== 1)).toBe(false);
   });
   it('rolls faster and faster through a build, then holds its breath', () => {
     const s = make(8); play(s, 12, 60, {}); const b = play(s, 8, 60, { build: true, drums: false }, 12), ups = (f: Seen[]): number => sum(f.slice(1).map((x, i) => x.lights.filter((v, j) => v > 0.5 && f[i].lights[j] <= 0.5).length));

@@ -37,6 +37,7 @@ export interface ShowMusic {
   build: boolean; /** How far wound up (0 to 1). */ wound: number; /** The held breath before a drop. */ still: boolean; drop: boolean;
   /** The pocket the camera faces (a place on the ring, 0 to 16). */ front: number;
   /** The setting. */ strobe: boolean;
+  /** The song's four voices, low to high (0 to 1 each). */ voices?: ArrayLike<number>;
 }
 type Play = 'block' | 'rise' | 'fall' | 'toss' | 'grow' | 'level' | 'jump' | 'side' | 'cross' | 'trace';
 /** How the windows in the great beam go: to a new place on the beat; to and fro; apart and together; wide on the beat and narrow after it. */
@@ -49,6 +50,12 @@ interface Pocket extends Hit { x: number; rate: number; at: number; go: number; 
 interface Bay { x: number; tail: number; hold: number; go: number; next: [number, number, number] | null; t: number }
 interface Pattern { name: string; /** Steps a beat. */ div: number; /** What suits it, besides whole pockets. */ plays: Play[]; /** Which way round it goes. */ way?: number; step(s: number): void; /** Every frame, for what never stands still. */ flow?(): void }
 type Maker = (hot: boolean) => Pattern;
+/**
+ * How a room's sixteen places lie (D129): `ring`, round the drum; `pairs`, two rows of eight that face each other, 7 and 8 the farthest
+ * (0 and 15, 1 and 14 … are pairs); `stack`, one over the other, 0 the lowest; `blocks`, four blocks with four bands of light each, 0 a block's lowest.
+ */
+export type Lie = 'ring' | 'pairs' | 'stack' | 'blocks';
+export const LIES: Record<string, Lie> = { oculus: 'ring', cross: 'pairs', baths: 'blocks', atrium: 'pairs', portals: 'pairs', stair: 'stack' };
 
 const mod = (i: number, n: number): number => ((i % n) + n) % n, sat = (x: number): number => Math.min(1, Math.max(0, x)), mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const ease = (x: number): number => { x = sat(x); return x * x * (3 - 2 * x); }, step = (a: number, b: number, x: number): number => ease((x - a) / (b - a));
@@ -75,7 +82,7 @@ export class Show {
   /** Where it is, in beats since the last drop (or since it began). */
   get beats(): number { return this.pos; }
 
-  constructor(private readonly seed: number) {}
+  constructor(private readonly seed: number, readonly lie: Lie = 'ring') { const o = lie === 'ring' ? null : this.own[lie]; if (o) { this.groove = [...this.groove, ...o[0], ...o[0]]; this.peak = [...this.peak, ...o[1], ...o[1]]; } }
   /**
    * New lots for what happens now, from where the song is and nothing else: what was drawn before (a hat more or less, another
    * frame rate) can't change them, so a song looks the same every time it is played or exported.
@@ -137,6 +144,55 @@ export class Show {
     // Two waves at once, every other pocket each, half a beat apart.
     () => ({ name: 'echo', div: 2, plays: ['toss', 'side', 'trace'], step: (s) => { for (let i = -7; i <= 8; i++) if (mod(i + s, 2) === 0) this.later(this.front + i, 0.001 + Math.abs(i) * 0.03, { k: 1.9, tail: 0.1, hue: s & 4 ? 1 : 0 }); } }),
   ];
+  // ── What only a room laid out like this can do ──
+  private heard: ArrayLike<number> = [0, 0, 0, 0];
+  private pair(d: number, k: number, tail: number, hold = 0, hue = 0): void { if (d < 0 || d > 7) return; this.fire(7 - d, k, tail, hold, 0, hue); this.fire(8 + d, k, tail, hold, 0, hue, this.play, -this.way); }
+  /** Lit as high as `y` says, for as long as it says so. */
+  private stand(i: number, k: number, y: number, hue = 0): void { const l = this.L[i]; if (k < l.x && l.play !== 'level' && l.play !== 'block') return; l.x = k; l.tail = 0.08; l.hold = 0; l.play = 'level'; l.lev = sat(y); l.rate = 0; l.t = 9; l.hue = Math.max(l.hue, hue); }
+  private own: Record<Exclude<Lie, 'ring'>, [Maker[], Maker[]]> = {
+    pairs: [[
+      // From the far end towards you, both sides in step: a procession.
+      (hot) => { const n = hot ? 2 : 1, div = hot ? 4 : 2, out = this.rand() < 0.75; return { name: 'procession', div, plays: ['cross', 'rise', 'fall', 'trace'], step: (s) => { for (let j = 0; j < n; j++) { const d = mod(s + j * 4, 8), e = out ? d : 7 - d; this.pair(e, 1.35, 0.26); } } }; },
+      // One pair after another comes on and stays, till they all burn; then out the same way.
+      () => { const out = this.rand() < 0.6; return { name: 'gates', div: 2, plays: ['grow', 'trace', 'toss'], step: (s) => { const d = mod(s, 16); if (d < 8) this.pair(out ? d : 7 - d, 1.15, 0.09, this.beat((15 - 2 * d) / 2 + 0.4 * d)); } }; },
+      // Every other pair, two and two, near half against far half.
+      (hot) => { const m = this.of([1, 2, 4]), div = hot && m < 4 ? 2 : 1; return { name: `facing ${m}`, div, plays: ['toss', 'toss', 'rise', 'side', 'trace'], step: (s) => { for (let d = 0; d < 8; d++) if (mod(Math.floor(d / m) + s, 2) === 0) this.pair(d, 1.05, 0.07, this.beat(0.7 / div)); } }; },
+      // A row runs, the other one runs back.
+      () => ({ name: 'relay', div: 4, plays: ['cross', 'rise', 'trace'], step: (s) => { const d = mod(s, 16); this.fire(d < 8 ? 7 - d : d, 1.35, 0.3); } }),
+    ], [
+      () => { const out = this.rand() < 0.8; return { name: 'tunnel', div: 8, plays: ['cross', 'rise', 'trace'], step: (s) => { for (const j of [0, 4]) { const d = mod(s + j, 8); this.pair(out ? d : 7 - d, 2, 0.13, 0, s & 8 ? 1 : 0); } } }; },
+      // From side to side, all the way down.
+      () => ({ name: 'zigzag', div: 4, plays: ['side', 'rise', 'fall', 'trace'], step: (s) => { const d = mod(s, 8); this.fire(s & 1 ? 7 - d : 8 + d, 2, 0.2, 0, 0, s & 8 ? 1 : 0); const e = mod(s + 4, 8); this.fire(s & 1 ? 8 + e : 7 - e, 1.5, 0.14); } }),
+      () => { const m = this.of([1, 2]); return { name: `gavel ${m}`, div: 4, plays: ['side', 'fall', 'trace'], step: (s) => { for (let d = 0; d < 8; d++) if (mod(Math.floor(d / m) + s, 2) === 0) this.pair(d, 1.7, 0.02, this.beat(0.235), mod(s, 16) < 8 ? 0 : 1); } }; },
+    ]],
+    stack: [[
+      // Up, one after another, their tails under them; or down like water.
+      (hot) => { const h = this.of([1, 2]), up = this.rand() < 0.7; return { name: up ? 'ascent' : 'spill', div: hot ? 4 : 2, plays: ['block', 'cross', 'grow'], step: (s) => { for (let j = 0; j < h; j++) { const d = mod(s + (j * 16) / h, 16); this.fire(up ? d : 15 - d, 1.4, 0.3); } } }; },
+      // As high as the bass is loud.
+      () => ({ name: 'meter', div: 1, plays: [], step: () => {}, flow: () => { const h = 16 * sat(0.15 + 0.95 * this.bassAt) * (0.72 + 0.28 * Math.exp(-mod(this.pos, 1) * 2.2)); for (let i = 0; i < 16; i++) { const k = sat(h - i); if (k > 0.05) this.stand(i, 1.15 * k, 1, i > 11 ? 1 : 0); } } }),
+      // From both ends to the middle and back.
+      () => ({ name: 'meet', div: 2, plays: ['cross', 'grow', 'side'], step: (s) => { const d = mod(s, 16), e = d < 8 ? d : 15 - d; this.fire(e, 1.3, 0.22); this.fire(15 - e, 1.3, 0.22, 0, 0, 0, this.play, -this.way); } }),
+    ], [
+      () => ({ name: 'race', div: 8, plays: ['block', 'cross'], step: (s) => { for (const j of [0, 4, 8, 12]) this.fire(mod(s + j, 16), 2, 0.12, 0, 0, j === 4 ? 1 : 0); } }),
+      () => { const m = this.of([1, 1, 2]); return { name: `slats ${m}`, div: 4, plays: ['side', 'block'], step: (s) => { for (let i = 0; i < 16; i++) if (mod(Math.floor(i / m) + s, 2) === 0) this.fire(i, 1.7, 0.02, this.beat(0.235), 0, mod(s, 16) < 8 ? 0 : 1); } }; },
+      // Shot to the top on every beat, and falling back.
+      () => ({ name: 'geyser', div: 1, plays: ['block', 'cross'], step: () => { for (let i = 0; i < 16; i++) { this.later(i, 0.001 + i * 0.012, { k: 1.9 - 0.05 * i, tail: 0.03 + 0.016 * (15 - i), hue: i > 10 ? 1 : 0 }); } } }),
+    ]],
+    blocks: [[
+      // Four blocks, four voices: each as high as its voice is loud.
+      () => { const t = this.int(4); return { name: 'equal', div: 1, plays: [], step: () => {}, flow: () => { for (let b = 0; b < 4; b++) { const v = sat((this.heard[(b + t) % 4] ?? 0) * 1.15 + 0.10), h = 4.3 * v; for (let i = 0; i < 4; i++) { const k = sat(h - i); if (k > 0.04) this.stand(b * 4 + i, 1.2 * k, 1, i === 3 ? 1 : 0); } } } }; },
+      // One block at a time, from the water up.
+      (hot) => { const w = this.of([1, -1, 2]); return { name: 'towers', div: hot ? 4 : 2, plays: ['cross', 'grow', 'trace', 'rise'], step: (s) => { const b = mod(Math.floor(s / 4) * w + (w === 2 ? Math.floor(s / 8) : 0), 4), i = mod(s, 4); this.fire(b * 4 + i, 1.35, 0.3); this.fire(mod(b + 2, 4) * 4 + 3 - i, 0.7, 0.2); } }; },
+      // One storey at a time, right through all four.
+      (hot) => ({ name: 'storeys', div: hot ? 2 : 1, plays: ['cross', 'side', 'toss', 'trace'], step: (s) => { const d = mod(s, 6), i = d < 4 ? d : 6 - d; for (let b = 0; b < 4; b++) this.fire(b * 4 + i, 1.15, 0.12, this.beat(hot ? 0.3 : 0.55), 0, 0, this.play, b & 1 ? 1 : -1); } }),
+      // Round them all in a screw.
+      (hot) => { const w = this.of([1, -1]); return { name: 'screw', div: hot ? 4 : 2, plays: ['cross', 'cross', 'rise', 'trace'], way: w, step: (s) => { for (let j = 0; j < 4; j++) this.fire(mod(w * s + j, 4) * 4 + mod(Math.floor(s / 4) + j, 4), 1.25, 0.26); } }; },
+    ], [
+      () => ({ name: 'pistons', div: 2, plays: ['toss', 'rise', 'trace'], step: (s) => { for (let b = 0; b < 4; b++) if ((b + s) & 1) for (let i = 0; i < 4; i++) this.later(b * 4 + i, 0.001 + i * 0.03, { k: 1.9, tail: 0.08, hue: i === 3 ? 1 : 0 }); } }),
+      () => ({ name: 'lifts', div: 8, plays: ['cross', 'side', 'trace'], step: (s) => { for (let b = 0; b < 4; b++) this.fire(b * 4 + mod(b & 1 ? s : 3 - s, 4), 2, 0.09, 0, 0, s & 8 ? 1 : 0); } }),
+      () => { const n = this.of([2, 3]); return { name: 'one', div: n, plays: ['jump', 'side', 'trace'], step: (s) => { const b = mod(s * (s & 4 ? 1 : 3), 4); for (let i = 0; i < 4; i++) this.fire(b * 4 + i, 1.9, 0.06, this.beat(0.7 / n), 0, s & 2 ? 1 : 0); } }; },
+    ]],
+  };
   private ladder(div: number, hue: number): Pattern { return { name: 'ladder', div, plays: [], step: (s) => { for (let i = 0; i < 16; i++) { const up = mod(i + s, 2) === 0; this.fire(i, 1.35, 0.1, 0, 0, up ? 0 : hue, up ? 'rise' : 'fall'); } } }; }
   /** A tide round the ring: n swells, w turns of one swell a bar. Where the light can climb it stands high and low; else it is bright and dim. */
   private tide(n: number, w: number, b: number, wild: number): void {
@@ -170,7 +226,7 @@ export class Show {
   }
 
   update(m: ShowMusic): void {
-    const dt = Math.min(m.dt, 0.1); this.time += dt; this.front = m.front; this.sinceDrop = m.drop ? 0 : this.sinceDrop + dt;
+    const dt = Math.min(m.dt, 0.1); this.time += dt; this.front = m.front; this.heard = m.voices ?? [m.bass, m.level, m.level, m.level]; this.sinceDrop = m.drop ? 0 : this.sinceDrop + dt;
     // The beat's clock: the song's where it is sure of itself, else the last tempo it heard, running on.
     let d = m.phase - this.last; if (d < -0.5) d += 1; const run = this.bps * dt;
     if (this.last < 0) this.pos = m.sure > 0.3 ? m.phase : 0;

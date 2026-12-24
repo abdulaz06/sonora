@@ -4,8 +4,8 @@
 
 From the git-ignored local-media/ (<Material>_2K-JPG_*.jpg, or 4K) writes to src/assets/oculus/:
   <name>-a.jpg   albedo, sRGB, with its ambient occlusion baked in
-  <name>-n.png   RGB, linear: R, G the OpenGL normal's x and y, B roughness (the 2048 ones as JPEG without colour
-                 subsampling: a quarter of the size, and at this size its marks are smaller than the pores)
+  <name>-n.jpg   RGB, linear: R, G the OpenGL normal's x and y, B roughness (JPEG without colour subsampling: a
+                 quarter of the size of PNG, and at this size its marks are smaller than the pores)
 Credits in ASSETS.md.
 """
 import argparse
@@ -17,11 +17,12 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 # name: material, where it was unpacked, its files' size, size in the app.
 MATS = {
-    'concrete': ('Concrete028', 'monolith-src', '2K', 1024), 'stone': ('Concrete035', 'monolith-src', '2K', 1024),
     'boards': ('Concrete044A', 'oculus-src', '4K', 2048), 'cast': ('Concrete042A', 'oculus-src', '4K', 2048), 'damp': ('Concrete033', 'oculus-src', '4K', 2048),
     'panels': ('Concrete031', 'oculus-src', '4K', 2048), 'planks': ('Concrete029', 'oculus-src', '4K', 2048), 'plaster': ('Concrete034', 'oculus-src', '4K', 2048),
     'strata': ('concrete_layers_02', 'oculus-src', 'PH', 2048), 'ribs': ('ph_concrete', 'oculus-src', 'PH', 2048),
 }
+# Shifted sideways (texels): Portals' boards end where a block of its arches does.
+ROLL = {'ribs': 1713}
 # Poly Haven names its files its own way.
 PH = {'Color': 'diff', 'NormalGL': 'nor_gl', 'Roughness': 'rough'}
 ap = argparse.ArgumentParser()
@@ -43,11 +44,11 @@ for name in a.names or MATS:
     ao = load('AmbientOcclusion', 'L')
     if ao is not None:
         col = col * (np.asarray(ao).astype(np.float32)[..., None] / 255) ** 0.6
+    col = np.roll(col, ROLL.get(name, 0), 1)
     Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, f'{name}-a.jpg'), quality=88, optimize=True)
     nrm = np.asarray(load('NormalGL')).astype(np.uint8)
     rough = np.asarray(load('Roughness', 'L')).astype(np.uint8)
-    n = Image.fromarray(np.stack([nrm[..., 0], nrm[..., 1], rough], -1), 'RGB')
-    end = '-n.png' if size <= 1024 else '-n.jpg'
-    n.save(os.path.join(out, name + end), **({'optimize': True} if size <= 1024 else {'quality': 90, 'subsampling': 0, 'optimize': True}))
-    for x in ('-a.jpg', end):
+    n = Image.fromarray(np.roll(np.stack([nrm[..., 0], nrm[..., 1], rough], -1), ROLL.get(name, 0), 1), 'RGB')
+    n.save(os.path.join(out, f'{name}-n.jpg'), quality=90, subsampling=0, optimize=True)
+    for x in ('-a.jpg', '-n.jpg'):
         print(name + x, f'{os.path.getsize(os.path.join(out, name + x)) / 1e6:.2f} MB')

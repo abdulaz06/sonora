@@ -141,8 +141,8 @@ His answers:
 - [x] Ten plays (what the light does inside a pocket) on top of the patterns; five versions, `oculusPockets=block|move|sides|lines` or none for all
 - [x] The calmer show (`Show.gentle`), tested; not reachable in the app yet
 - [x] Tuned on real songs, gates, page with a live switch between the versions (`scripts/oculus/review-r5.sh`, `review-r5.mjs`): **stopped for his choice**
-- [ ] After his choice: only that version stays (or his mix), the query goes; the notice on first open with the calmer version, measured against the area rule
-- [ ] After his yes on the room: the other five rooms, as under round 4
+- [x] His choice (2026-12-25): "5. everything is good". The query is gone; the notice on first open is in (D127)
+- [x] The other five rooms: round 6
 
 Results (the version with everything, the default until he picks; Oculus room only):
 - Kicks seen 23 of 23 somewhere in the picture, 20 of 23 over the whole of it; rise 16.7% (21.4% with the lamps: the light covers less of the picture now), lag 85 ms (71). Flicker 0.33 swings a second (0.42), largest one-frame step 0.063 (0.081), nothing blown out; every palette passes. 120 and 165 fps pass against 60 (0.42 to 0.50 swings a second).
@@ -152,6 +152,20 @@ Results (the version with everything, the default until he picks; Oculus room on
 - Found on the way: with each pocket starting its flicker anywhere, all sixteen could go dark together (the whole ring blinked up to 11 times a second in some patterns); neighbours take turns now, up to 6 in the worst. A test holds it for the show as a whole.
 - The other five rooms against e4dfaf8, frame by frame: no further apart than that version is from itself (Atrium and Portals run three more times to be sure).
 - 140 unit tests, 1 to do (the flash guard's gap, D125), parity, site check, camera clearance, smoke.
+
+### Round 6: all six rooms, a still camera, everything from the controller (2026-12-25, overnight)
+Abdul: "I think 5. everything is good ... you can proceed with all other rooms, don't have to stop until done with all." Then: the main beam teleports when a hit moves it and looks solid; and before 1.3 he may show the app at parties, so every new setting must be reachable from the controller, and every style that flies by itself needs a view that sits still. "Don't end this run until you're fully done and satisfied with all rooms and Oculus in general."
+
+His answers (don't ask again): the five scans may be downloaded; rooms may change shape ("free hand"); all shows as wild, each its own way; light ideas "go, but bolder"; light colour as three options, in the app; Auto may change rooms mid-song only in quiet times and never at the cost of a build or a drop. If time is left: old faults, Ferro, Fibre, or a style of my own.
+
+- [x] Main beam: one soft window that opens, narrows and glides on springs (D127)
+- [x] Notice before the lights, Calmer lights, Show lights White / Mood / Palette (D127)
+- [x] Still for Oculus, Nebula, Horizon, Meadow; scenes and every option on the controller (D128)
+- [x] Shared engine for halls, Cross, Baths, Atrium, Portals, Stair with a flight and a show each (D129)
+- [x] The old way of drawing taken out (fixed cameras, one flat scan, two scans of 4.5 MB)
+- [x] Auto changes rooms through the door as a loud part ends (D130)
+- [x] The flash guard counts fast strobes (it used to take one for a single flash: the gap noted in D125)
+- [x] The site's test knows eleven styles and answers Oculus's notice; `styles-*` branches are built and tested but never deployed
 
 ### Gates
 (Round 1; round 2's are under it.)

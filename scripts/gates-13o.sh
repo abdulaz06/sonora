@@ -20,7 +20,7 @@ colour() { export SONORA_HARNESS_PORT=$2 SONORA_QUERY="oculusRoom=$1"
 for p in $parts; do
   case $p in
     beat|dt|colour) lanes $p; for r in $ALL; do cat "$out/$p-$r.txt"; done | tee "$out/$p.log" ;;
-    cost) for s in 1920x1080 2560x1600; do node scripts/cost.mjs $(for r in $R; do echo "oculus:oculus:flat@oculusRoom=$r"; done) --q low,medium,high --rounds 3 --size $s 2>&1 | grep -E "COST|rror" | sed "s/^/$s /"; done | tee "$out/cost.log" ;;
+    cost) for r in $R; do for s in ${SIZES:-1920x1080 2560x1600}; do node scripts/cost.mjs "oculus:oculus:flat@oculusRoom=$r" --q low,medium,high --rounds 3 --size $s 2>&1 | grep -E "COST|rror" | sed "s/^/$s /"; done > "$out/cost-$r.txt"; done; for r in $ALL; do cat "$out/cost-$r.txt" 2>/dev/null; done | tee "$out/cost.log" ;;
     rest) { npx tsc --noEmit -p . && echo "TSC clean"; npx vitest run 2>&1 | grep -E "Tests|Test Files|FAIL"; npm run -s check:parity 2>&1 | tail -2; npx astro check --root site 2>&1 | grep -E "error|warning|hint" | tail -3; node scripts/oculus/clear.mjs; node scripts/smoke.mjs 2>&1 | tail -4; } | tee "$out/rest.log" ;;
   esac
 done

@@ -79,6 +79,8 @@ export interface HarnessApi {
    * feeding audio at wall-clock speed; returns every rendered frame's time (ms). */
   pacingRun(seconds: number, cap: number): Promise<{ frames: number[]; displayHz: number }>;
   /** Analysis-frame hit envelopes since the track was loaded (audio time s). */
+  /** The scene on screen now (styles that have them). */
+  scene(): string;
   hitLog(): { t: number; bass: number; mid: number; high: number }[];
   /** Camera state (debugging frame-rate independence). */
   cam(): Record<string, unknown>;
@@ -451,6 +453,7 @@ function exposeHarness(renderer: ReturnType<typeof initRenderer>, source: WasmFr
         renderer.start();
       });
     },
+    scene: () => renderer.scenes()?.current() ?? '',
     hitLog: () => hits,
     cam: () => {
       const c = renderer.camera as unknown as Record<string, unknown>;

@@ -104,8 +104,30 @@ export function withIncludes(src: string, chunks: Record<string, string>): strin
 
 /** Compile a program and map every active uniform (array names without `[0]`). */
 export function makeProgram(gl: WebGL2RenderingContext, vert: string, frag: string, defines = ''): Program {
-  const inject = (s: string): string => (defines ? s.replace(/^(#version[^\n]*\n)/, `$1${defines}\n`) : s);
-  const prog = buildProgram(gl, inject(vert), inject(frag));
+  return mapped(gl, buildProgram(gl, withDefines(vert, defines), withDefines(frag, defines)));
+}
+const withDefines = (s: string, defines: string): string => (defines ? s.replace(/^(#version[^\n]*\n)/, `$1${defines}\n`) : s);
+
+/**
+ * The same, without waiting for the driver: it compiles in the background where it can (KHR_parallel_shader_compile). Ask with
+ * `get()`: null until it is ready; `get(true)` waits for it.
+ */
+export function makeProgramLater(gl: WebGL2RenderingContext, vert: string, frag: string, defines = ''): { get(now?: boolean): Program | null; dispose(): void } {
+  const ext = gl.getExtension('KHR_parallel_shader_compile'), prog = gl.createProgram()!, src = [withDefines(vert, defines), withDefines(frag, defines)];
+  const sh = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((t, i) => { const s = gl.createShader(t)!; gl.shaderSource(s, src[i]); gl.compileShader(s); gl.attachShader(prog, s); return s; }); gl.linkProgram(prog);
+  let done: Program | null = null, gone = false;
+  return {
+    get(now = false) {
+      if (done || gone) return done;
+      if (!now && ext && !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR)) return null;
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`shader: ${sh.map((s) => gl.getShaderInfoLog(s)).join('\n')}\n${gl.getProgramInfoLog(prog)}`);
+      sh.forEach((s) => gl.deleteShader(s)); return (done = mapped(gl, prog));
+    },
+    dispose() { if (!gone) { gone = true; if (!done) sh.forEach((s) => gl.deleteShader(s)); gl.deleteProgram(prog); } },
+  };
+}
+
+function mapped(gl: WebGL2RenderingContext, prog: WebGLProgram): Program {
   const u: Uniforms = {};
   const types: Record<string, number> = {};
   const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS) as number;
