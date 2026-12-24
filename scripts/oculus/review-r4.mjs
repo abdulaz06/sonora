@@ -37,7 +37,7 @@ const STROBE = [
 const OWN = [
   ['Lamps in the floor', 'Beams have to come from somewhere, so there is a steel ring with thick glass in the walk before each niche.'],
   ['Spots on the dome', 'Each beam ends where it hits the concrete.'],
-  ['Not safe for everyone, even with the strobe off', 'The strict safety rule also counts how much of the screen blinks. After a drop, up to about a third of it does, faster than three times a second. The rule’s limit is about a quarter. I suggest a short warning the first time someone opens Oculus.'],
+  ['Not safe for everyone, even with the strobe off', 'The strict safety rule also counts how much of the screen blinks. After a drop, up to a third of it does, and two thirds of the busiest part, faster than three times a second. The rule allows a quarter. I suggest a short warning the first time someone opens Oculus.'],
   ['A gap in an older safety net', 'A second guard watches the whole picture in every style. It counts a very fast strobe as one flash. Nothing here relies on it, but it should be fixed on its own.'],
 ];
 
