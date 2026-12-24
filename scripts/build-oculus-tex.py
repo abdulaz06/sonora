@@ -1,4 +1,4 @@
-"""Oculus (1.3): packs the concrete materials (ambientCG, CC0) for the app (D121, D124).
+"""Oculus (1.3): packs the concrete materials (ambientCG and Poly Haven, CC0) for the app (D121, D124, D127).
 
     python -I scripts/build-oculus-tex.py [name …]
 
@@ -19,7 +19,11 @@ Image.MAX_IMAGE_PIXELS = None
 MATS = {
     'concrete': ('Concrete028', 'monolith-src', '2K', 1024), 'stone': ('Concrete035', 'monolith-src', '2K', 1024),
     'boards': ('Concrete044A', 'oculus-src', '4K', 2048), 'cast': ('Concrete042A', 'oculus-src', '4K', 2048), 'damp': ('Concrete033', 'oculus-src', '4K', 2048),
+    'panels': ('Concrete031', 'oculus-src', '4K', 2048), 'planks': ('Concrete029', 'oculus-src', '4K', 2048), 'plaster': ('Concrete034', 'oculus-src', '4K', 2048),
+    'strata': ('concrete_layers_02', 'oculus-src', 'PH', 2048), 'ribs': ('ph_concrete', 'oculus-src', 'PH', 2048),
 }
+# Poly Haven names its files its own way.
+PH = {'Color': 'diff', 'NormalGL': 'nor_gl', 'Roughness': 'rough'}
 ap = argparse.ArgumentParser()
 ap.add_argument('names', nargs='*', help='only these')
 a = ap.parse_args()
@@ -30,10 +34,11 @@ for name in a.names or MATS:
     d = os.path.join('local-media', src, m)
 
     def load(kind, mode='RGB'):
-        p = os.path.join(d, f'{m}_{res}-JPG_{kind}.jpg')
+        p = os.path.join(d, f"{m.replace('ph_', '')}_{PH.get(kind)}_4k.jpg" if res == 'PH' else f'{m}_{res}-JPG_{kind}.jpg')
         if not os.path.exists(p):
             return None
-        return Image.open(p).convert(mode).resize((size, size), Image.LANCZOS)
+        im = Image.open(p).convert(mode)
+        return im.resize((size, size * im.height // im.width), Image.LANCZOS)
     col = np.asarray(load('Color')).astype(np.float32) / 255
     ao = load('AmbientOcclusion', 'L')
     if ao is not None:

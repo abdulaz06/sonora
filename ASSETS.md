@@ -201,9 +201,14 @@ the git-ignored `local-media/monolith-src/`.
 | `boards-*` | Concrete 044 A (https://ambientcg.com/view?id=Concrete044A) | CC0 1.0 |
 | `cast-*` | Concrete 042 A (https://ambientcg.com/view?id=Concrete042A) | CC0 1.0 |
 | `damp-*` | Concrete 033 (https://ambientcg.com/view?id=Concrete033) | CC0 1.0 |
+| `panels-*` (Cross) | Concrete 031 (https://ambientcg.com/view?id=Concrete031) | CC0 1.0 |
+| `planks-*` (Stair) | Concrete 029 (https://ambientcg.com/view?id=Concrete029) | CC0 1.0 |
+| `plaster-*` (Atrium) | Concrete 034 (https://ambientcg.com/view?id=Concrete034) | CC0 1.0 |
+| `strata-*` (Baths) | Poly Haven, Concrete Layers 02, Rob Tuytel (https://polyhaven.com/a/concrete_layers_02) | CC0 1.0 |
+| `ribs-*` (Portals) | Poly Haven, Concrete, Rob Tuytel (https://polyhaven.com/a/concrete) | CC0 1.0 |
 
-The last three are for rooms seen from close by (D124): packed at 2048 from the 4K
-JPG zips in the git-ignored `local-media/oculus-src/`, 9.7 MB together, no file over
+All but the first two are for rooms seen from close by (D124): packed at 2048 from the 4K
+JPG files in the git-ignored `local-media/oculus-src/`, 22.5 MB together, no file over
 3.4 MB. Their `-n` files are JPEG at full colour resolution (`-n.jpg`), a quarter of
 the size of PNG.
 
