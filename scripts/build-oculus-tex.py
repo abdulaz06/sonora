@@ -1,10 +1,12 @@
-"""Oculus (1.3): packs the concrete materials (ambientCG, CC0) for the app (D121).
+"""Oculus (1.3): packs the concrete materials (ambientCG, CC0) for the app (D121, D124).
 
-    python -I scripts/build-oculus-tex.py [--size 1024]
+    python -I scripts/build-oculus-tex.py [name …]
 
-From local-media/monolith-src/<Material>/<Material>_2K-JPG_*.jpg (git-ignored) writes src/assets/oculus/<name>-a.jpg
-(albedo, sRGB, with its ambient occlusion baked in) and <name>-n.png (RGB, linear: R, G the OpenGL normal's x and y,
-B roughness). Credits in ASSETS.md.
+From the git-ignored local-media/ (<Material>_2K-JPG_*.jpg, or 4K) writes to src/assets/oculus/:
+  <name>-a.jpg   albedo, sRGB, with its ambient occlusion baked in
+  <name>-n.png   RGB, linear: R, G the OpenGL normal's x and y, B roughness (the 2048 ones as JPEG without colour
+                 subsampling: a quarter of the size, and at this size its marks are smaller than the pores)
+Credits in ASSETS.md.
 """
 import argparse
 import os
@@ -12,19 +14,26 @@ import os
 import numpy as np
 from PIL import Image
 
-MATS = {'concrete': 'Concrete028', 'stone': 'Concrete035'}
+Image.MAX_IMAGE_PIXELS = None
+# name: material, where it was unpacked, its files' size, size in the app.
+MATS = {
+    'concrete': ('Concrete028', 'monolith-src', '2K', 1024), 'stone': ('Concrete035', 'monolith-src', '2K', 1024),
+    'boards': ('Concrete044A', 'oculus-src', '4K', 2048), 'cast': ('Concrete042A', 'oculus-src', '4K', 2048), 'damp': ('Concrete033', 'oculus-src', '4K', 2048),
+}
 ap = argparse.ArgumentParser()
-ap.add_argument('--size', type=int, default=1024)
+ap.add_argument('names', nargs='*', help='only these')
 a = ap.parse_args()
 out = os.path.join('src', 'assets', 'oculus')
 os.makedirs(out, exist_ok=True)
-for name, m in MATS.items():
-    d = os.path.join('local-media', 'monolith-src', m)
+for name in a.names or MATS:
+    m, src, res, size = MATS[name]
+    d = os.path.join('local-media', src, m)
+
     def load(kind, mode='RGB'):
-        p = os.path.join(d, f'{m}_2K-JPG_{kind}.jpg')
+        p = os.path.join(d, f'{m}_{res}-JPG_{kind}.jpg')
         if not os.path.exists(p):
             return None
-        return Image.open(p).convert(mode).resize((a.size, a.size), Image.LANCZOS)
+        return Image.open(p).convert(mode).resize((size, size), Image.LANCZOS)
     col = np.asarray(load('Color')).astype(np.float32) / 255
     ao = load('AmbientOcclusion', 'L')
     if ao is not None:
@@ -32,6 +41,8 @@ for name, m in MATS.items():
     Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, f'{name}-a.jpg'), quality=88, optimize=True)
     nrm = np.asarray(load('NormalGL')).astype(np.uint8)
     rough = np.asarray(load('Roughness', 'L')).astype(np.uint8)
-    Image.fromarray(np.stack([nrm[..., 0], nrm[..., 1], rough], -1), 'RGB').save(os.path.join(out, f'{name}-n.png'), optimize=True)
-    for x in ('-a.jpg', '-n.png'):
+    n = Image.fromarray(np.stack([nrm[..., 0], nrm[..., 1], rough], -1), 'RGB')
+    end = '-n.png' if size <= 1024 else '-n.jpg'
+    n.save(os.path.join(out, name + end), **({'optimize': True} if size <= 1024 else {'quality': 90, 'subsampling': 0, 'optimize': True}))
+    for x in ('-a.jpg', end):
         print(name + x, f'{os.path.getsize(os.path.join(out, name + x)) / 1e6:.2f} MB')

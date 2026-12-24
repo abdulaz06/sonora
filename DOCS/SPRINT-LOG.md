@@ -74,6 +74,29 @@ Abdul: "all the visuals and looks are amazing in every room", but "it's only the
   - Old fault: with no water in view the mirror pass still ran, with an invalid clip box. It is skipped now.
 - [x] Tests: the melody, notes and voices; no slab position uncovers a gap (checked that it catches one)
 
+### Round 3: a camera that flies, and the look close up (2026-12-24)
+Abdul on round 2: "a very good concept", wants "synced camera movement ... using more of the world space", paced by the track with "cool moves on drops", and textures, lighting and water at the highest quality free assets allow. My own look at 1080p crops agreed: ripple light on walls is blotches, the water has no depth, sunlight edges are jagged, rain is identical needles, one 1024 scan nearly everywhere with razor-sharp corners, Baths 44-80% nearly black; 23 cameras at 0.1-0.5 m/s, one leaving the ground.
+
+His answers:
+- Camera: one continuous flight, no cuts. Drop: sweeping, with weight, leaning a little into turns. Speed follows the energy; a gentle glide on each beat (no shake, no zoom); new moves start on a phrase. Rooms change through a dark doorway.
+- New elements: mist inside the beams, bars of light and shadow, lines of light under the water. Not: water down the walls, a figure.
+- Materials: whatever looks best. Dark, but always readable. Scale from architecture only.
+- Limits: High about 10 ms at 1080p, Medium about 2.5 ms; up to about 40 MB of CC0 scans, listed for his OK first.
+- Order: the Oculus room to final quality, he judges it, then the other five.
+
+- [x] Materials listed and approved ("Yes, all three"): ambientCG Concrete 044 A (walls), 042 A (dome), 033 (pool, steps), 4K, CC0; 9.7 MB in the app at 2048 (`scripts/build-oculus-tex.py boards cast damp`)
+- [x] Camera flight in Oculus (`oculus-flight.ts`; `node scripts/oculus/fly.mjs` measures it; two niches are real passages)
+- [x] Water: depth, floor, true ripple light, wet edges, splashes
+- [x] Light edges, concrete, corners, dark areas (the end of a build was 91% near black; now 30 to 56%)
+- [x] Mist, light bars, light under the water; a film shutter on the camera's own movement
+- [x] Tuned on real songs, gates, review page (`scripts/oculus/review-r3.sh`, `review-r3.mjs`): **stopped for his verdict on the Oculus room**
+- [ ] After his yes: the other five rooms the same way, their scans listed for his OK first (at most about 40 MB in all)
+
+Results (Oculus room only; the others are unchanged, compared with 97ed7fd frame by frame, no further apart than that version is from itself):
+- Kicks seen 23 of 23, rise 11.5% over the whole picture; flicker 0.08 swings a second, largest one-frame step 0.052, nothing blown out; every palette passes.
+- One frame at 1080p: Low 1.7, Medium 2.4, High 4.1 ms; at 2560x1600: 2.1, 3.0, 6.5 ms. High is about 10% dearer than round 2, side by side.
+- Flight: never closer than 0.70 m to a wall; median 3.0 m/s, top 11.3; turns at most 44 degrees a second; the beam is in the picture 95% of the time; 60 and 144 fps at most 0.12 m apart.
+
 ### Gates
 (Round 1; round 2's are under it.)
 `scripts/gates-13o.sh` (three rooms at a time; `cost` alone). Logs in `verify/gates-1.3/oculus/`.

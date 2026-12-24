@@ -4,6 +4,7 @@
  *   node scripts/oculus/stills.mjs --rooms oculus,cross --shots all --song silver-bullet-nobody-else --times 20,41
  *     [--size 1280x720] [--quality high] [--palette 0] [--opts '{"palMix":0}'] [--out verify/oculus-build/stills]
  *     [--strip 6x0.1]  (instead of one frame at each time: n frames, so many seconds apart)  [--warm 6]
+ * --shots fly: no fixed camera, the room's own flight; auto: no fixed room either.
  * Writes <room>-<shot>-<time>.jpg and prints each picture's numbers: mean, share under 16/255, share over 250/255.
  */
 import { chromium } from 'playwright';
@@ -23,7 +24,7 @@ try {
   for (const room of rooms) for (const shot of want === 'all' ? SHOTS[room] : want === 'first' ? [SHOTS[room][0]] : want.split(',')) {
     const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     p.on('pageerror', (e) => console.log('  [error]', e.message.slice(0, 400))); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|ReadPixels|READ-usage/.test(m.text())) console.log(`  [${m.type()}]`, m.text().slice(0, 500)); });
-    await p.goto(`http://localhost:${PORT}/web.html?harness=1&oculusRoom=${room}&camShot=${shot}${extra ? `&${extra}` : ''}`);
+    await p.goto(`http://localhost:${PORT}/web.html?harness=1${shot === 'auto' ? '' : `&oculusRoom=${room}`}${['fly', 'auto'].includes(shot) ? '' : `&camShot=${shot}`}${extra ? `&${extra}` : ''}`);
     await p.waitForFunction(() => window.__sonora?.ready === true);
     await p.evaluate((c) => window.__sonora.configure(c), { style: 'oculus', variant: 'oculus', quality: opt('quality', 'high'), palette: Number(opt('palette', 0)), drift: false, options: JSON.parse(opt('opts', '{}')) });
     if (wav) await p.evaluate((u) => window.__sonora.loadTrackUrl(u), wav); else await p.evaluate((n) => window.__sonora.loadTrack(n), song);

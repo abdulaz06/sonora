@@ -4,7 +4,7 @@
 // <song>: a WAV under local-media/songs/_cache (name without .wav) or a test track name.
 // Writes verify/review-1.3a/<id>-clip.mp4 (960×540, 30 fps, the song's audio) and <id>-916.jpg (9:16 at stillAt).
 // Env: P13_QUERY (extra page query), P13_FILTER (filter=...), P13_OPTS (JSON style options), P13_SIZE (WxH, default
-// 960x540), P13_QUALITY (low / medium / high, default medium), P13_OUT (output folder).
+// 960x540), P13_QUALITY (low / medium / high, default medium), P13_OUT (output folder), P13_WARM (seconds played before the start, default 8).
 import { chromium } from 'playwright';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -32,7 +32,7 @@ async function page(b, W, H) {
   return p;
 }
 async function seek(p, t) {
-  const warm = Math.min(8, t);
+  const warm = Math.min(Number(process.env.P13_WARM || 8), t);
   await p.evaluate((s) => window.__sonora.analyseOnly(s), Math.max(0, t - warm));
   for (let k = 0; k < warm; k += 2) await p.evaluate(([s, d]) => window.__sonora.advance(s, d), [Math.min(2, warm - k), dt]);
 }

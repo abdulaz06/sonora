@@ -15,7 +15,7 @@
  *   shots     the cameras: from a → b and back, standing on the floor (or wading), level, verticals upright
  */
 export type V3 = [number, number, number];
-export const MAT = { concrete: 0, stone: 1, dark: 2, steps: 3, cut: 4 } as const;
+export const MAT = { concrete: 0, stone: 1, dark: 2, steps: 3, cut: 4, steel: 5 } as const;
 
 export interface Patch {
   /** The strip's two edges, column by column. */
@@ -122,6 +122,12 @@ class Geo {
     for (const z of [z0, z1]) this.p.push({ a: at(arc, z), b: at(top, z), mat, group: 0, edges: 4, curved: false, out: [0, 0, z === z0 ? -1 : 1] });
     this.p.push({ a: at(arc, z0), b: at(arc, z1), mat, group: 0, edges: 12, curved: true, n: nn });
   }
+  /** A round bar between two points. */
+  tube(p: V3, q: V3, rad: number, mat: number = MAT.steel, n = 10): void {
+    const d = nz([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), u = nz(cross3(d, Math.abs(d[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0])), w = cross3(d, u), a: V3[] = [], b: V3[] = [], nn: V3[] = [];
+    for (let i = 0; i <= n; i++) { const t = (Math.PI * 2 * i) / n, o = [0, 1, 2].map((k) => u[k] * Math.cos(t) + w[k] * Math.sin(t)) as V3; nn.push(o); a.push([0, 1, 2].map((k) => p[k] + o[k] * rad) as V3); b.push([0, 1, 2].map((k) => q[k] + o[k] * rad) as V3); }
+    this.p.push({ a, b, mat, group: 0, edges: 0, curved: true, n: nn });
+  }
   /** Steps rising along -z from z0: n steps of height h and depth d, solid underneath, x0..x1. */
   stair(x0: number, x1: number, y0: number, z0: number, n: number, h: number, d: number, mat: number = MAT.steps): void {
     for (let i = 0; i < n; i++) this.box(x0, y0 + (i ? i * h - 0.05 : -0.3), z0 - (i + 1) * d, x1, y0 + (i + 1) * h, z0 - i * d, mat);
@@ -134,6 +140,8 @@ class Geo {
 }
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
+/** The niches of the drum with a passage at their back: the way in, and the way out opposite. */
+export const DRUM_DOORS = { in: 4, out: 12 } as const;
 /** Oculus: a great drum under a stepped dome with one round opening; the sun's disc on the far wall and the water. */
 function oculus(): Room {
   const g = new Geo();
@@ -147,18 +155,31 @@ function oculus(): Room {
     g.turn([[R, 0], [R, H]], a + nicheHalf, a + seg - nicheHalf, 6, MAT.concrete, { edges: 3 });
     const ns = 6;
     g.turn([[R, nh], [R, H]], a - nicheHalf, a + nicheHalf, ns, MAT.concrete, { edges: 4 });
-    g.turn([[back, 0.4], [back, nh], [R, nh]], a - nicheHalf, a + nicheHalf, ns, MAT.concrete, { edges: 0 });
+    if (i === DRUM_DOORS.in || i === DRUM_DOORS.out) {
+      const da = Math.asin(0.8 / back); for (const s of [-1, 1]) g.turn([[back, 0.4], [back, nh], [R, nh]], a + Math.min(s * da, s * nicheHalf), a + Math.max(s * da, s * nicheHalf), 3, MAT.concrete, { edges: 0 });
+      g.turn([[back, 0.42 + 2.55], [back, nh], [R, nh]], a - da, a + da, 2, MAT.concrete, { edges: 0 });
+    } else g.turn([[back, 0.4], [back, nh], [R, nh]], a - nicheHalf, a + nicheHalf, ns, MAT.concrete, { edges: 0 });
     g.turn([[R, 0.4], [back, 0.4]], a - nicheHalf, a + nicheHalf, ns, MAT.concrete, { edges: 0 });
     for (const s of [-1, 1]) {
       const c = Math.cos(a + s * nicheHalf), n = Math.sin(a + s * nicheHalf);
       g.quad([R * c, 0, R * n], [back * c, 0, back * n], [back * c, nh, back * n], [R * c, nh, R * n], MAT.concrete, { edges: 1 });
     }
     // A door at the back of some niches: a person's height in a wall five storeys tall.
-    if ([10, 12, 14].includes(i)) {
+    if ([10, 14].includes(i)) {
       const o = back - 0.03, dw = 0.62, dh = 2.35, c = Math.cos(a), n = Math.sin(a);
       const P = (t: number, y: number): V3 => [o * c - t * n, y, o * n + t * c];
       g.quad(P(-dw, 0.4), P(dw, 0.4), P(dw, 0.4 + dh), P(-dw, 0.4 + dh), MAT.dark);
     }
+  }
+  // Two of those doors are real: a passage in, and one out opposite, dark at the far end. Down the steps before each, a pair of handrails into the water.
+  const pw = 0.8, ph = 0.42 + 2.55, far = R + 7.6, da = Math.asin(pw / back);
+  for (const i of [DRUM_DOORS.in, DRUM_DOORS.out]) {
+    const a = i * seg, c = Math.cos(a), n = Math.sin(a), P = (t: number, y: number, r: number): V3 => [r * c - t * n, y, r * n + t * c], b0 = back * Math.cos(da);
+    for (const t of [-pw, pw]) g.quad(P(t, 0.4, b0), P(t, 0.4, far), P(t, ph, far), P(t, ph, b0), MAT.concrete, { edges: 1 });
+    g.quad(P(-pw, ph, b0), P(-pw, ph, far), P(pw, ph, far), P(pw, ph, b0), MAT.concrete, { edges: 1 });
+    g.quad(P(-pw, 0.42, b0 - 0.2), P(-pw, 0.42, far), P(pw, 0.42, far), P(pw, 0.42, b0 - 0.2), MAT.steps);
+    g.quad(P(-pw, 0.4, far), P(pw, 0.4, far), P(pw, ph, far), P(-pw, ph, far), MAT.dark);
+    for (const t of [-1.25, 1.25]) { g.tube(P(t, 0.4, 21.55), P(t, 1.34, 21.55), 0.024); g.tube(P(t, 1.33, 21.62), P(t, 0.86, 19.02), 0.024); g.tube(P(t, 0.88, 19.08), P(t, -1.5, 19.08), 0.024); }
   }
   g.slit(cut);
   // The dome steps in, ring by ring, to the opening.

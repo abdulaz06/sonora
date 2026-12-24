@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { createRng } from '../../engine/math';
+import { Flight, FLIGHTS, type FlightMusic, type V3 } from './oculus-flight';
+import { castRay, ROOMS, triangles } from './oculus-rooms';
+
+const FOOT: V3 = [-9, 0, -8], BPM = 124;
+const quiet = { level: 0.2, calm: 1, build: false, wound: 0 }, groove = { level: 0.6, calm: 0, build: false, wound: 0 };
+type Part = { level: number; calm: number; build: boolean; wound: number };
+const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Fly `secs` seconds at `fps`; `f` sees every frame. */
+function fly(p: Flight, secs: number, fps: number, m: Part, t0 = 0, f: (c: ReturnType<Flight['update']>, t: number) => void = () => {}, drop = false): number {
+  const n = Math.round(secs * fps);
+  for (let i = 0; i < n; i++) { const t = t0 + i / fps, x: FlightMusic = { dt: 1 / fps, ...m, wound: m.build ? i / n : 0, drop: drop && i === 0, phase: (t * BPM / 60) % 1, sure: 0.8, foot: FOOT, tall: false }; f(p.update(x), t); }
+  return t0 + secs;
+}
+
+describe.each(Object.keys(FLIGHTS))('Oculus: the flight through %s', (id) => {
+  const room = FLIGHTS[id]!, make = (seed: number): Flight => new Flight(room, createRng(seed), FOOT);
+  it('never cuts, never jerks, and keeps off the walls and the water', () => {
+    const T = triangles(ROOMS[id as keyof typeof ROOMS](), 0.1).tris, dirs: V3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7], [0, -1, 0]];
+    for (const seed of [1, 2, 3]) {
+      const p = make(seed); let last: V3 | null = null, look: V3 | null = null, n = 0;
+      const see = (c: { eye: V3; target: V3; roll: number }): void => {
+        const l = c.target.map((x, i) => (x - c.eye[i]) / 12) as V3;
+        if (last && look) { expect(dist(c.eye, last)).toBeLessThan(15 / 60); expect(dist(l, look)).toBeLessThan(0.025); } last = c.eye; look = l; expect(Math.abs(c.roll)).toBeLessThan(0.15);
+        if (n++ % 40 === 0) { expect(c.eye[1]).toBeGreaterThan(0.45); for (const d of dirs) expect(castRay(T, c.eye, d, 60, false)).toBeGreaterThan(0.45); }
+      };
+      let t = fly(p, 14, 60, quiet, 0, see); t = fly(p, 26, 60, groove, t, see); t = fly(p, 7, 60, { ...groove, build: true }, t, see); fly(p, 24, 60, { ...groove, level: 0.9 }, t, see, true);
+    }
+  });
+  it('takes the same way at any refresh rate', () => {
+    const at = (fps: number): V3 => { const p = make(7); fly(p, 24, fps, groove, fly(p, 12, fps, quiet)); return p.pos; };
+    expect(dist(at(60), at(144))).toBeLessThan(0.3);
+  });
+  it('hangs back through a build, and a drop sends it off, up through the room', () => {
+    const p = make(4); let t = fly(p, 20, 60, groove); const cruise = p.speed.x; t = fly(p, 8, 60, { ...groove, build: true }, t);
+    expect(p.speed.x).toBeLessThan(0.35 * cruise); const y = p.pos[1]; let top = 0, high = y;
+    fly(p, 9, 60, { ...groove, level: 0.9 }, t, (c) => { top = Math.max(top, p.speed.x); high = Math.max(high, c.eye[1]); }, true);
+    expect(top).toBeGreaterThan(2 * cruise); expect(high - y).toBeGreaterThan(6);
+  });
+  it('swells with the beat, softly', () => {
+    const p = make(2); let t = fly(p, 18, 60, groove), last = p.pos; const v: number[] = []; fly(p, 4, 60, groove, t, (c) => { v.push(dist(c.eye, last) * 60); last = c.eye; });
+    const s = v.slice(2), m = s.reduce((a, b) => a + b, 0) / s.length; expect((Math.max(...s) - Math.min(...s)) / m).toBeGreaterThan(0.15); expect((Math.max(...s) - Math.min(...s)) / m).toBeLessThan(0.9);
+  });
+  it('leaves by the door', () => {
+    for (const seed of [1, 5, 9]) { const p = make(seed); const t = fly(p, 20 + seed * 3, 60, groove); expect(p.out).toBe(false); p.leave(FOOT); fly(p, 16, 60, groove, t, () => { if (p.out) p.speed.v = 0; }); expect(p.out).toBe(true); }
+  });
+});

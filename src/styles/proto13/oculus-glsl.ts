@@ -18,7 +18,7 @@ export const RUN = 64;
 export const MAXP = 6;
 export const GROUPS = 6;
 
-const COMMON = `#version 300 es
+export const COMMON = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
 uniform sampler2DShadow u_sm, u_csm;
 uniform mat4 u_sunVP, u_cutVP;

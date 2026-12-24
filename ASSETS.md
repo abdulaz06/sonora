@@ -198,6 +198,14 @@ the git-ignored `local-media/monolith-src/`.
 |---|---|---|
 | `concrete-*` | Concrete 028 (https://ambientcg.com/view?id=Concrete028) | CC0 1.0 |
 | `stone-*` | Concrete 035 (https://ambientcg.com/view?id=Concrete035) | CC0 1.0 |
+| `boards-*` | Concrete 044 A (https://ambientcg.com/view?id=Concrete044A) | CC0 1.0 |
+| `cast-*` | Concrete 042 A (https://ambientcg.com/view?id=Concrete042A) | CC0 1.0 |
+| `damp-*` | Concrete 033 (https://ambientcg.com/view?id=Concrete033) | CC0 1.0 |
+
+The last three are for rooms seen from close by (D124): packed at 2048 from the 4K
+JPG zips in the git-ignored `local-media/oculus-src/`, 9.7 MB together, no file over
+3.4 MB. Their `-n` files are JPEG at full colour resolution (`-n.jpg`), a quarter of
+the size of PNG.
 
 `<room>-a.webp`, `<room>-b.webp` and `charts.json` are Sonora's own: the bounce
 light of each of the six rooms, path traced from `src/styles/proto13/oculus-rooms.ts`
