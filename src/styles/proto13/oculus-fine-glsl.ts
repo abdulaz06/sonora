@@ -273,7 +273,8 @@ float cutBeam(vec3 ro, vec3 rd, float t1, float j) {
   float sn = dot(u_cut, u_cutN); vec3 o = ro - u_cutC; float t0 = dot(o, u_cutN) / sn, td = dot(rd, u_cutN) / sn; o -= u_cut * t0; vec3 d = rd - u_cut * td;
   float s0, s1; if (!slab(vec2(dot(o, u_cutU), dot(o, u_cutV)), vec2(dot(d, u_cutU), dot(d, u_cutV)), s0, s1)) return 0.0;
   s0 = max(s0, 0.0); s1 = min(s1, t1); if (s1 <= s0) return 0.0;
-  float v = 0.0; for (int i = u_zero; i < CUTS; i++) v += cut1(ro + rd * mix(s0, s1, (float(i) + j) / float(CUTS)));
+  // (Mist here too, and none of it close by: inside this thin sheet of light it would hang over the whole picture as a flat veil.)
+  float v = 0.0; for (int i = u_zero; i < CUTS; i++) { float s = mix(s0, s1, (float(i) + j) / float(CUTS)); vec3 p = ro + rd * s; float c = cut1(p); if (c > 0.0) { float m = smoothstep(0.36, 0.72, textureLod(u_fog, p / 17.0 + vec3(0.013, -0.021, 0.009) * u_time, 0.0).r); v += c * (0.12 + 1.5 * m * m) * smoothstep(2.0, 20.0, distance(p, u_eye)); } }
   return v / float(CUTS) * (s1 - s0) * phase(dot(rd, u_cut));
 }
 void main() {

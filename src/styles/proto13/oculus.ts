@@ -369,7 +369,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     };
     const cap = 3.4 / ev;
     const mesh: Record<string, UniformValue> = {
-      ...common, u_vp: vp, u_move: m, u_caus: r.caustics, u_bnc: fine ? frac * mix(1, gap, 0.7) : frac, u_skyF: fine ? frac * mix(1, gap, 0.6) : frac, u_glow: L.glow, u_px: (2 * ty) / f.h, u_lsA: g.ch.top.slice(0, 3), u_lsB: g.ch.top.slice(3, 6), u_land: land, u_strokeM: L.strokeM, u_climb: L.climb, u_lamps: r.id === 'oculus' ? 1 : 0, u_lampCol: lampC, u_flow: L.flow,
+      ...common, u_vp: vp, u_move: m, u_caus: r.caustics, u_bnc: fine ? Math.max(0.17, frac * mix(1, gap, 0.7)) : frac, u_skyF: fine ? Math.max(0.17, frac * mix(1, gap, 0.6)) : frac, u_glow: L.glow, u_px: (2 * ty) / f.h, u_lsA: g.ch.top.slice(0, 3), u_lsB: g.ch.top.slice(3, 6), u_land: land, u_strokeM: L.strokeM, u_climb: L.climb, u_lamps: r.id === 'oculus' ? 1 : 0, u_lampCol: lampC, u_flow: L.flow,
       u_wk: wk, u_pool: pool, u_mean: mean, ...(fine ? { u_a0: fineT.a0, u_n0: fineT.n0, u_a1: fineT.a1, u_n1: fineT.n1, u_a2: fineT.a2, u_n2: fineT.n2, u_net: caus!.t } : { u_a0: mats.a0, u_n0: mats.n0, u_a1: mats.a1, u_n1: mats.n1, u_net: net }), u_lA: g.lA, u_lB: g.lB,
     };
     const view = { u_tan: tan, u_right: b.right, u_up: b.up, u_fwd: b.fwd, u_shift: shift };
@@ -416,7 +416,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.sh.fb); gl.viewport(0, 0, f.sh.w, f.sh.h); gl.useProgram(pq.shaft.prog);
     setUniforms(gl, pq.shaft, { ...common, ...view, u_depth: f.dep, u_rdepth: f.rdep, u_res: [f.sh.w, f.sh.h], u_nf: [NEAR, FARZ], ...beams, u_cover: cov ? [cov[0], 0, cov[2], cov[1]] : [0, 0, 0, 1], ...(fine ? { u_fog: fog!, u_time: L.time, u_push: L.push, u_part: L.part } : {}) }); tri();
     // Glow: only what is brighter than white.
-    const shaft = { u_sh: f.sh.tex[0], u_shA: mul(sunC, r.haze), u_shC: mul(cutC, r.haze * 0.7) }, G = f.glow;
+    const shaft = { u_sh: f.sh.tex[0], u_shA: mul(sunC, r.haze), u_shC: mul(cutC, r.haze * 0.7 * (fine ? 2 ** (-1.4 * L.eye) : 1)) }, G = f.glow;
     gl.bindFramebuffer(gl.FRAMEBUFFER, G[0].fb); gl.viewport(0, 0, G[0].w, G[0].h); gl.useProgram(P.bright.prog);
     setUniforms(gl, P.bright, { ...shaft, u_col: f.col, u_res: [G[0].w, G[0].h], u_ev: ev, u_thr: 1.1 }); tri();
     gl.useProgram(P.down.prog);

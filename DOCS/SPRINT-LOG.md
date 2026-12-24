@@ -87,14 +87,14 @@ His answers:
 - [x] Materials listed and approved ("Yes, all three"): ambientCG Concrete 044 A (walls), 042 A (dome), 033 (pool, steps), 4K, CC0; 9.7 MB in the app at 2048 (`scripts/build-oculus-tex.py boards cast damp`)
 - [x] Camera flight in Oculus (`oculus-flight.ts`; `node scripts/oculus/fly.mjs` measures it; two niches are real passages)
 - [x] Water: depth, floor, true ripple light, wet edges, splashes
-- [x] Light edges, concrete, corners, dark areas (the end of a build was 91% near black; now 30 to 56%)
+- [x] Light edges, concrete, corners, dark areas (the end of a build was 91% near black; now 30 to 72%, with the walls readable)
 - [x] Mist, light bars, light under the water; a film shutter on the camera's own movement
 - [x] Tuned on real songs, gates, review page (`scripts/oculus/review-r3.sh`, `review-r3.mjs`): **stopped for his verdict on the Oculus room**
 - [ ] After his yes: the other five rooms the same way, their scans listed for his OK first (at most about 40 MB in all)
 
 Results (Oculus room only; the others are unchanged, compared with 97ed7fd frame by frame, no further apart than that version is from itself):
 - Kicks seen 23 of 23, rise 11.5% over the whole picture; flicker 0.08 swings a second, largest one-frame step 0.052, nothing blown out; every palette passes.
-- One frame at 1080p: Low 1.7, Medium 2.4, High 4.1 ms; at 2560x1600: 2.1, 3.0, 6.5 ms. High is about 10% dearer than round 2, side by side.
+- One frame at 1080p: Low 1.6, Medium 2.2, High 3.9 ms; at 2560x1600: 2.2, 2.8, 6.3 ms. High is about 10% dearer than round 2, side by side.
 - Flight: never closer than 0.70 m to a wall; median 3.0 m/s, top 11.3; turns at most 44 degrees a second; the beam is in the picture 95% of the time; 60 and 144 fps at most 0.12 m apart.
 
 ### Gates
