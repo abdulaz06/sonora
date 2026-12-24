@@ -112,7 +112,7 @@ His answers:
 - Added by Abdul while the work was under way (with a picture of the slit): the rays are nice, but **the sources should look better**: what is past the hole on top, and what is behind the slit.
 
 - [x] Lines and beat swell out (speed follows the loudness over about 2.4 s; a test holds that no beat shows in it)
-- [x] Bottomless pool
+- [x] Bottomless pool (seen in the finished clip: where the great beam met the water it still made a glaring patch of blue and white threads; now a dim shaft that sinks and is gone)
 - [x] Both light sources: a sky with moving cloud, blades and ring past the opening; a concrete well with slabs and a tube of light behind the slit
 - [x] Light show, beams, strobe switch with its warning (settings and controller share it; tried in the app's settings in a browser: Escape and "Keep it off" leave it off, a yes is saved; the controller window needs the desktop app and was not tried)
 - [x] Tuned on real songs, gates, review page (`scripts/oculus/review-r4.sh`, `review-r4.mjs`): **stopped for his verdict on the Oculus room**
@@ -120,10 +120,11 @@ His answers:
 - [ ] **Open question for Abdul:** the default show passes our whole-picture limit but not WCAG's limit by area (D125). Before release it needs a photosensitivity notice the first time Oculus opens (my pick), or a calmer default with the full show behind the switch. The README and the engineering page speak of WCAG 2.3.1; they must not cover Oculus as they stand.
 
 Results (Oculus room only; the other five rooms, Cosmos, Meadow, Ink, Silk and Warp compared with e4dfaf8 frame by frame: no further apart than that version is from itself):
-- Kicks seen 23 of 23, rise 19.9% over the whole picture, lag 70 ms; flicker 0.50 swings a second, largest one-frame step 0.086, nothing blown out; every palette passes; 120 and 165 fps pass against 60.
-- One frame at 1080p: Low 1.8, Medium 2.6, High 4.1 ms; at 2560x1600: Medium 3.3, High 7.2 ms. Medium is just over the "about 2.5" he gave. In turn with round 3 on the same day: Medium 2.41 → 2.61, High 4.18 → 4.46 (the card read about 10% slower than on the day before).
-- Flashes as WCAG 2.3.1 counts them, wildest five seconds of three songs: whole picture at most 1.0 a second; by area 12 to 31% of the picture over 3 a second. See the open question.
-- Found by the refresh rate gate: one sequence of random numbers for everything dealt another show at another frame rate, and the show's beat clock never lined up with the song's. Both fixed, both tested; the kick's lag went from 81 to 70 ms.
+- Kicks seen 23 of 23, rise 21.4% over the whole picture, lag 71 ms; flicker 0.42 swings a second, largest one-frame step 0.081, nothing blown out; every palette passes; 120 and 165 fps pass against 60 over 12 s (over the old 6 s, 165 failed on the number of brightness swings; the window was too short to count them, D125).
+- One frame at 1080p: Low 1.9, Medium 2.6, High 4.5 ms; at 2560x1600: Low 2.3, Medium 3.2, High 7.2 ms. Medium is just over the "about 2.5" he gave. In turn with round 3 on the same day: Medium 2.41 → 2.61, High 4.18 → 4.46 (the card read about 10% slower than on the day before).
+- Flashes as WCAG 2.3.1 counts them, wildest five seconds of three songs: whole picture at most 1.0 a second; by area 13 to 26% of the picture over 3 a second. See the open question.
+- Found by the refresh rate gate: one sequence of random numbers for everything dealt another show at another frame rate, and the show's beat clock never lined up with the song's. Both fixed, both tested; the kick's lag went from 81 to 70 ms. It also showed that the picture could get darker on a kick after a drop: patterns now play hardest on the beat.
+- Found by looking at the finished clip at full size: the glaring patch on the water, and a flat white disc of sun on the walk at the drop (highlights are eased in now, not cut off).
 - 138 unit tests, 1 to do (the flash guard's gap, D125), parity, site check, camera clearance, smoke.
 
 ### Gates

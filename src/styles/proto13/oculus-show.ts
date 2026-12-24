@@ -18,6 +18,10 @@ import { createRng } from '../../engine/math';
 export const LAMPS = 16, BAYS = 8, GAPS = 8;
 /** The whole room never strobes faster than this (Hz), even when asked to. */
 const STROBE_MAX = 10;
+/** How much of a glow every lamp gives on a kick, whatever the pattern has it doing: a kick must never land in a gap. */
+const KICK = 0.18;
+/** How hard a pattern plays on the beat, and between beats (in a groove, and when it is wild): the way a drummer would. */
+const ON = 1.2, OFF = 0.75, OFF_WILD = 0.55;
 
 export interface ShowMusic {
   dt: number;
@@ -49,7 +53,7 @@ export class Show {
   private pos = 0; private bps = 2; private last = -1; private time = 0; private pat: Pattern | null = null; private stepAt = 0; private until = 0; private recent: string[] = [];
   private roll = 0; private rollN = 0; private wasBuild = false; private sinceDrop = 99; private front = 0; private snared = 0; private aimTo = [0.34, 0.34, 0, 0]; private aimV = [0, 0, 0, 0]; private sway = 0; private strokeWay = 0; private chop: { kind: number; div: number; at: number } | null = null; private chopStep = -1; private slitJoins = false; private bassAt = 0; private accent = 0;
 
-  private rand: () => number = () => 0.5; private drops = 0;
+  private stress = 1; private rand: () => number = () => 0.5; private drops = 0;
   /** Where it is, in beats since the last drop (or since it began). */
   get beats(): number { return this.pos; }
 
@@ -64,7 +68,7 @@ export class Show {
 
   /** Light one lamp: how strongly, how long it stays, how it goes, and how fast it flickers while it does (Hz). */
   private fire(i: number, k: number, tail: number, hold = 0, rate = 0, hue = 0): void {
-    const l = this.L[mod(Math.round(i), LAMPS)]; if (k < l.x * 0.8) return;
+    const l = this.L[mod(Math.round(i), LAMPS)]; k *= this.stress; if (k < l.x * 0.8) return;
     l.x = k; l.tail = tail; l.hold = hold; l.rate = rate; l.duty = 0.5; l.at = this.rand(); l.hue = Math.max(l.hue, hue);
   }
   private bay(i: number, k: number, tail: number, after = 0, hold = 0): void {
@@ -159,7 +163,7 @@ export class Show {
       const up = w * 8.4; for (let i = 0; i < BAYS; i++) if (i < up - 1) { const l = this.B[i]; l.x = Math.max(l.x, m.still ? 0 : 0.30 + 0.25 * w); l.tail = 0.12; } else if (i < up && !m.still) { this.B[i].x = Math.max(this.B[i].x, mod(this.time * 13, 1) < 0.5 ? 0.9 * w : 0.1); this.B[i].tail = 0.04; }
     } else if (!quiet) {
       if (!this.pat || bar !== this.until) { if (!(m.drop || (this.sinceDrop < 0.5 && !this.pat))) this.next(hot, wild); this.until = bar; }
-      const p = this.pat; if (p) { const s = Math.floor(this.pos * p.div); for (let k = Math.max(this.stepAt + 1, s - 3); k <= s; k++) { this.deal(4, k); p.step(k); if (this.slitJoins && mod(k, Math.max(1, p.div / 2)) === 0) { const q = Math.floor(k / Math.max(1, p.div / 2)); if (wild) { for (let i = q & 1; i < BAYS; i += 2) this.bay(i, 0.8, 0.05, 0, this.beat(0.2)); } else this.bay(mod(q * 3, 8), 0.5, 0.12); } } this.stepAt = Math.max(this.stepAt, s); }
+      const p = this.pat; if (p) { const s = Math.floor(this.pos * p.div); for (let k = Math.max(this.stepAt + 1, s - 3); k <= s; k++) { this.deal(4, k); this.stress = mod(k, p.div) === 0 ? ON : wild ? OFF_WILD : OFF; p.step(k); this.stress = 1; if (this.slitJoins && mod(k, Math.max(1, p.div / 2)) === 0) { const q = Math.floor(k / Math.max(1, p.div / 2)); if (wild) { for (let i = q & 1; i < BAYS; i += 2) this.bay(i, 0.8, 0.05, 0, this.beat(0.2)); } else this.bay(mod(q * 3, 8), 0.5, 0.12); } } this.stepAt = Math.max(this.stepAt, s); }
     } else { this.pat = null; this.name = 'quiet'; this.aimTo = [0.36 + 0.10 * Math.sin(this.time * 0.13), 0.36 + 0.10 * Math.sin(this.time * 0.11 + 2), 0.18 * Math.sin(this.time * 0.09), 0.18 * Math.sin(this.time * 0.09)]; this.sway = 0; this.chop = null; if (m.note) { this.deal(5, Math.round(this.pos * 2)); this.fire(this.near(1), 0.35 + 0.5 * m.note, 1.1); } }
     this.wasBuild = m.build;
 
@@ -177,7 +181,7 @@ export class Show {
     let div = 4; while (div * this.bps > STROBE_MAX) div /= 2; const lit = mod(this.pos * div, 1) < 0.45; this.room = this.strobing ? (lit ? 1.7 : 0.05) : 1;
 
     // What burns.
-    const fa = 1 - Math.exp(-dt / 0.006), bed = m.still ? 0 : (0.05 + (wild ? 0.09 : 0.15) * this.bassAt * (1 - m.calm)) * (m.build ? 1 - 0.8 * sat(m.wound) : 1); this.snared *= Math.exp(-dt / 0.2);
+    const fa = 1 - Math.exp(-dt / 0.006), bed = m.still ? 0 : (0.05 + ((wild ? 0.09 : 0.15) * this.bassAt + KICK * this.accent) * (1 - m.calm)) * (m.build ? 1 - 0.8 * sat(m.wound) : 1); this.snared *= Math.exp(-dt / 0.2);
     for (let i = 0; i < LAMPS; i++) {
       const l = this.L[i]; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { const [k, t, h, u] = l.next; l.x = Math.max(l.x, k); l.tail = t; l.hold = h; l.rate = 0; l.hue = Math.max(l.hue, u); l.next = null; } }
       if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); if (l.x < 0.01) { l.x = 0; l.rate = 0; }

@@ -8,7 +8,7 @@
  *           slit is a well three metres deep, looked into: slabs across it, a tube of light at its far end
  *   CAUS    the ripples' light as light: a sheet of it, bent by the waves and folded on to the floor or the wall, brightest
  *           where it folds
- *   WATER   a surface with nothing under it but depth: the beam goes on down, its bars and the ripples' threads in it,
+ *   WATER   a surface with nothing under it but depth: the beam goes on down, dim and soft, the blades' bars in it,
  *           until the water has taken it; rings where rain falls
  *   SHAFT   the beam as sheets between the blades (exact along the ray), with vapour curling in it and nowhere else
  *   SKY     what is past the opening: cloud on the move, the sun burning through it, the blades with their ring and axle, and
@@ -212,14 +212,16 @@ void main() {
       }
     }
   }
-  frag = vec4(clamp(L, 0.0, u_cap), 1.0);
+  // As bright as it may get: eased in, not cut off, so stone in the full sun of a drop is still stone.
+  L = max(L, 0.0); float top = max(L.r, max(L.g, L.b)) / u_cap; if (top > 0.6) L *= min(0.6 + 0.4 * log(1.0 + (top - 0.6) / 0.4) / 2.97, 1.0) / top;
+  frag = vec4(L, 1.0);
 }`;
 
 export const WATER_FINE_F = COMMON + OPEN + `
 centroid in vec3 v_p; uniform sampler2D u_ref, u_rdep, u_rip, u_net, u_a2, u_n2; uniform vec2 u_res, u_nf; uniform mat4 u_vp; uniform float u_bottom, u_time, u_swell, u_cutOn, u_blur, u_px, u_rings, u_skyF, u_bnc; uniform vec3 u_fwd, u_mean3;
 out vec4 frag;
 const float RIM = ${f1(POOL.r - 0.02)};
-const vec3 DIM = vec3(0.225, 0.150, 0.128);
+const vec3 DIM = vec3(0.225, 0.150, 0.128); const vec3 DEEP = vec3(0.30, 0.25, 0.235);
 vec4 wat(vec2 p) {
   vec2 z = vec2(textureSize(u_wat, 0)), uv = (p - u_wbox.xy) * u_wbox.zw, x = uv * z - 0.5, f = fract(x), i = floor(x), dx = dFdx(uv) * 0.7, dy = dFdy(uv) * 0.7, f2 = f * f, f3 = f2 * f;
   vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, ca = (i - 0.5 + w1 / a) / z, cb = (i + 1.5 + w3 / b) / z;
@@ -256,12 +258,12 @@ void main() {
   if (t < 26.0) {
     vec3 f = v_p + R * t, at = f - Ls * (f.y / Ls.y); vec2 fu = vec2(atan(f.z, f.x) * 19.6, f.y) / 3.2; vec3 al = texture(u_a2, fu).rgb; float ny = 0.6 * (texture(u_n2, fu).g - 0.5);
     vec3 alb = mix(vec3(luma(al)), al, 0.5) / u_mean3.z * u_bottom * 1.5, nf = normalize(vec3(-f.x / RIM, ny, -f.z / RIM)), l = (u_skyCol * u_skyF * 0.055 + u_sunCol * u_bnc * 0.0016) * 0.7;
-    at.y = 0.0; float lit = length(at.xz) < RIM ? sunAt(at, 0.02) : 0.0;
-    if (lit > 0.002) { float net = texture(u_net, (at.xz + g.xy * 1.2) / 3.7).r; l += u_sunCol * lit * rn * (0.10 + 0.80 * net) * max(dot(nf, -Ls), 0.0) * 0.23 * exp(-DIM * (f.y / Ls.y)); }
+    at.y = 0.0; float lit = length(at.xz) < RIM ? sunAt(at, 0.06 - 0.05 * f.y) : 0.0;
+    if (lit > 0.002) l += u_sunCol * lit * rn * max(dot(nf, -Ls), 0.0) * 0.030 * exp(-DEEP * (f.y / Ls.y)); // (No ripple light down here: it would say swimming pool.)
     if (u_cutOn > 0.5) l += cutF(v_p + vec3(0.0, 0.04, 0.0)) * u_cutCol * 0.03;
     un += alb * l * exp(-DIM * t);
   }
-  // The beam in the water: every step of the way down looks up its own place on the surface, so the blades' bars and the ripples' threads run down it.
+  // The beam in the water: a dim shaft going down, softer and fainter the deeper, with the blades' bars in it and slow clouds. No threads, no glare: it is the dark that says how deep it is.
   {
     vec2 o = p + u_sun.xz * (u_op.z / u_sun.y), dd = R.xz - Ls.xz * (R.y / Ls.y); float s0, s1;
     vec2 qa = o / u_op.x, qb = dd / u_op.x; float QA = dot(qb, qb), QB = dot(qa, qb), QC = dot(qa, qa) - 1.0, QD = QB * QB - QA * QC;
@@ -273,9 +275,9 @@ void main() {
         float j = ign(gl_FragCoord.xy), ds = (s1 - s0) / float(DEPTHS); vec3 v = vec3(0.0);
         for (int i = u_zero; i < DEPTHS; i++) {
           float s = s0 + ds * (float(i) + j), y = R.y * s; vec2 e = p + dd * s; if (dot(e, e) > RIM * RIM) continue;
-          float th = texture(u_net, e / 5.1 + vec2(0.0, 0.013) * u_time, 1.2).r; v += sunAt(vec3(e.x, 0.0, e.y), 0.03 - 0.012 * y) * (0.22 + 1.25 * th * th) * exp(-DIM * (s + y / Ls.y));
+          float th = texture(u_net, e / 19.0 + vec2(0.0, 0.006) * u_time, 5.0).r; v += sunAt(vec3(e.x, 0.0, e.y), 0.10 - 0.05 * y) * (0.55 + 0.9 * th) * exp(-DEEP * (s + y / Ls.y));
         }
-        un += u_sunCol * rn * v * ds * 0.0125 * (0.55 + 0.9 * p5(0.5 + 0.5 * dot(R, Ls)));
+        un += u_sunCol * rn * v * ds * 0.0013 * (0.55 + 0.9 * p5(0.5 + 0.5 * dot(R, Ls)));
       }
     }
   }

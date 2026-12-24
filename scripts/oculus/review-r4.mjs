@@ -13,7 +13,7 @@ const vid = (f, poster, note) => `<div>${has(f) ? `<video src="${f}" controls lo
 const rows = (r) => `<table class="t">${r.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
 
 const ASKED = [
-  ['Lights in the water', 'Gone.'],
+  ['Lights in the water', 'Gone. So is the bright patch where the big beam met the water: it now sinks in as a dim shaft.'],
   ['Pool too shallow', 'There is no floor any more. The light goes down into black water and fades out.'],
   ['Camera bumped by the beat', 'Gone. Speed follows how loud the song is, over several seconds. It still sweeps on a drop. Everything else about the flight is as you liked it.'],
   ['Same order every time', 'Seventeen patterns, drawn by lot: where they start, which way, how fast, how many lights. None of the last three can come straight back.'],
@@ -37,7 +37,7 @@ const STROBE = [
 const OWN = [
   ['Lamps in the floor', 'Beams have to come from somewhere, so there is a steel ring with thick glass in the walk before each niche.'],
   ['Spots on the dome', 'Each beam ends where it hits the concrete.'],
-  ['Not safe for everyone, even with the strobe off', 'The strict safety rule also counts how much of the screen blinks. After a drop, up to a third of it does, and two thirds of the busiest part, faster than three times a second. The rule allows a quarter. I suggest a short warning the first time someone opens Oculus.'],
+  ['Not safe for everyone, even with the strobe off', 'The strict safety rule also counts how much of the screen blinks. After a drop, about a quarter of it does, and up to two thirds of the busiest part, faster than three times a second. The rule allows a quarter of any part you look at. I suggest a short warning the first time someone opens Oculus.'],
   ['A gap in an older safety net', 'A second guard watches the whole picture in every style. It counts a very fast strobe as one flash. Nothing here relies on it, but it should be fixed on its own.'],
 ];
 
