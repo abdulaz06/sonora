@@ -3,6 +3,7 @@
 // biggest mean-luminance steps with their track times, plus a frame either
 // side of the largest one (verify/steps-<style>-<look>-<t>-{a,b}.png).
 //   node scripts/luma-steps.mjs <style> <look> [track] [flat|depth]
+// Env: CLIP=1 (the frames round the most blown-out moment instead), PALETTE (index), OPTIONS (the style's settings, JSON), TAG (file name)
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ try {
   await p.waitForFunction(() => window.__sonora?.ready === true);
   const meta = JSON.parse(readFileSync('test-audio/tracks.json', 'utf8'))[track];
   const start = meta.markers.drop - 1, dt = 1 / 60;
-  await p.evaluate((o) => window.__sonora.configure({ style: o.style, variant: o.look, depth: o.view === 'depth', quality: 'medium', palette: 0, drift: false, responsiveness: 1 }), { style, look, view });
+  await p.evaluate((o) => window.__sonora.configure({ style: o.style, variant: o.look, depth: o.view === 'depth', quality: 'medium', palette: o.palette, drift: false, responsiveness: 1, options: o.options }), { style, look, view, palette: Number(process.env.PALETTE || 0), options: process.env.OPTIONS ? JSON.parse(process.env.OPTIONS) : undefined });
   await p.evaluate((n) => window.__sonora.loadTrack(n), track);
   await p.evaluate((s) => window.__sonora.analyseOnly(s), Math.max(0, start - 6));
   await p.evaluate(([s, d]) => window.__sonora.advance(s, d), [Math.min(6, start), dt]);
@@ -38,7 +39,7 @@ try {
   const a = await p.evaluate(() => window.__sonora.snapshot());
   await p.evaluate(([s, d]) => window.__sonora.advance(s, d), [dt, dt]);
   const c = await p.evaluate(() => window.__sonora.snapshot());
-  writeFileSync(`verify/steps-${style}-${look}-a.png`, Buffer.from(a.split(',')[1], 'base64'));
-  writeFileSync(`verify/steps-${style}-${look}-b.png`, Buffer.from(c.split(',')[1], 'base64'));
+  writeFileSync(`verify/steps-${process.env.TAG || `${style}-${look}`}-a.png`, Buffer.from(a.split(',')[1], 'base64'));
+  writeFileSync(`verify/steps-${process.env.TAG || `${style}-${look}`}-b.png`, Buffer.from(c.split(',')[1], 'base64'));
   await b.close();
 } finally { kill(); }

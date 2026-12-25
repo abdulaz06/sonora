@@ -1,5 +1,5 @@
 // Which shader costs what: one style's frame at the house-124 drop, the time the graphics card spends per program (timer queries).
-//   node scripts/gpu-profile.mjs <style> [--q low,medium,high] [--size 1920x1080] [--query a=b&c=d] [--at 50] [--frames 90]
+//   node scripts/gpu-profile.mjs <style> [--q low,medium,high] [--size 1920x1080] [--query a=b&c=d] [--at 50] [--frames 90] [--options '{"stone":2}']
 // A program is named by the first lines of its fragment shader that set it apart (its outputs and first uniforms).
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
@@ -20,7 +20,7 @@ try {
   });
   await p.goto(`http://localhost:${PORT}/web.html?harness=1&${opt('--query', '')}`); await p.waitForFunction(() => window.__sonora?.ready === true);
   for (const q of opt('--q', 'low,medium,high').split(',')) {
-    await p.evaluate((o) => window.__sonora.configure(o), { style, variant: style, depth: false, quality: q, palette: 0, drift: false }); await p.evaluate(() => window.__sonora.loadTrack('house-124')); const at = Number(opt('--at', '50'));
+    await p.evaluate((o) => window.__sonora.configure(o), { style, variant: style, depth: false, quality: q, palette: 0, drift: false, options: opt('--options') ? JSON.parse(opt('--options')) : undefined }); await p.evaluate(() => window.__sonora.loadTrack('house-124')); const at = Number(opt('--at', '50'));
     await p.evaluate((s) => window.__sonora.analyseOnly(s), at - 6); await p.evaluate(() => window.__sonora.advance(6, 1 / 60)); await p.evaluate(() => window.__sonora.frameCost(30, 1 / 60)); const n = Number(opt('--frames', '90'));
     await p.evaluate(() => window.__gpu.start()); await p.evaluate((k) => window.__sonora.frameCost(k, 1 / 60), n); const r = await p.evaluate(() => window.__gpu.stop()); if (!r) { console.log('no timer queries here'); break; }
     const all = Object.entries(r).sort((x, y) => y[1] - x[1]); console.log(`GPU ${style} ${q}: ${(all.reduce((s, x) => s + x[1], 0) / n).toFixed(2)} ms`); for (const [k, v] of all.slice(0, 9)) console.log(`  ${(v / n).toFixed(3)}  ${k}`);

@@ -2,7 +2,7 @@
 // That is what one broken pixel looks like once the bloom has spread it (a NaN: see D144); it comes once in some hundred frames or thousands, so short windows miss it.
 // (Large: 30% of what is lit. A broken pixel took all of it; glass turning fast close to the camera, its lamps on one facet and then the next, reached 21%.)
 //   node scripts/blinks.mjs ferro fibre oculus@oculusRoom=baths obsidian:2 …      [--track house-124] [--fps 60] [--secs whole] [--lanes 4] [--quality high]
-// A job: style[:palette][@query]. Exits 1 if any frame blinks. Port 5271 (SONORA_HARNESS_PORT).
+// A job: style[:palette][@query][#the style's settings, as JSON]. Exits 1 if any frame blinks. Port 5271 (SONORA_HARNESS_PORT).
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; }, jobs = argv.filter((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
@@ -13,10 +13,10 @@ try {
   for (let i = 0; i < 80; i++) { try { if ((await fetch(`http://localhost:${PORT}/web.html`)).ok) break; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 300)); }
   const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const run = async (job) => {
-    const [, style, palette = '0', query = ''] = /^([\w-]+)(?::(\d+))?(?:@(.*))?$/.exec(job), p = await b.newPage({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 1 });
+    const [, style, palette = '0', query = '', set] = /^([\w-]+)(?::(\d+))?(?:@([^#]*))?(?:#(.*))?$/.exec(job), p = await b.newPage({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 1 });
     p.on('pageerror', (e) => { bad++; console.log(`${job}: ${e.message.slice(0, 200)}`); });
     await p.goto(`http://localhost:${PORT}/web.html?harness=1${query ? `&${query}` : ''}`); await p.waitForFunction(() => window.__sonora?.ready === true, null, { timeout: 60000 });
-    await p.evaluate((c) => window.__sonora.configure(c), { style, variant: style, depth: false, drift: false, palette: Number(palette), quality: QUALITY });
+    await p.evaluate((c) => window.__sonora.configure(c), { style, variant: style, depth: false, drift: false, palette: Number(palette), quality: QUALITY, options: set ? JSON.parse(set) : undefined });
     const secs = Math.min(Number(opt('--secs', 1e9)), await p.evaluate((n) => { const m = window.__sonora.tracks[n]; return m.duration ?? m.secs ?? m.length ?? 96; }, TRACK)), n = Math.floor(secs * FPS) - 2;
     await p.evaluate((t) => window.__sonora.loadTrack(t), TRACK);
     let a = null, c = null, at = -1; const hits = [];

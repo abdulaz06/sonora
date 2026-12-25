@@ -18,6 +18,8 @@
 //                       e.g. -30,-25,40), to find a wide palette's drift window
 //   --only <names>      comma list of palette names to keep
 //   --combos <ids>      comma list (default all, see COMBOS)
+//   --options <json>    the style's own settings, for --flicker: '{"stone":2}' (one --name each)
+//   --resume            with --flicker: keep the results a stopped run of this name left (after a change to the code they are not true any more)
 //   --tracks <names>    comma list (default house-124 + ref-song when present)
 //   --size <WxH>        default 640x360
 //   --frames <dir>      frame root (default: $PALETTE_FRAMES or the OS temp dir)
@@ -95,6 +97,8 @@ function parseArgs(argv) {
     else if (a === '--base') o.base = Number(next());
     else if (a === '--only') o.only = next();
     else if (a === '--combos') o.combos = next();
+    else if (a === '--options') o.options = next();
+    else if (a === '--resume') o.resume = true;
     else if (a === '--tracks') o.tracks = next();
     else if (a === '--size') o.size = next();
     else if (a === '--frames') o.frames = next();
@@ -183,7 +187,7 @@ async function flickerOne(page, combo, pal, meta) {
   const start = meta.markers.drop - 1, len = 12;
   await page.reload();
   await page.waitForFunction(() => window.__sonora?.ready === true);
-  await page.evaluate((c) => window.__sonora.configure({ style: c.style, variant: c.variant, depth: c.depth, light: c.light ?? 'auto', quality: 'medium', drift: false, responsiveness: 1 }), combo);
+  await page.evaluate((c) => window.__sonora.configure({ style: c.style, variant: c.variant, depth: c.depth, light: c.light ?? 'auto', quality: 'medium', drift: false, responsiveness: 1, options: c.options }), { ...combo, options: opts.options ? JSON.parse(opts.options) : undefined });
   await page.evaluate((p) => window.__sonora.setPalette(p.def), pal);
   await page.evaluate((n) => window.__sonora.loadTrack(n), 'dense-128');
   await page.evaluate((s) => window.__sonora.analyseOnly(s), Math.max(0, start - 6));
@@ -344,7 +348,8 @@ try {
     const outDir = join(ROOT, 'verify', 'palettes', opts.name);
     mkdirSync(outDir, { recursive: true });
     const file = join(outDir, 'flicker.json');
-    const res = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    // (Results are from the code as it was: only --resume, for a run that was stopped, keeps those already there.)
+    const res = opts.resume && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
     const fj = [];
     for (const combo of combos) for (const pal of pals) if (!res[combo.id]?.[pal.name]) fj.push({ combo, pal });
     console.log(`flicker gates "${opts.name}": ${fj.length} runs`);
