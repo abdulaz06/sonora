@@ -611,6 +611,7 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 **One show, four ways to lie** (`LIES`): places in a ring, in pairs along two sides, in a stack, on blocks. The patterns are written for sixteen places in order, so they are the same show, but a roll is a chase round the drum, a rush down the nave, a climb up the stair.
 **A flight each.** Every room has its own moves for quiet, groove, build and drop, its own way in and out, and one picked still view. A camera never turns its back on what the room is about for long.
 **Bands of light have soft ends.** A strip that stops hard reads as a texture; every strip fades out over its last metre or two. The same rule as for the main beam (D127): light glides, it doesn't cut.
+**After watching one frame a second of a whole clip of every room** (the gates had passed): before a drop, with the openings shut, half of the picture lay under 3 to 4% of full brightness in Cross and Atrium, and they could hardly be read. The eye now opens further there, by an amount of its own per room (`NIGHT`): dark, but always readable. Through the door of the Stair the sky repeated its lowest row of clouds under the horizon as upright streaks; clouds now sink into haze before they get there. And on the Stair the camera turned round on the landing, past bare walls: it turns while the slots are still beside it.
 
 ## D130 — Oculus: Auto changes rooms only as a loud part ends, through the door
 **Why:** Abdul, 2026-12-25: it may change mid-song "so long as it doesn't ruin any drops, has to be during quiet times, but at the same time that could also ruin build ups that the current room should be sitting through until the drop, what do you think".
@@ -633,6 +634,7 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 **Metal is what it mirrors.** The surface has no texture; every lamp, ring and wall is worked out exactly along the mirrored ray, so the lines on a spike are the lamps you can see behind it. That is the "HD texture": it is sharp at any distance. The lamps play Oculus's light show in its calm form (no flicker, so no notice).
 **Metal** (`finish`): Black, Chrome or Tinted. Five free cameras on the shared director, with Still (D128); a still view stands clear of every spike whatever the lake does. The spikes' depth is drawn first: the patches overlap, and a pixel's mirroring is only worth working out once.
 **Lamps warm up** over two or three frames. Switched in one frame they failed our own limit for a one-frame step (0.14 against 0.12).
+**Lamps:** a panel glows from its middle and is a third as bright at the rim; with one even colour its mirror image in the still lake looked like a paper cut-out. The tubes round the hall melt together sooner in curved metal, where thirty-two hairlines looked like scratches.
 
 ## D133 — A desktop build with 1.3 unlocked, for showing it before the release
 **Why:** Abdul may show the app at parties before 1.3. A normal desktop build hides the new styles, and `tauri dev` needs this folder, Node and a terminal.
@@ -646,6 +648,7 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 **Fibres are born again** every 2.5 to 7.5 s, each out of the dark and back into it. The flow gathers them into bands (that is where the ribbons come from), and without that the mass is hollow within half a minute. Look at this style only after it has run for a while: a freshly started mass is always full.
 **Colour:** the key light is nearly white and the fibres carry the palette in the half-dark; dyeing the light as well made single-hue palettes one flat tint. "Palette strength" goes down to white light on white fibre. "Fibre length" goes from dust to hair.
 **Its own film curve** works on the strongest of the three colours, not on brightness. By brightness a strong blue ran past what a screen can show and turned pale cyan.
+**After watching whole clips of real songs at High** (the gates use a generated track at Medium and had passed): the burst of a drop went pure white over a tenth of the picture, and fibres piled up in a hard white lump where a body's spin axis dents its skin. The push that holds them on the skin now follows the slope of that dent, and the film curve has a longer shoulder, so a drop shows its fibres and their colour. Blown out at most 0.6% (was 3.0%).
 
 ## D135 — Export follows the scene chosen in the app
 **Why:** Export couldn't pin one of Oculus's rooms (open since round 1), and a still camera had no way into a video either.

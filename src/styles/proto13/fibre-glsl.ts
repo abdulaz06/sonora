@@ -40,8 +40,9 @@ void skin(vec3 p, out float d, out vec3 g, out vec3 u) {
     vec3 q = p - u_c[k].xyz; float r = u_c[k].w, sp = length(u_w[k].xyz); vec3 a = u_w[k].xyz / max(sp, 1e-4);
     float al = dot(q, a), flat_ = u_w[k].w; vec3 out_ = q - a * al; float ro = length(out_), l = length(vec2(ro, al * flat_));
     // (At the ends of its axis the skin is sucked in: the eye of a whirl.)
-    float x = l - r + 0.50 * r * exp(-ro * ro / (0.055 * r * r)), w = exp(-clamp(x * 7.0, -40.0, 60.0));
-    g += w * (out_ + a * al * flat_ * flat_) / max(l, 1e-3);
+    float eye = exp(-ro * ro / (0.055 * r * r)), x = l - r + 0.50 * r * eye, w = exp(-clamp(x * 7.0, -40.0, 60.0));
+    // (With the slope of the eye itself: without it they slid down to its middle and lay there in a heap.)
+    vec3 n = (out_ + a * al * flat_ * flat_) / max(l, 1e-3) - out_ * eye / (0.055 * r); g += w * n / max(length(n), 1.0);
     // (It turns faster near the axis, so what lies across is drawn out into spirals.)
     u += w * (cross(u_w[k].xyz, q) * (0.60 + 0.95 * exp(-ro * ro / (0.16 * r * r))) + u_cv[k]); s += w;
   }
@@ -158,6 +159,6 @@ export const SHOW_F = `#version 300 es
 precision highp float; uniform sampler2D u_t; uniform vec3 u_bg; uniform float u_exp, u_k; in vec2 v_n; out vec4 o;
 void main() {
   vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb * u_exp; c += u_bg * exp(-dot(v_n, v_n) * 1.1);
-  float m = max(c.r, max(c.g, c.b)), y = 0.97 * (1.0 - exp(-m)); c *= y / max(m, 1e-5); c = mix(c, vec3(y), 0.55 * smoothstep(0.45, 1.0, y));
+  float m = max(c.r, max(c.g, c.b)), y = 0.97 * (1.0 - 1.0 / ((1.0 + 0.6 * m) * (1.0 + 0.6 * m))); c *= y / max(m, 1e-5); c = mix(c, vec3(y), 0.55 * smoothstep(0.45, 1.0, y));
   o = vec4(clamp(c, 0.0, 1.0) * u_k, 1.0);
 }`;

@@ -98,6 +98,8 @@ vec3 rig(vec3 o, vec3 d, float wide) {
     // Sixteen lamps to a ring, a hand's width between them.
     float x = a * 16.0, k = floor(x), fr = x - k, len = 6.2831853 * R[i] / 16.0, gap = 0.045 / len, sg = s / len; float cut = smoothstep(gap - sg, gap + sg, fr) * smoothstep(gap - sg, gap + sg, 1.0 - fr);
     vec4 l = texelFetch(u_rig, ivec2(int(mod(k, 16.0)), i), 0); vec4 l2 = texture(u_rig, vec2(x / 16.0, (float(i) + 0.5) / 4.0));
+    // (A panel glows from its middle: at the rim it is a third as bright.)
+    float across = min(e / w, 1.0), along = abs(fr * 2.0 - 1.0); on *= (1.12 - 0.76 * across * across) * (1.06 - 0.45 * along * along * along * along);
     c += mix(u_ringC, u_hot, l.y) * l.x * on * mix(cut, 1.0, clamp(sg * 3.0, 0.0, 1.0)) + mix(u_ringC, u_hot, l2.y) * l2.x * glow;
   }
   // (Far off a ring is only a glow.)
@@ -108,7 +110,7 @@ vec3 tubes(vec3 o, vec3 d, float wide) {
   float a = max(dot(d.xz, d.xz), 1e-5), b = dot(o.xz, d.xz), t = (-b + sqrt(max(b * b - a * (dot(o.xz, o.xz) - ${f(WALL * WALL)}), 0.0))) / a, y = o.y + d.y * t; vec2 q = o.xz + d.xz * t;
   float x = (atan(q.y, q.x) / 6.2831853 + 0.5) * ${f(TUBES)}, k = floor(x), slot = ${f(2 * Math.PI * WALL / TUBES)}, e = abs(x - k - 0.5) * slot, s = 0.015 + (wide + 0.003) * t;
   float up = smoothstep(-s - 0.02, s, y) * smoothstep(${f(TUBE_H)} + s, ${f(TUBE_H)} - s, y), on = smoothstep(${f(TUBE_W)} + s, ${f(TUBE_W)} - s, e) * min(1.0, ${f(TUBE_W)} / (${f(TUBE_W)} + 0.5 * s)), glow = 0.045 * exp(-e * e / 0.7) + 0.012;
-  vec4 l = texelFetch(u_rig, ivec2(int(mod(floor(k * 0.5), 16.0)), 3), 0), l2 = texture(u_rig, vec2(x / ${f(TUBES)}, 0.875)); float far = clamp(s / slot * 1.5, 0.0, 1.0);
+  vec4 l = texelFetch(u_rig, ivec2(int(mod(floor(k * 0.5), 16.0)), 3), 0), l2 = texture(u_rig, vec2(x / ${f(TUBES)}, 0.875)); float far = smoothstep(0.06, 0.32, s / slot);
   return (mix(u_cool, u_hot, l.y) * l.x * mix(on, ${f(2 * TUBE_W / (2 * Math.PI * WALL / TUBES))}, far) + mix(u_cool, u_hot, l2.y) * l2.x * glow) * up;
 }
 /** The hall round it: next to nothing, a breath of light low down where the wall is, and a wide soft light under the roof. */
@@ -143,7 +145,8 @@ void main() {
   // (Right at an outline the mesh is straight where the skin is round: no glare there, or it would show as a row of dots.)
   vec3 R = reflect(V, N); float c = clamp(-dot(N, V), 0.0, 1.0), F = u_f0 + (1.0 - u_f0) * pow(1.0 - c, 5.0) * (0.3 + 0.7 * smoothstep(0.0, 0.16, c));
   // Curved metal gathers a wide piece of the hall into a pixel: the lamps' edges soften by as much.
-  float curve = min(length(fwidth(N)), 1.0), wide = curve * 1.6;
+  // (And the lake between the spikes is never quite still.)
+  float curve = min(length(fwidth(N)), 1.0), wide = curve * 1.6 + 0.022 * smoothstep(0.97, 0.998, N.y) * smoothstep(0.25, 0.0, v_p.y);
   // What stands round it is in the way low down: there it mirrors its neighbours, and they mirror the lamps a second time.
   float room = clamp(crest - h, 0.0, 2.0) / (GAP * 0.62), el = dot(R, B), open = smoothstep(-0.35, 0.20, el - 0.55 * room / sqrt(1.0 + room * room));
   vec3 up = normalize(reflect(R, normalize(R - B * el + 1e-4)) + B * 0.35), first = open > 0.02 ? hall(v_p, R, wide) : vec3(0.0), again = open < 0.98 ? hall(v_p, up, wide + 0.10) * (u_f0 * 0.85 + 0.12) * u_metal : vec3(0.0);

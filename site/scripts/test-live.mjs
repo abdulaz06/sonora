@@ -90,7 +90,8 @@ const LOOK_ID = { 'nebula web': 'nebula', 'nebula fog': 'fog' };
 const lookId = (name) => LOOK_ID[name.toLowerCase()] ?? name.toLowerCase();
 /** A style may have something to say the first time it is opened (Oculus: flashing lights). It must come up, and an answer must settle it. */
 async function answerNotice(p, source, style) {
-  const calmer = p.locator('.s-scrim.is-open button', { hasText: /calmer/i });
+  // (The dialog lies beside the scrim in the page, not in it.)
+  const calmer = p.locator('.s-modal.is-open button', { hasText: /calmer/i });
   if (style !== 'oculus' || answered.has(p)) return;
   answered.add(p);
   const came = await poll(() => calmer.count().then((n) => n > 0));

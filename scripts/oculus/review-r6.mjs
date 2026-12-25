@@ -29,7 +29,7 @@ const gate = (r) => {
   const [beat, dt, colour, cost] = ['beat', 'dt', 'colour', 'cost'].map((k) => read(`verify/gates-1.3/oculus/${k}-${r}.txt`));
   const S = beat.match(/regional seen (\d+)\/(\d+)/), F = beat.match(/swings ([\d.]+)\/s.*?1-frame step ([\d.]+)/), p = (colour.match(/^COLOUR .* PASS/gm) ?? []).length, f = (colour.match(/^COLOUR .* FAIL/gm) ?? []).length;
   const ms = (q) => { const m = cost.match(new RegExp(`^1920x1080 COST .*${q}: median ([\\d.]+)`, 'm')); return m ? +m[1] : null; }, t = (q, max) => { const v = ms(q); return v === null ? '–' : ok(v <= max, v.toFixed(1)); };
-  return `<td>${S ? ok(+S[1] >= 0.9 * +S[2], `${S[1]} of ${S[2]}`) : '–'}</td><td>${F ? ok(+F[1] <= 2.5 && +F[2] <= 0.12, `${F[1]}`) : '–'}</td><td>${dt ? ok(/PASS/.test(dt) && !/FAIL/.test(dt), /FAIL/.test(dt) ? 'no' : 'yes') : '–'}</td><td>${p + f ? ok(!f, `${p} of ${p + f}`) : '–'}</td><td>${t('low', 99)}</td><td>${t('medium', 3)}</td><td>${t('high', 10)}</td>`;
+  return `<td>${S ? ok(+S[1] >= 0.9 * +S[2], `${S[1]} of ${S[2]}`) : '–'}</td><td>${F ? ok(+F[1] <= 2.5 && +F[2] <= 0.12, `${F[1]}`) : '–'}</td><td>${dt ? ok(/PASS/.test(dt) && !/FAIL/.test(dt), /FAIL/.test(dt) ? 'no' : 'yes') : '–'}</td><td>${p + f ? ok(!f, `${p} of ${p + f}`) : '–'}</td><td>${t('low', 99)}</td><td>${t('medium', 2.55)}</td><td>${t('high', 10)}</td>`;
 };
 const row = (dir, t) => ROOMS.map(([r, n]) => `<figure>${img(`${D}/${dir}/${r}-fly-${t}.jpg`, n)}<figcaption class="note">${n}</figcaption></figure>`).join('');
 const colours = ROOMS.map(([r, n]) => `<h3>${n}</h3><div class="three">${['White', 'Mood', 'Palette'].map((c, i) => `<figure>${img(`${D}/colour-${i}/${r}-fly-46.2.jpg`, `${n}, ${c}`)}<figcaption class="note">${c}</figcaption></figure>`).join('')}</div>`).join('');

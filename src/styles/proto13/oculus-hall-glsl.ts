@@ -124,7 +124,10 @@ ${HEAVEN}void main() {
   vec2 ndc = gl_FragCoord.xy / u_res * 2.0 - 1.0; vec3 r = normalize(u_fwd + u_right * ndc.x * u_tan.x + u_up * (ndc.y + u_shift) * u_tan.y); r.y *= u_flip;
   vec3 e = vec3(u_eye.x, u_eye.y * u_flip, u_eye.z), q = e + r * ((u_pl.x - e.${h.axis}) / r.${h.axis}); vec2 a = q.${h.axis === 'y' ? 'xz' : 'xy'};
 ${h.axis === 'y' ? '  if (r.y < 0.02) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }\n  vec3 sky = heaven(r);' : `  // (Out over open ground there is haze to the horizon and under it.)
-  float low = exp(-max(r.y, 0.0) * 7.0); vec3 sky = heaven(normalize(vec3(r.x, max(r.y, 0.03), r.z))); sky += (u_sunCol * (0.006 + 0.030 * pow(max(dot(normalize(r.xz), normalize(u_sun.xz)), 0.0), 6.0)) + u_skyCol * 0.05) * low * u_cap / 2.27;`}
+  float low = exp(-max(r.y, 0.0) * 7.0); vec3 sky = heaven(normalize(vec3(r.x, max(r.y, 0.03), r.z)));
+  // (The clouds sink into it before they get there: what lies under the horizon has no pattern of its own.)
+  float sunk = smoothstep(0.17, 0.035, r.y); if (sunk > 0.0) { float z = sign(r.z); sky = mix(sky, (heaven(normalize(vec3(-0.5, 0.14, z))) + heaven(normalize(vec3(0.1, 0.24, z))) + heaven(normalize(vec3(0.6, 0.34, z)))) / 3.0, sunk); }
+  sky += (u_sunCol * (0.006 + 0.030 * pow(max(dot(normalize(r.xz), normalize(u_sun.xz)), 0.0), 6.0)) + u_skyCol * 0.05) * low * u_cap / 2.27;`}
   sky *= mix(1.0, runAt(q).x, 0.6);
   // Where the show has shut it the opening goes dim; where it lets more through it burns.
   float g = 1.0, best = -1e3; for (int i = u_zero; i < ${MAXP}; i++) { if (i >= u_np) break; vec2 k = min(a - u_rc[i].xy, u_rc[i].zw - a); float w = min(k.x, k.y); if (w > best) { best = w; g = gate(dot(u_rg[i].xy, a) + u_rg[i].z); } }

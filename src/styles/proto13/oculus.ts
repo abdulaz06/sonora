@@ -63,6 +63,8 @@ const BLADE = { apart: 1.42, half: 0.66, way: [0.921, -0.390] } as const;
 /** How long the shutter is open (s): what the camera's movement smears. */
 const SHUTTER = 1 / 120;
 /** Daylight: sun, sky, and the slit's (linear, luminance 1). */
+/** How far the eye opens in the dark before a drop (stops): dark, but always readable. */
+const NIGHT: Record<string, number> = { oculus: 1.75, cross: 1.7, baths: 1, atrium: 1.8, portals: 1.1, stair: 1.35 };
 /** The show's white, and each room's own colour for it (setting: Mood). */
 const COLD = [0.80, 1.0, 1.22] as const;
 const MOOD: Record<string, readonly number[]> = { oculus: [0.55, 0.95, 1.75], cross: [1.7, 0.92, 0.36], baths: [1.95, 0.78, 0.40], atrium: [0.62, 1.15, 0.86], portals: [0.42, 1.02, 1.95], stair: [2.5, 0.60, 0.22] };
@@ -403,7 +405,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
 
     // Light: where the sun is on its path (and how much each baked place counts), what the slabs leave open.
     const x = sat(L.s) * 3, i0 = Math.min(2, Math.floor(x)), fr = x - i0, sun = nz(mixV(r.path[i0], r.path[i0 + 1], fr)), wk = [0, 1, 2, 3].map((k) => (k === i0 ? 1 - fr : k === i0 + 1 ? fr : 0)), land = mixV(g.land[i0], g.land[i0 + 1], fr);
-    const { m, p: ports, frac } = moves(g, L.open, L.v), ev = 2 ** (r.ev + (hall ? 1 : 1.75) * L.eye);
+    const { m, p: ports, frac } = moves(g, L.open, L.v), ev = 2 ** (r.ev + NIGHT[r.id] * L.eye);
     const sunC = mul(mixV(DAY.sun, lightOf(pal.primary), palMix), r.E * L.sun), skyC = mul(mixV(DAY.sky, lightOf(pal.secondary), palMix * mix(0.5, 1, palMix)), r.sky * L.sky), palC = vivid(strongest(pal)),
       // White lights hit in colour; a room's own colour hits in the palette's; the palette's hits in white.
       cold = lightColour === 2 ? palC : lightColour === 1 ? [...MOOD[r.id]] as Vec3 : mixV(COLD, lightOf(pal.primary), 0.35 * palMix), hitC = lightColour === 2 ? mul(COLD, 1.25) : palC, lampC = mul(cold, r.E * 0.42), slitC = mul(mixV(cold, hitC, L.slitHue * (0.4 + 0.6 * palMix)), r.E * 0.8), hit = mul(mixV(cold, hitC, 0.72 + 0.28 * palMix), r.E * 0.5);

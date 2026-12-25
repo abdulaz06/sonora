@@ -624,7 +624,7 @@ export const ASCENT_FLIGHT: FlightRoom = {
     const w = s.look[2] < 0 ? -1 : 1, k = s.rand() < 0.5 ? -1 : 1, h0 = s.at[1] - floorAt(s.at[2]);
     if (w < 0 && s.at[2] > -19) {
       // Up all of it, along the light; before the door up, and round, to look back down.
-      const n = Math.max(1, Math.round((s.at[2] + 38) / 6.2)), high = (at: V3): boolean => at[1] - floorAt(at[2]) > 4.6 && at[2] < -30;
+      const n = Math.max(1, Math.round((s.at[2] + 38) / 6.2)), high = (at: V3): boolean => at[2] < -35.5; // (Round while the slots go by: on the landing the walls are bare.)
       return { name: 'rush', pace: 1.5, fov: 80, way: (i) => {
         if (i < n) { const z = s.at[2] + ((-38 - s.at[2]) * (i + 1)) / n; return [s.at[0] * (1 - (i + 1) / n) + k * 0.9 * sat(i / 3), over(z, mix(h0, 1.75, sat((i + 1) / 2))), z]; } const j = i - n;
         return j === 0 ? [k * 2.6, TOPY + 3.4, -43.6] : j === 1 ? [k * 2.4, TOPY + 6.4, -47] : j === 2 ? [-k * 1.2, TOPY + 8, -47.4] : (() => { const z = -43 + (j - 3) * 4.6; return [-k * 2.4, over(z, Math.max(5.5, 8.6 - (j - 3) * 0.5)), z] as V3; })();
@@ -636,7 +636,7 @@ export const ASCENT_FLIGHT: FlightRoom = {
       return { name: 'swoop', pace: 1.5, fov: 80, way: (i) => {
         if (i < n) { const z = s.at[2] + ((1 - s.at[2]) * (i + 1)) / n; return [s.at[0] * (1 - (i + 1) / n) + k * 1.2 * Math.sin((i + 1) * 0.7), over(z, mix(h0, 1.7, sat((i + 1) / 2))), z]; } const j = i - n;
         return j === 0 ? [k * 2.4, 1.2, 5.6] : j === 1 ? [k * 0.9, 2.2, 8.4] : j === 2 ? [-k * 1.7, 3.4, 6.4] : (() => { const z = 6 - (j - 2) * 4.4; return [-k * 2.2, over(z, Math.min(6.5, 3.4 + (j - 2) * 0.8)), z] as V3; })();
-      }, look: (_t, at, dir) => flight(at, dir, 15, 2) };
+      }, look: (_t, at, dir) => (at[2] > -17 ? [at[0] * 0.2, mix(over(at[2] - 15, 2), GATE[1], 0.62), mix(at[2] - 15, SZ0, 0.62)] : flight(at, dir, 15, 2)) }; // (Round before the water: it backs out over it with the whole flight before it.)
     }
     // Close to what it looks at: backwards, fast, till all of it is in the picture.
     const e = w < 0 ? 8.4 : -47.4; return { name: 'pull', pace: 1.5, fov: 80, way: (i) => { const z0 = s.at[2] - w * (i + 1) * 5.4, past = (z0 - e) * -w > 0, z = past ? e - w * 0.05 * i : z0; return [mix(s.at[0], k * 1.2, sat((i + 1) / 3)), over(z, mix(h0, w < 0 ? 4.4 : 6.8, sat((i + 1) / 3))), z]; }, look: (_t, at) => (w < 0 ? [0, 14, SZ0] : [0, over(at[2] + 24, 0.6), at[2] + 24]) };
