@@ -111,7 +111,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
 
   // ── What moves ──
   const swell: S1 = { x: 0, v: 0 }, apart: S1 = { x: 0.8, v: 0 }, fold: S1 = { x: 0.5, v: 0 }, knot: S1 = { x: 0, v: 0 }, away: S1 = { x: 0, v: 0 }, whip = { x: 0 }, back = { x: 0 };
-  let level = 0.4, bass = 0.4, calm = 0, wound = 0, grip = 1, rate = 0.8, turn = rng() * 6, turnAim = turn, lean = 0, glint = 0, heat = 0, flash = 0, palMix = 0.8, length = 0.5;
+  let level = 0.4, bass = 0.4, calm = 0, wound = 0, grip = 1, rate = 0.8, turn = rng() * 6, turnAim = turn, lean = 0, glint = 0, heat = 0, flash = 0, blaze = 0, fire = 0, palMix = 0.8, length = 0.5;
   const mids: Vec3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], was: Vec3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], axes: Vec3[] = [[0, 0, 1], [0, 1, 0], [1, 0, 0]], uC = new Float32Array(12), uW = new Float32Array(12), uV = new Float32Array(9);
   const seen = { axis: [0, 0, 1] as Vec3, mid: [0, 0, 0] as Vec3 };
   const director = new Director(shots(() => seen.axis, () => seen.mid), rng, [0, 0, 0], { blend: 5, heroBlend: 2, reactive: true, punch: 0, surge: 0, dropRoll: 0.5 });
@@ -199,11 +199,11 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
       if (d.kicksNow) {
         // Each kick somewhere else, but always on a side that shows: towards the camera and to one side of it.
         kickN++; const b = camBasis(cam), a = kickN * 2.399963, s = 0.35 + 0.65 * d.kick, k = unit([0, 1, 2].map((j) => b.right[j] * Math.cos(a) * 0.95 + b.up[j] * Math.sin(a) * 0.95 - b.fwd[j] * 0.55)), body = kickN % 3 === 2 ? 1 : 0, r = uC[body * 4 + 3];
-        hit = [mids[body][0] + k[0] * r * 0.85, mids[body][1] + k[1] * r * 0.85, mids[body][2] + k[2] * r * 0.85, s]; push = 0.05 * s; swell.v += 1.5 * s; flash = Math.max(flash, s);
+        hit = [mids[body][0] + k[0] * r * 0.85, mids[body][1] + k[1] * r * 0.85, mids[body][2] + k[2] * r * 0.85, s]; push = 0.05 * s; swell.v += 1.5 * s; blaze = Math.max(blaze, s);
       }
-      flash *= Math.exp(-dt / 0.16); if (d.snaresNow) whip.x = Math.max(whip.x, 1.5 * d.snare); if (d.hatsNow) glint = Math.max(glint, d.hats); glint *= Math.exp(-dt / 0.08);
-      if (d.dropNow) { burst = 2.1; grip = 0; if (director.still) away.v += 1.2; heat = 1; knot.v = 0; turnAim += 1.7 + 2.2 * rng(); lean = (rng() - 0.5) * 2.4; }
-      heat *= Math.exp(-dt / 0.9); grip += (mix(1, 0.42, calm) - grip) * follow(dt, grip < 0.4 ? 1.0 : 0.9);
+      blaze *= Math.exp(-dt / 0.16); flash += (blaze - flash) * follow(dt, blaze > flash ? 0.016 : 0.004); if (d.snaresNow) whip.x = Math.max(whip.x, 1.5 * d.snare); if (d.hatsNow) glint = Math.max(glint, d.hats); glint *= Math.exp(-dt / 0.08);
+      if (d.dropNow) { burst = 2.1; grip = 0; if (director.still) away.v += 1.2; fire = 1; knot.v = 0; turnAim += 1.7 + 2.2 * rng(); lean = (rng() - 0.5) * 2.4; }
+      fire *= Math.exp(-dt / 0.9); heat += (fire - heat) * follow(dt, 0.03); grip += (mix(1, 0.42, calm) - grip) * follow(dt, grip < 0.4 ? 1.0 : 0.9);
       const strong = sat(mel.strong);
       spring(swell, 0.9 * bass * level, 9, dt); spring(knot, wound, 6, dt); spring(fold, mix(0.35, 1, 0.5 * strong + 0.5 * level), 1.6, dt); spring(apart, mix(0.72 + 0.35 * strong, 1.15, calm) * (1 - 0.88 * wound), 1.4 + 3 * wound, dt);
       rate += ((0.9 + 1.7 * level) * (1 - 0.45 * calm) + 5.2 * wound * wound + 0.5 * flash - rate) * follow(dt, 0.25);
