@@ -14,7 +14,7 @@ import type { Renderer } from '../engine/renderer';
 import { defaultStylePrefs, LOOK_GLOW, type CameraAuto, type PersistedSettings, type StylePrefs } from '../ipc/settings';
 import { SHOW_13 } from './release';
 import { getStyle, presetsFor } from '../styles/registry';
-import { openNotice, STYLE_OPTIONS, valueFor, type LightMode, type SceneControl, type StyleId, type StyleNotice } from '../styles/visual-style';
+import { openNotice, STYLE_OPTIONS, valueFor, type LightMode, type SceneControl, type ScenePref, type StyleId, type StyleNotice } from '../styles/visual-style';
 import { toggleDebugOverlay, updateDebugOverlay } from '../ui/debug-overlay';
 import type { AudioFeatureFrame } from '../types/audio-frame';
 import { createAlbumColours, type AlbumState } from './album-colours';
@@ -71,7 +71,7 @@ export interface Controller {
   /** Its value now (stored, else the default). */
   styleOption(key: string): number;
   /** What a style and look are set to, for a video of them. */
-  saved(id: StyleId, look: string): { options: Record<string, number>; glow: number };
+  saved(id: StyleId, look: string): { options: Record<string, number>; glow: number; scene?: ScenePref };
   /** What has to be said about the current style before it runs at full strength, until it is answered (by setting its switch). */
   styleNotice(): StyleNotice | null;
   setBlackout(on: boolean): void;
@@ -130,7 +130,8 @@ export function initController(opts: ControllerOptions): Controller {
     changed();
   };
   // Each look starts where it was left: its saved scene (when Auto was off) and Auto.
-  renderer.setScenePrefs((id, look) => { const v = settings.styles[id]?.scenes?.[look]; return v ? { auto: v.auto, still: v.still, id: v.auto ? undefined : v.id } : undefined; });
+  const sceneOf = (id: StyleId, look: string): ScenePref | undefined => { const v = settings.styles[id]?.scenes?.[look]; return v ? { auto: v.auto, still: v.still, id: v.auto ? undefined : v.id } : undefined; };
+  renderer.setScenePrefs(sceneOf);
   // ── Glow per look (1.3; before, one glow per style) ──
   const glowDefaultOf = (id: StyleId, look: string): number => (SHOW_13 ? LOOK_GLOW[`${id}:${look}`] ?? 1 : 1);
   /** The per-look map, made on first use: a style whose glow was set before 1.3 keeps it on every look. */
@@ -339,7 +340,7 @@ export function initController(opts: ControllerOptions): Controller {
       const o = (STYLE_OPTIONS[settings.mode] ?? []).find((x) => x.key === key);
       return o ? valueFor(settings.mode, o, prefsOf(settings.mode).options) : 0;
     },
-    saved: (id, look) => ({ options: optionValuesOf(id), glow: glowOf(id, look) }),
+    saved: (id, look) => ({ options: optionValuesOf(id), glow: glowOf(id, look), scene: sceneOf(id, look) }),
     styleNotice: () => openNotice(settings.mode, prefsOf(settings.mode).options),
     setBlackout(on: boolean): void { blackout = on; renderer.setBlackout(on); changed(); },
     isBlackout: () => blackout,

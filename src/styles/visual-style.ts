@@ -310,6 +310,8 @@ export interface VisualStyle {
 /** 1.3: a scene you can pick (a place, or a camera shot). */
 export interface SceneInfo { id: string; label: string }
 /** 1.3: picking scenes. Auto (on by default) moves between them with the music; off, the visual stays on one. */
+/** Where someone left a style's scenes: on Auto or on one of them, flying or still. */
+export interface ScenePref { id?: string; auto: boolean; still?: boolean }
 export interface SceneControl {
   list(): SceneInfo[];
   /** The scene on screen (during a change, the one it's moving to). */

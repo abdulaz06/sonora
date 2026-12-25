@@ -19,6 +19,7 @@ import {
   type LightMode,
   type PostControls,
   type SceneControl,
+  type ScenePref,
   type StyleContext,
   type StyleDescriptor,
   type StyleId,
@@ -194,7 +195,7 @@ export interface Renderer {
   /** 1.3: the current look's scene picker (places / camera shots), or null. */
   scenes(): SceneControl | null;
   /** 1.3: where each style's look should start (a saved scene and Auto), applied whenever a style is made or its look changes. */
-  setScenePrefs(fn: ((style: StyleId, look: string) => { id?: string; auto: boolean; still?: boolean } | undefined) | null): void;
+  setScenePrefs(fn: ((style: StyleId, look: string) => ScenePref | undefined) | null): void;
 }
 
 function sizeCanvas(canvas: HTMLCanvasElement, maxPixelRatio = Infinity): void {
@@ -288,7 +289,7 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     applyScenePref(s, d.id);
     return s;
   };
-  let scenePref: ((style: StyleId, look: string) => { id?: string; auto: boolean; still?: boolean } | undefined) | null = null;
+  let scenePref: ((style: StyleId, look: string) => ScenePref | undefined) | null = null;
   function applyScenePref(s: VisualStyle, id: StyleId): void {
     const sc = s.scenes?.(), pr = scenePref?.(id, variant);
     if (!sc || !pr) return;

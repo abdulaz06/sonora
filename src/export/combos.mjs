@@ -29,4 +29,6 @@ export const COMBOS = [
   { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false, label: 'echo · mask' },
   // 1.3 (pickers show only the styles this build has: ART_STYLES)
   { id: 'oculus', style: 'oculus', variant: 'oculus', depth: false, label: 'oculus' },
+  { id: 'ferro', style: 'ferro', variant: 'ferro', depth: false, label: 'ferro' },
+  { id: 'fibre', style: 'fibre', variant: 'fibre', depth: false, label: 'fibre' },
 ];

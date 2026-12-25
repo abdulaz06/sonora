@@ -646,3 +646,7 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 **Fibres are born again** every 2.5 to 7.5 s, each out of the dark and back into it. The flow gathers them into bands (that is where the ribbons come from), and without that the mass is hollow within half a minute. Look at this style only after it has run for a while: a freshly started mass is always full.
 **Colour:** the key light is nearly white and the fibres carry the palette in the half-dark; dyeing the light as well made single-hue palettes one flat tint. "Palette strength" goes down to white light on white fibre. "Fibre length" goes from dust to hair.
 **Its own film curve** works on the strongest of the three colours, not on brightness. By brightness a strong blue ran past what a screen can show and turned pale cyan.
+
+## D135 — Export follows the scene chosen in the app
+**Why:** Export couldn't pin one of Oculus's rooms (open since round 1), and a still camera had no way into a video either.
+**Decision:** a video takes over where the style was left in the app: the scene someone stays on, Auto, and Still, next to the options and the glow it already took (D127). No new control in Export: choose the room in the visual or on the controller, then export. Holds for every style with scenes. Ferro and Fibre are in Export's list wherever 1.3 shows.
