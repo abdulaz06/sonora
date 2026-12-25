@@ -29,7 +29,7 @@ function play(id, seed, fps, leaveAt = 1e9, tall = false) {
 const dirs = []; for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (x || y || z) { const l = Math.hypot(x, y, z); dirs.push([x / l, y / l, z / l]); }
 let bad = 0; const sub = (a, b) => a.map((x, i) => x - b[i]), len = (a) => Math.hypot(...a), pc = (l, k) => { const s = [...l].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * k))]; };
 for (const id of Object.keys(FLIGHTS)) {
-  const T = triangles(ROOMS[id](), 0.1).tris, SEEDS = 10; const seen = {}; let near = 9, where = '', acc = [], turn = [], turnA = [], roll = 0, sp = [], hs = [], rs = [];
+  const T = triangles(ROOMS[id](), 0.1).tris, SEEDS = Number(arg('--seeds') || 10); const seen = {}; let near = 9, where = '', acc = [], turn = [], turnA = [], roll = 0, sp = [], hs = [], rs = [];
   for (let seed = 1; seed <= SEEDS; seed++) {
     const r = play(id, seed, 60, seed > 7 ? 40 + seed * 9 : 1e9); if (seed > 7 && !(Math.hypot(r.at(-1).eye[0], r.at(-1).eye[2]) > 20)) { bad++; console.log('never got out', seed); }
     let pv = null, pw = null, px = null;

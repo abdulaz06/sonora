@@ -395,10 +395,12 @@ function round(s: Start, long: boolean): Round {
   const p: [number, number] = [s.at[0], s.at[2]], all = ROUNDS.map((l, i) => ({ l, i, ...onLine(l, p, true) })), near = Math.min(...all.map((r) => r.d)), ok = all.filter((r) => r.d < near + 0.8), good = ok.filter((r) => long === r.i > 3), c = good.length ? good : ok, r = c[Math.min(c.length - 1, Math.floor(s.rand() * c.length))];
   const L = r.l.reduce((a, b, i) => a + flat(b, r.l[(i + 1) % r.l.length]), 0), at = (q: number): [number, number] => { let u = ((q % L) + L) % L; for (let i = 0; ; i = (i + 1) % r.l.length) { const a = r.l[i], b = r.l[(i + 1) % r.l.length], d = flat(a, b); if (u <= d) return [mix(a[0], b[0], u / d), mix(a[1], b[1], u / d)]; u -= d; } };
   const a = at(r.q - 0.5), b = at(r.q + 0.5), k = (b[0] - a[0]) * s.dir[0] + (b[1] - a[1]) * s.dir[2] >= 0 ? 1 : -1;
-  return Object.assign((q: number) => at(r.q + k * q), { view: (e: V3, up: number, far = 13): V3 => { const p = at(onLine(r.l, [e[0], e[2]], true).q + k * far), c = [e[0] * 0.2, -19.5] as const, w = 0.10 + 0.58 * sat((Math.abs(p[1] + 19.5) - 7) / 9); return [mix(p[0], c[0], w), e[1] + up, mix(p[1], c[1], w)]; } });
+  return Object.assign((q: number) => at(r.q + k * q), { view: (e: V3, up: number, far = 20): V3 => { const p = at(onLine(r.l, [e[0], e[2]], true).q + k * far), c = [e[0] * 0.2, -19.5] as const, w = 0.10 + 0.58 * sat((Math.abs(p[1] + 19.5) - 7) / 9); return [mix(p[0], c[0], w), e[1] + up, mix(p[1], c[1], w)]; } });
 }
 /** Over the towers' tops there is room to go anywhere. */
 const OVER = TANK.top + 1.35, WET = 1.55;
+/** The height of a low move's step i: from over the towers first out over a channel, then down it, never across a tower's edge. */
+const down = (s: Start, i: number, y: number): number => (s.at[1] < OVER - 1.5 || i > 2 ? y : Math.max(y, [OVER + 0.3, 8.6, 4.4][i]));
 export const TANK_FLIGHT: FlightRoom = {
   inside(p) {
     let x = Math.min(TANK.x - 3.1, Math.max(-TANK.x + 1.7, p[0])), z = Math.min(4.6, Math.max(TANK.z0 + 3.2, p[2])), y = Math.min(TANK.high - 1.5 - 0.9, Math.max(mix(0.75, 1.8, sat((z - 1.6) / 2)), p[1]));
@@ -413,27 +415,27 @@ export const TANK_FLIGHT: FlightRoom = {
   arrived: (p) => p[2] < 0.6,
   calm: [
     // A hand above the black water, from channel to channel.
-    (s) => { const l = round(s, true); return { name: 'float', pace: 0.85, fov: 66, way: (i) => { const p = l((i + 1) * 4); return [p[0], 1.05 + 0.3 * Math.sin(i * 0.7), p[1]]; }, look: (_t, at) => l.view(at, 2) }; },
+    (s) => { const l = round(s, true); return { name: 'float', pace: 0.85, fov: 66, way: (i) => { const p = l((i + 1) * 4); return [p[0], down(s, i, 1.05 + 0.3 * Math.sin(i * 0.7)), p[1]]; }, look: (_t, at) => l.view(at, 2) }; },
     // The same, looking up along the slabs to the light in the roof.
-    (s) => { const l = round(s, true); return { name: 'gaze', pace: 0.8, fov: 76, way: (i) => { const p = l((i + 1) * 4); return [p[0], 1.6 + 0.4 * Math.sin(i * 0.5), p[1]]; }, look: (t, at) => l.view(at, mix(2.5, 8, sat((t - 2) / 5) * sat((14 - t) / 4))) }; },
+    (s) => { const l = round(s, true); return { name: 'gaze', pace: 0.8, fov: 76, way: (i) => { const p = l((i + 1) * 4); return [p[0], down(s, i, 1.6 + 0.4 * Math.sin(i * 0.5)), p[1]]; }, look: (t, at) => l.view(at, mix(2.5, 8, sat((t - 2) / 5) * sat((14 - t) / 4))) }; },
     // Up out of the channels and over the roofs of the towers.
     (s) => { const l = round(s, false); return { name: 'aloft', pace: 1.05, fov: 72, way: (i) => { const p = l((i + 1) * 4), k = sat((i + 1) / 5); return [p[0] * mix(1, 0.75, sat((i - 5) / 3)), s.at[1] + (14.3 - s.at[1]) * k, p[1]]; }, look: (t, at) => blend(l.view(at, 1.5), [0, 1, -20], sat((t - 3) / 5)) }; },
   ],
   groove: [
     // In and out between the towers, quick, the lit gaps going by on both sides.
-    (s) => { const l = round(s, true); return { name: 'weave', pace: 1.4, fov: 76, way: (i) => { const p = l((i + 1) * 4); return [p[0], 2.6 + 1.1 * Math.sin(i * 0.55), p[1]]; }, look: (_t, at) => l.view(at, 1.8) }; },
+    (s) => { const l = round(s, true); return { name: 'weave', pace: 1.4, fov: 76, way: (i) => { const p = l((i + 1) * 4); return [p[0], down(s, i, 2.6 + 1.1 * Math.sin(i * 0.55)), p[1]]; }, look: (_t, at) => l.view(at, 1.8) }; },
     // Round one tower, up its whole height in a screw; or down it.
-    (s) => { const l = round(s, false), up = s.at[1] < 7; return { name: up ? 'screw' : 'sink', pace: 1.3, fov: 72, way: (i) => { const p = l((i + 1) * 4); return [p[0], up ? Math.min(13.6, s.at[1] + (i + 1) * 1.1) : Math.max(1.3, s.at[1] - (i + 1) * 1.3), p[1]]; }, look: (_t, at) => l.view(at, up ? -0.8 : 1.5, 11) }; },
+    (s) => { const l = round(s, false), up = s.at[1] < 7; return { name: up ? 'screw' : 'sink', pace: 1.3, fov: 72, way: (i) => { const p = l((i + 1) * 4); return [p[0], up ? Math.min(13.6, s.at[1] + (i + 1) * 1.1) : Math.max(1.3, s.at[1] - (i + 1) * 1.3), p[1]]; }, look: (_t, at) => l.view(at, up ? -0.8 : 1.5, 18) }; },
     // Half way up, level with the gaps.
-    (s) => { const l = round(s, true), y = s.at[1] < 5 ? 7.2 : 4.5; return { name: 'level', pace: 1.25, fov: 72, way: (i) => { const p = l((i + 1) * 4); return [p[0], mix(s.at[1], y, sat((i + 1) / 4)), p[1]]; }, look: (_t, at) => l.view(at, 0.4) }; },
+    (s) => { const l = round(s, true), y = s.at[1] < 5 ? 7.2 : 4.5; return { name: 'level', pace: 1.25, fov: 72, way: (i) => { const p = l((i + 1) * 4); return [p[0], down(s, i, mix(s.at[1], y, sat((i + 1) / 4))), p[1]]; }, look: (_t, at) => l.view(at, 0.4) }; },
     // Low, a hand above the water, everything twice.
-    (s) => { const l = round(s, true); return { name: 'skim', pace: 1.4, fov: 74, way: (i) => { const p = l((i + 1) * 4); return [p[0], 0.95 + 0.2 * Math.sin(i * 0.9), p[1]]; }, look: (_t, at) => l.view(at, 2.4) }; },
+    (s) => { const l = round(s, true); return { name: 'skim', pace: 1.4, fov: 74, way: (i) => { const p = l((i + 1) * 4); return [p[0], down(s, i, 0.95 + 0.2 * Math.sin(i * 0.9)), p[1]]; }, look: (_t, at) => l.view(at, 2.4) }; },
   ],
   // Back down the middle channel, away from what it looks at; over the towers, back and up; from a side channel, on to the middle.
   wind(s) {
     if (s.at[1] > OVER - 1) { const k = s.look[2] < 0 ? 1 : -1; return { name: 'wind-high', pace: 1, fov: 64, way: (i) => { const q = 0.76 ** (i + 1); return [s.at[0] * q, mix(14.6, s.at[1], q), (k > 0 ? 3 : -37) + (s.at[2] - (k > 0 ? 3 : -37)) * q]; }, look: () => [0, 3, -19 - k * 4] }; }
     if (Math.abs(s.at[0]) < 2.4) { const k = s.look[2] < 0 ? 1 : -1, e = k > 0 ? 2.6 : -37.6; return { name: 'wind', pace: 1, fov: 60, way: (i) => { const q = 0.74 ** (i + 1); return [s.at[0] * q, mix(1.5, s.at[1], q), e + (s.at[2] - e) * q + 0.02 * i * k]; }, look: (_t, at) => [0, 5.4, at[2] - 24 * k] }; }
-    const l = round(s, true); return { name: 'wind-round', pace: 1, fov: 64, way: (i) => { const p = l((i + 1) * 3); return [p[0], mix(s.at[1], 1.6, sat((i + 1) / 4)), p[1]]; }, look: (_t, at) => l.view(at, 3.2) };
+    const l = round(s, true); return { name: 'wind-round', pace: 1, fov: 64, way: (i) => { const p = l((i + 1) * 3); return [p[0], down(s, i, mix(s.at[1], 1.6, sat((i + 1) / 4))), p[1]]; }, look: (_t, at) => l.view(at, 3.2) };
   },
   drop(s) {
     const k = s.rand() < 0.5 ? -1 : 1, w = s.look[2] < 0 ? -1 : 1;
@@ -446,9 +448,9 @@ export const TANK_FLIGHT: FlightRoom = {
     if (Math.abs(s.at[0]) < 2.6) {
       const end = w < 0 ? -33 : -4, n = Math.max(1, Math.round(((end - s.at[2]) * w) / 6)), far = (end - s.at[2]) * w > 4;
       return { name: 'run', pace: 1.35, fov: 78, way: (i) => {
-        if (far && i < n) return [s.at[0] * (1 - (i + 1) / n), mix(s.at[1], 1.5, sat((i + 1) / 2)) + (i === n - 1 ? 1.6 : 0), s.at[2] + ((end - s.at[2]) * (i + 1)) / n]; const j = far ? i - n : i;
-        return j === 0 ? [k * 0.8, 7.6, end + w * 3.6] : j === 1 ? [k * 3, 13.2, end + w * 3.6] : j === 2 ? [k * 5.5, 14.3, end - w * 0.5] : [k * (5.5 - (j - 2) * 1.6), 14.5, end - w * (0.5 + (j - 2) * 4.6)];
-      }, look: (_t, at) => (at[1] > 8 ? [at[0] * -0.5, 0, at[2] - w * 13] : [0, 4.6, at[2] + w * 16]) };
+        if (far && i < n) return [s.at[0] * (1 - (i + 1) / n), mix(s.at[1], 1.5, sat((i + 1) / 2)) + (i === n - 1 ? 7 : i === n - 2 ? 2.6 : 0), s.at[2] + ((end - s.at[2]) * (i + 1)) / n]; const j = far ? i - n : i;
+        return j === 0 ? [k * 0.8, 12, end + w * 2.6] : j === 1 ? [k * 3, 13.6, end + w * 2.4] : j === 2 ? [k * 5.5, 14.3, end - w * 0.5] : [k * (5.5 - (j - 2) * 1.6), 14.5, end - w * (0.5 + (j - 2) * 4.6)];
+      }, look: (_t, at) => (at[1] > 4 || (end - at[2]) * w < 12 ? [at[0] * -0.5, 0, at[2] - w * 13] : [0, 4.6, at[2] + w * 16]) };
     }
     // In a side channel: straight up beside a tower, gap after gap, out over its top.
     const l = round(s, false); return { name: 'rise', pace: 1.35, fov: 76, way: (i) => { const p = l((i + 1) * 3.2), q = sat((i - 5) / 3); return [p[0] * (1 - 0.6 * q), Math.min(14.4, s.at[1] + (i + 1) * 2.6), p[1]]; }, look: (_t, at) => (at[1] < 9 ? l.view(at, 3) : [0, 1, -19.5]) };
@@ -586,8 +588,8 @@ export const RINGS_FLIGHT: FlightRoom = {
 const STEEP = ASCENT.h / ASCENT.d, TOPY = ASCENT.per * ASCENT.n * ASCENT.h, SZT = -ASCENT.per * ASCENT.n * ASCENT.d, SZ0 = SZT - ASCENT.land, HALF = ASCENT.x - 1.7, GATE: V3 = [0, TOPY + 5.2, SZ0];
 /** The height of the water, the steps or the landing at z; a height over that. */
 const floorAt = (z: number): number => (z > 0 ? 0 : Math.min(TOPY, 0.17 - z * STEEP)), over = (z: number, h: number): number => floorAt(z) + h;
-/** What it looks at: going up, the door of light, and up the flight before it; going down, the steps running into the water; near that it looks round, back up all of it. `up`: how far over the steps, d m ahead. */
-const flight = (at: V3, dir: V3, d: number, up: number): V3 => { const w = at[2] > -9 ? -1 : at[2] < -43 ? 1 : Math.sign(dir[2] || -1) * sat(Math.abs(dir[2]) * 1.8), z = at[2] + d * w; return w < 0 ? blend([at[0] * 0.2, over(z, up), z], [0, GATE[1], SZ0], 0.62) : [at[0] * 0.2, over(z, up * 0.7), z]; };
+/** What it looks at: going up, the door of light, and up the flight before it; going down, the steps running into the water; near that it looks round, back up all of it (it turns where the slots go by: by the water and on the landing the walls are bare). `up`: how far over the steps, d m ahead. */
+const flight = (at: V3, dir: V3, d: number, up: number): V3 => { const w = at[2] > -17 ? -1 : at[2] < -36 ? 1 : Math.sign(dir[2] || -1) * sat(Math.abs(dir[2]) * 1.8), z = at[2] + d * w; return w < 0 ? blend([at[0] * 0.2, over(z, up), z], [0, GATE[1], SZ0], 0.62) : [at[0] * 0.2, over(z, up * 0.7), z]; };
 export const ASCENT_FLIGHT: FlightRoom = {
   inside(p) {
     const z = Math.min(9.9, Math.max(-48.4, p[2])), low = over(z, mix(0.8, 1.55, Math.max(sat((1.8 - z) / 2), sat((z - 8.2) / 1.7)))), high = 10.4 + Math.min(-SZT, Math.max(0, -z)) * STEEP;

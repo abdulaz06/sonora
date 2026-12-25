@@ -44,11 +44,11 @@
 |---|---|---|---|
 | Oculus | 83% (every one somewhere in the picture) | 81 | .58 |
 | Cross | 96% | 93 | .92 |
-| Baths | 96% | 89 | 1.25 |
+| Baths | 96% | 83 | .92 |
 | Atrium | 96% | 91 | .83 |
 | Portals | 96% | 78 | .83 |
-| Stair | 87% | 60 | 1.00 |
-| Ferro | 100% | 84 | 2.25 |
+| Stair | 87% | 61 | 1.00 |
+| Ferro | 96% | 86 | 2.33 |
 | Fibre | 96% | 64 | .42 |
 | Obsidian | 100% | 74 | 2.08 |
 
@@ -60,7 +60,12 @@
 **Obsidian's clear glasses burnt out:** the real palette test, now run on every glass and metal (`--options`), failed Smoke in 5 of 9 palettes and Coloured in 7 of 9: up to 9.4% of the picture pure white at the burst (limit 6%). The black glass passed, but the same moment showed a white disc and a flat wash of colour in it too. Fixed for all four: the mist has a ceiling, the eye closes a little close to the heart, and clear glass holds the lamps behind it back. Worst now 3.3%, all nine palettes in all four glasses pass. In the same pictures the heart's shadow showed its own pixels as scales on faces the light grazes; each look now stands off its face and is taken five times. Graphics time unchanged, the clear glasses cost what the black one does. Ferro's Black, Chrome and Tinted pass in all nine palettes.
 **Other styles unchanged:** 23 looks of the shipped styles, Cosmos and Meadow, two seconds each round the drop, against the commit before this round (1d6511b): the same to the last bit, or no further apart (1/255) than that commit is from itself. The same comparison on Ferro, which did change, differs by 28/255 on average, so the test does see a difference.
 **Oculus at other frame rates:** nothing blinks and the largest step hardly changes. Cross, Baths, Portals and Stair pass; the drum and Atrium fail on one line, kicks seen by brightness over the whole picture, by one kick in ten (80 / 90 / 90% and 100 / 100 / 90%), and every kick is seen somewhere in the picture at every rate. The drum's is known from round 6; Atrium's is new.
-**Oculus, Baths:** the camera looked at an empty corner for about 3 s on its way round the end of the room; it now looks further in, at the towers.
+**Oculus, bare walls:** watching the clips showed the camera facing blank concrete at a room's end. New tool, `scripts/oculus/stares.mjs`: flies a made-up song through a room from many seeds, casts 91 rays a picture twice a second and finds the pictures that one flat face fills by half, or two (a corner) by 70%, with hardly anything else in them. Share of the time, before and now: Baths 7.6% → 2.1% (once 8.5 s, now 5 s at most), Stair about 6% → 1.9%; Cross .5%, Portals .9%, the drum and Atrium 0. Baths looks further round its next corner; after a drop's run down the middle it now climbs beside a tower and turns round above them all, looking down, instead of facing the end wall. Stair turns where the wall slots go by, not at the water or on the landing.
+A low move that began above the towers of Baths could cut across a tower's edge (.12 m from it, one flight in ten); it goes out over a channel first now. `fly.mjs --seeds 40`: never nearer than .71 m to a wall in any room; speed and turning as before.
+**Ferro's lake mirrored itself:** from above it was a wide blue smear with a ragged edge, one of the smears of Abdul's note. In the mirrored picture the lake's own flat skin lay in front of the hall. Cut out, and from above the lake is sharper: the magnet's three rings are now fine lines in it, bent round every spike. Low has no mirrored picture; its lake is held dark from above. All of Ferro's gates again: nine palettes in all four metals, both tracks, three frame rates and single black frames pass.
+**Controller:** `scripts/controller-styles.mjs`, new: Cosmos in its three looks, Meadow, Oculus, Ferro, Fibre and Obsidian driven only from a gamepad: every scene shows its picture and can be picked, Stay and Auto, Still and Moving, every setting of the style, Ultra. 73 of 73 pass; `controller-check.mjs` passes too.
+**The rest:** unit tests 261 of 261, types clean, parity, site check without errors or warnings, smoke test. `/live`: 480 of 483; the three were one check in each audio source, the number of styles in the menu, which Obsidian made thirteen. The test expects that now.
+**Graphics time (1080p, Low / Medium / High / Ultra, ms, `gpu-profile.mjs`):** Obsidian's burst .7 / 1.9 / 4.5 / 6.9, Ferro's dearest camera 1.3 / 2.7 / 5.4 / 9.6, Fibre 1.0 / 2.0 / 6.1 / 10.9, Oculus 1.1 / 1.6 / 3.1 / 10.4, Cross 1.4 / 2.3 / 5.2 / 9.7, Baths 1.2 / 1.8 / 5.3 / 8.3, Atrium 1.1 / 1.5 / 5.1 / 8.4, Portals 1.3 / 2.3 / 6.1 / 9.5, Stair 1.1 / 1.8 / 4.6 / 6.5.
 **Tools:** `dt-sweep` renders its frame rates side by side, each in a page of its own. Against the old one-after-another run: 4,045 of 4,140 frames are the same to the last bit, the rest differ by 1/255 at most, on .03% of the picture at most. `ink-metrics.py pop` uses four processes (same numbers to the last digit).
 
 ### Why Monolith missed, and what that rules out

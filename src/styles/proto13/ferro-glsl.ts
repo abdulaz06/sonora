@@ -122,7 +122,8 @@ ${METAL}
 vec4 put(vec3 c) { return vec4(c / (1.0 + max(c.r, max(c.g, c.b))), 1.0); }
 vec3 got(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.02); }
 void main() {
-  if (u_mirror < 0.0 && v_p.y < -0.02) discard;
+  // (The mirrored picture is of what stands over the lake: its own flat skin would lie in the way of the hall.)
+  if (u_mirror < 0.0 && v_p.y < 0.10) discard;
   vec3 V = normalize(v_p - u_eye); float dist = length(v_p - u_eye), px = u_px * dist, tip = 0.0, lit = 0.0, h = 0.0, crest = 0.0; vec3 N, B = vec3(0.0, 1.0, 0.0), X = vec3(1.0, 0.0, 0.0), Y = vec3(0.0, 0.0, 1.0);
   if (u_lake > 0.5) { float e = max(0.01, px), w = waves(v_u), k = smoothstep(DISC + 6.0, DISC, length(v_u)); N = normalize(vec3(-(waves(v_u + vec2(e, 0.0)) - w) / e * k, 1.0, -(waves(v_u + vec2(0.0, e)) - w) / e * k)); }
   else {
@@ -149,11 +150,13 @@ void main() {
   vec3 L = mix(again, first, open);
   // Where it lies flat it is the lake: the hall upside down in it, drawn out towards you by the grain.
   if (u_refOn > 0.5 && flat_ > 0.01) {
-    vec2 uv = gl_FragCoord.xy / u_res + N.xz * vec2(0.05, 0.09) / (1.0 + 0.12 * dist); float s = u_satin * (0.022 + 0.05 * smoothstep(0.0, 0.5, c)); vec3 m = vec3(0.0); float w = 0.0;
+    vec2 uv = gl_FragCoord.xy / u_res + N.xz * vec2(0.05, 0.09) / (1.0 + 0.12 * dist); float top = smoothstep(0.45, 0.85, c), s = u_satin * mix(0.022 + 0.05 * smoothstep(0.0, 0.5, c), 0.017, top); vec3 m = vec3(0.0); float w = 0.0;
     // (Seen flat it is drawn out up and down; from above it is as soft every way.)
-    vec2 S = vec2(s * mix(0.10, 0.55, smoothstep(0.3, 0.9, c)), s); for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)), a = float(i) * 2.399963, k = exp(-1.6 * r * r); m += got(textureLod(u_ref, uv + vec2(cos(a), sin(a)) * r * S, REFLOD + 1.9 * u_satin).rgb) * k; w += k; } L = mix(L, m / w, flat_);
+    vec2 S = vec2(s * mix(0.10, 0.55, smoothstep(0.3, 0.9, c)), s); for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)), a = float(i) * 2.399963, k = exp(-1.6 * r * r); m += got(textureLod(u_ref, uv + vec2(cos(a), sin(a)) * r * S, REFLOD + mix(1.9, 1.0, top) * u_satin).rgb) * k; w += k; } L = mix(L, m / w, flat_);
   }
-  else if (flat_ > 0.01) L = mix(L, 0.55 * smooth_(onto(normalize(vec3(R.x, R.y * 0.9 + 0.01, R.z))), 1.5), flat_ * 0.8);
+  else if (flat_ > 0.01) L = mix(L, 0.55 * (1.0 - 0.9 * smoothstep(0.35, 0.85, c)) * smooth_(onto(normalize(vec3(R.x, R.y * 0.9 + 0.01, R.z))), 1.5), flat_ * 0.8);
+  // (From above the ring's lamps are fine lines in it, not a wide smear: it is sharper there, and what is bright in it is held down.)
+  float over = flat_ * smoothstep(0.50, 0.88, c); L *= (1.0 + 0.5 * over) / (1.0 + over * 1.3 * max(L.r, max(L.g, L.b)));
   vec3 tint = mix(u_metal, vec3(1.0), fr), col = L * F * tint * mix(u_key, 1.0, flat_);
   // The widest part of its shine: what the whole sky of lamps gives a rough skin.
   col += env(v_p, normalize(N + B * 0.4), 6.0) * tint * (0.05 + 0.10 * tip) * u_satin * deep;
