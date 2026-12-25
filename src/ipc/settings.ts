@@ -434,7 +434,7 @@ export function mergeWithDefaults(raw: unknown): PersistedSettings {
   if (typeof r.responsiveness === 'number' && Number.isFinite(r.responsiveness)) {
     out.responsiveness = clamp(r.responsiveness, 0, 1);
   }
-  if (r.quality === 'low' || r.quality === 'medium' || r.quality === 'high' || r.quality === 'auto') {
+  if (r.quality === 'low' || r.quality === 'medium' || r.quality === 'high' || r.quality === 'ultra' || r.quality === 'auto') {
     out.quality = r.quality;
   }
   if (typeof r.ringCount === 'number' && Number.isFinite(r.ringCount)) {

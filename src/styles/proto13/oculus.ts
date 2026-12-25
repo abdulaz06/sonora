@@ -50,9 +50,10 @@ const FILES = import.meta.glob('../../assets/oculus/*.{jpg,png,webp}', { eager: 
 const file = (n: string): string => FILES[`../../assets/oculus/${n}`] ?? '';
 
 /** Real work per quality: the size it is drawn at (a share of the screen's, and at most so many million pixels), edge samples, mirror size, shadow map, beam size (1/n), how the water is worked out, raindrops. */
-const Q: Record<QualityParams['level'], { px: number; max: number; ms: number; ref: number; sm: number; sh: number; levels: number; grain: Grain; rain: number; fine: { steps: number; hall: number; cuts: number; depths: number; /** Looks at the mirrored room along a streak in the water. */ taps: number; net: number; sheet: number; tex: number; crowns: number; smear: number } }> = {
+const Q: Record<QualityParams['name'], { px: number; max: number; ms: number; ref: number; sm: number; sh: number; levels: number; grain: Grain; rain: number; fine: { steps: number; hall: number; cuts: number; depths: number; /** Looks at the mirrored room along a streak in the water. */ taps: number; net: number; sheet: number; tex: number; crowns: number; smear: number } }> = {
+  ultra: { px: 1, max: 99, ms: 4, ref: 1, sm: 4096, sh: 1, levels: 6, grain: { cell: 0.08, reach: 8, skin: 512 }, rain: 7000, fine: { steps: 40, hall: 20, cuts: 14, depths: 20, taps: 13, net: 768, sheet: 300, tex: 2048, crowns: 1000, smear: 16 } },
   high: { px: 1, max: 99, ms: 4, ref: 1, sm: 3072, sh: 2, levels: 6, grain: { cell: 0.1, reach: 8, skin: 256 }, rain: 5200, fine: { steps: 28, hall: 14, cuts: 10, depths: 14, taps: 9, net: 512, sheet: 220, tex: 2048, crowns: 700, smear: 12 } },
-  medium: { px: 1, max: 2.08, ms: 4, ref: 0.5, sm: 1024, sh: 3, levels: 5, grain: { cell: 0.12, reach: 8, skin: 256 }, rain: 2600, fine: { steps: 7, hall: 5, cuts: 5, depths: 6, taps: 7, net: 256, sheet: 110, tex: 2048, crowns: 300, smear: 5 } },
+  medium: { px: 0.9, max: 1.7, ms: 4, ref: 0.5, sm: 1024, sh: 3, levels: 5, grain: { cell: 0.12, reach: 8, skin: 256 }, rain: 2600, fine: { steps: 7, hall: 5, cuts: 5, depths: 6, taps: 7, net: 256, sheet: 110, tex: 2048, crowns: 300, smear: 5 } },
   low: { px: 0.75, max: 2, ms: 2, ref: 0.5, sm: 1024, sh: 3, levels: 4, grain: { cell: 0.15, reach: 6, skin: 128 }, rain: 1300, fine: { steps: 4, hall: 3, cuts: 3, depths: 4, taps: 5, net: 256, sheet: 80, tex: 1024, crowns: 0, smear: 3 } },
 };
 const NEAR = 0.1, FARZ = 260;
@@ -114,7 +115,7 @@ interface Light { open: number; s: number; sun: number; sky: number; cut: number
   /** Rooms seen from close by: how far the blades are turned from the sun (rad); rings on the water; the vapour: pushed outward (m), parted (how far out, how much). */ tilt: number; rings: number; push: number; part: [number, number];
   /** The pockets' lights (oculus-show.ts); how far the slit has the palette's colour. */ pockets: Float32Array; slitHue: number;
   /** The camera a moment ago and how long ago (s), for the shutter. */ was: Cam | null; ago: number }
-interface Frame { /** The picture's size, and the size it is drawn at. */ W: number; H: number; w: number; h: number; q: QualityParams['level']; ms: WebGLFramebuffer; rb: WebGLRenderbuffer[]; col: WebGLTexture; dep: WebGLTexture; fb: WebGLFramebuffer; rcol: WebGLTexture; rdep: WebGLTexture; rfb: WebGLFramebuffer; rw: number; rh: number; sh: Target; glow: Target[] }
+interface Frame { /** The picture's size, and the size it is drawn at. */ W: number; H: number; w: number; h: number; q: QualityParams['name']; ms: WebGLFramebuffer; rb: WebGLRenderbuffer[]; col: WebGLTexture; dep: WebGLTexture; fb: WebGLFramebuffer; rcol: WebGLTexture; rdep: WebGLTexture; rfb: WebGLFramebuffer; rw: number; rh: number; sh: Target; glow: Target[] }
 
 /** The part of the screen (0 to 1: left, bottom, right, top) the pool can show in, with a margin. */
 function onScreen(vp: ArrayLike<number>, pool: Room['pool']): [number, number, number, number] {
@@ -142,19 +143,19 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   /** Those of a room, on their way: they compile in the background, so nothing stops for them. */
   type Later = { [K in keyof Heavy]: ReturnType<typeof makeProgramLater> };
   const coming = new Map<string, Later>();
-  const start = (l: QualityParams['level'], id: string): Later => {
+  const start = (l: QualityParams['name'], id: string): Later => {
     const key = `${l} ${id}`, F = Q[l].fine, h = HALLS[id], s = h ? sourceOf(h) : { mesh: MESH_FINE_F, water: WATER_FINE_F, shaft: SHAFT_FINE_F, sky: SKY_FINE_F, rain: RAIN_FINE_V }; let p = coming.get(key);
-    if (!p) { p = { mesh: makeProgramLater(gl, MESH_V, s.mesh, l === 'high' || (l === 'medium' && id === 'portals') ? '#define GLOWS' : ''), water: makeProgramLater(gl, MESH_V, s.water, `#define DEPTHS ${F.depths}\n#define TAPS ${F.taps}`), shaft: makeProgramLater(gl, FULL, s.shaft, `#define STEPS ${F.steps}\n#define HSTEPS ${F.hall}\n#define CUTS ${F.cuts}`), sky: makeProgramLater(gl, SKY_V, s.sky), rain: makeProgramLater(gl, s.rain, RAIN_FINE_F), grade: makeProgramLater(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}${l === 'high' ? '' : '\n#define DOTS'}`) }; coming.set(key, p); }
+    if (!p) { p = { mesh: makeProgramLater(gl, MESH_V, s.mesh, l === 'ultra' || l === 'high' || (l === 'medium' && id === 'portals') ? '#define GLOWS' : ''), water: makeProgramLater(gl, MESH_V, s.water, `#define DEPTHS ${F.depths}\n#define TAPS ${F.taps}`), shaft: makeProgramLater(gl, FULL, s.shaft, `#define STEPS ${F.steps}\n#define HSTEPS ${F.hall}\n#define CUTS ${F.cuts}`), sky: makeProgramLater(gl, SKY_V, s.sky), rain: makeProgramLater(gl, s.rain, RAIN_FINE_F), grade: makeProgramLater(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}${l === 'high' ? '' : '\n#define DOTS'}`) }; coming.set(key, p); }
     return p;
   };
   /** Is a room's look compiled for this quality? (`now`: wait for it.) */
-  const compiled = (l: QualityParams['level'], id: string, now = false): Heavy | null => {
+  const compiled = (l: QualityParams['name'], id: string, now = false): Heavy | null => {
     const key = `${l} ${id}`; let p = perQ.get(key) ?? null; if (p) return p;
     const s = start(l, id), o: Partial<Heavy> = {}; for (const k of Object.keys(s) as (keyof Heavy)[]) { const q = s[k].get(now); if (!q) return null; o[k] = q; }
     p = o as Heavy; perQ.set(key, p); return p;
   };
   /** A room's programs for a quality. While those of a new quality compile, the old ones do. */
-  const forQ = (l: QualityParams['level'], id: string): Heavy => compiled(l, id) ?? (['high', 'medium', 'low'] as const).map((x) => perQ.get(`${x} ${id}`)).find(Boolean) ?? compiled(l, id, true)!;
+  const forQ = (l: QualityParams['name'], id: string): Heavy => compiled(l, id) ?? (['ultra', 'high', 'medium', 'low'] as const).map((x) => perQ.get(`${x} ${id}`)).find(Boolean) ?? compiled(l, id, true)!;
   const none = gl.createVertexArray()!;
   const tri = (): void => { gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 
@@ -221,7 +222,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     w.at = ++wallClock; return w;
   };
   function loadWall(id: string): Promise<void> {
-    const w = wallOf(id), size = Q[quality.level].fine.tex; if (w.size >= size || typeof Image === 'undefined') return Promise.resolve();
+    const w = wallOf(id), size = Q[quality.name].fine.tex; if (w.size >= size || typeof Image === 'undefined') return Promise.resolve();
     return (w.busy ??= scan(wallName(id), size).then(([a, n]) => {
       if (dead) { gl.deleteTexture(a); gl.deleteTexture(n); return; }
       gl.deleteTexture(w.a); gl.deleteTexture(w.n); w.a = a; w.n = n; w.size = size; w.mean = meanOf(a, Math.log2(size)); w.busy = null; w.at = ++wallClock;
@@ -238,7 +239,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
     gl.bindTexture(gl.TEXTURE_3D, fog); gl.generateMipmap(gl.TEXTURE_3D); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.bindTexture(gl.TEXTURE_3D, null);
   }
   /** The ripples' light: a sheet of it folded by the waves, seen from above. */
-  function fold(level: QualityParams['level'], t: number, sharp: number): WebGLTexture {
+  function fold(level: QualityParams['name'], t: number, sharp: number): WebGLTexture {
     const { net: n, sheet } = Q[level].fine;
     if (!caus || caus.n !== n) { const p = caus?.p ?? makeProgram(gl, CAUS_V, CAUS_F); if (caus) { gl.deleteTexture(caus.t); gl.deleteFramebuffer(caus.fb); } const x = texOf(gl.RGBA16F, n, n, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR); repeat(x); caus = { t: x, fb: fbOf(x, null), n, p }; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, caus.fb); gl.viewport(0, 0, n, n); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(caus.p.prog); gl.bindVertexArray(none);
@@ -270,10 +271,10 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   /** Still, or not, for a room (at once: it opens at rest). */
   function rest(g: RoomGL, atOnce: boolean): void { g.fly.still = still; if (atOnce) g.fly.settle(g.land[1]); }
   /** Get a room's scan and look ready before it is shown. */
-  const ready = (i: number): boolean => { const id = ROOM_IDS[i]; return !!rooms[i] && wallOf(id).size > 0 && !!compiled(quality.level, id); };
+  const ready = (i: number): boolean => { const id = ROOM_IDS[i]; return !!rooms[i] && wallOf(id).size > 0 && !!compiled(quality.name, id); };
   async function prepare(i: number): Promise<void> {
-    const id = ROOM_IDS[i]; start(quality.level, id); await Promise.all([loadFine(Q[quality.level].fine.tex), loadWall(id)]);
-    while (!dead && !compiled(quality.level, id)) await new Promise((r) => setTimeout(r, 25));
+    const id = ROOM_IDS[i]; start(quality.name, id); await Promise.all([loadFine(Q[quality.name].fine.tex), loadWall(id)]);
+    while (!dead && !compiled(quality.name, id)) await new Promise((r) => setTimeout(r, 25));
   }
   async function loadRoom(i: number): Promise<void> {
     const id = ROOM_IDS[i], r = ROOMS[id](), ch = readCharts((CHARTS as Record<string, string>)[id]);
@@ -347,7 +348,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   }
 
   // ── Render targets ──
-  function makeFrame(W: number, H: number, level: QualityParams['level']): Frame {
+  function makeFrame(W: number, H: number, level: QualityParams['name']): Frame {
     const q = Q[level], k = Math.min(q.px, Math.sqrt((q.max * 1e6) / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), C = [gl.RGBA, gl.HALF_FLOAT] as const, rw = Math.max(2, Math.round(w * q.ref)), rh = Math.max(2, Math.round(h * q.ref));
     const col = texOf(gl.RGBA16F, w, h, ...C, gl.LINEAR), dep = depthTex(w, h, false), rcol = texOf(gl.RGBA16F, rw, rh, ...C, gl.LINEAR), rdep = depthTex(rw, rh, false);
     const ms = gl.createFramebuffer()!, rb: WebGLRenderbuffer[] = [];
@@ -582,7 +583,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   function drawThumb(q: (typeof thumbQ)[number]): void {
     const g = rooms[q.i];
     if (!g || !lastPal || typeof document === 'undefined') { q.done(null); return; }
-    if (!thumbF || thumbF.W !== q.w || thumbF.H !== q.h || thumbF.q !== quality.level) { freeFrame(thumbF); deleteTarget(gl, thumbO); thumbF = makeFrame(q.w, q.h, quality.level); thumbO = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
+    if (!thumbF || thumbF.W !== q.w || thumbF.H !== q.h || thumbF.q !== quality.name) { freeFrame(thumbF); deleteTarget(gl, thumbO); thumbF = makeFrame(q.w, q.h, quality.name); thumbO = createTarget(gl, q.w, q.h, { internal: gl.RGBA8 }); }
     // (From the room's own still view, some of its lights on.)
     const r = FLIGHTS[g.r.id].rest;
     picture(thumbF, g, { eye: [...r.at], target: [...r.look], roll: 0, fov: ((r.fov + (q.h > q.w ? 17 : 0)) * Math.PI) / 180 }, { open: 0.85, s: 0.7, sun: 1, sky: 1, cut: 0, dim: 1, eye: 0, time: 3, v: [], run: evenRun, all: [0.3, 0], strokeM: 1, net: 3, sharp: 0.3, climb: 0.6, wat: waters.flat, flow: [0, 0, 0], rain: 0, rainT: 0, drips: noDrips, drip: 0, tilt: 0.3, rings: 0, push: 0.3, part: [99, 0], pockets: evenPk, slitHue: 1, was: null, ago: 0 }, lastPal, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, thumbO!.fb); gl.viewport(0, 0, q.w, q.h); });
@@ -703,7 +704,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
         show.update({ dt, phase: ctx.beatPhase, sure: ctx.beatConfidence, kit: drums.on, roll: drums.roll, sing: hStrong, high: hHigh, kick: d.kicksNow ? hit : 0, snare: flash ? d.snare : 0, hat: d.hatsNow ? d.hats * drums.on : 0, note: mel.notes ? mel.note : 0, bass: sat(mel.voices[0] * 0.8 + 0.4 * bass), voices: mel.voices, level, calm: Math.max(d.calm * (1 - 0.8 * drums.on), quiet), build: inBuild, wound: shut, still: !!still, drop: d.dropNow, front: g.r.id === 'oculus' ? (fr + 16) % 16 : facing(g.r, e, l), strobe });
         if (show.strobing) ctx.flash.asked();
         lay(dt, groove);
-        if (waterOf !== `${cur} ${quality.level}`) { water?.dispose(); water = waters.room(g.r, Q[quality.level].grain); waterOf = `${cur} ${quality.level}`; }
+        if (waterOf !== `${cur} ${quality.name}`) { water?.dispose(); water = waters.room(g.r, Q[quality.name].grain); waterOf = `${cur} ${quality.name}`; }
         const A = 0.0011; [[0.52, 0.31, 0.55, 1], [-0.33, 0.71, 0.63, 0.8], [0.94, -0.42, 0.9, 0.5], [-0.8, -1.05, 1.15, 0.35]].forEach(([kx, kz, om, a], i) => waves.set([kx, kz, time * om, a * A], i * 4));
         water!.step(dt, 6 * wet * wet, still ? 0.35 : mix(0.9, 2.4, ease(wide * 1.5)));
       }
@@ -739,7 +740,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
       if (thumbQ.length) drawThumb(thumbQ.shift()!);
       Object.assign(ctx.post, { exposure: 1, bloom: 0, vignette: 0.2, grain: 0.03, tonemap: 'none', flash: 0 });
       if (!g || !cam) { ctx.bindScene(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
-      if (!frame || frame.W !== w || frame.H !== h || frame.q !== quality.level) { freeFrame(frame); frame = makeFrame(w, h, quality.level); }
+      if (!frame || frame.W !== w || frame.H !== h || frame.q !== quality.name) { freeFrame(frame); frame = makeFrame(w, h, quality.name); }
       const d = drive, on = ease(1 - dip), fade = 0.6 + 0.4 * d.fade, deep = 1 + 0.16 * (bass - 0.5) + 0.07 * (breath - 0.5) * (1 + d.calm);
       water?.map(waves); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       const st = show.room, strokeM = show.bays.reduce((a, b) => a + b, 0) / BAYS;

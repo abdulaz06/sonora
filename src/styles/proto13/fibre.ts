@@ -30,7 +30,8 @@ import { BLUR_F, COLS, DRAW_F, DRAW_V, FULL_V, GRID, HALF, SHADE_F, SHOW_F, SIM_
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Real work per quality: the fibres (a picture of w by h), every how many-th is counted into the grid, the light's steps, the picture's size (a share of the screen's, at most so many million pixels). */
-const Q: Record<QualityParams['level'], { w: number; h: number; every: number; steps: number; grow: number; px: number; max: number }> = {
+const Q: Record<QualityParams['name'], { w: number; h: number; every: number; steps: number; grow: number; px: number; max: number }> = {
+  ultra: { w: 1536, h: 1408, every: 4, steps: 11, grow: 1.32, px: 1, max: 99 },
   high: { w: 1024, h: 1024, every: 2, steps: 9, grow: 1.42, px: 1, max: 99 },
   medium: { w: 512, h: 448, every: 1, steps: 5, grow: 2, px: 0.9, max: 1.7 },
   low: { w: 384, h: 320, every: 1, steps: 5, grow: 2, px: 0.75, max: 1.6 },
@@ -87,7 +88,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
   gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
   const sim = makeProgram(gl, FULL_V, SIM_F), splat = makeProgram(gl, SPLAT_V, SPLAT_F), blur = makeProgram(gl, FULL_V, BLUR_F), draw = makeProgram(gl, DRAW_V, DRAW_F), film = makeProgram(gl, FULL_V, SHOW_F);
   const shades = new Map<string, Program>();
-  const shadeOf = (l: QualityParams['level']): Program => { let p = shades.get(l); if (!p) shades.set(l, (p = makeProgram(gl, FULL_V, SHADE_F, `#define STEPS ${Q[l].steps}\n#define GROW ${Q[l].grow.toFixed(3)}`))); return p; };
+  const shadeOf = (l: QualityParams['name']): Program => { let p = shades.get(l); if (!p) shades.set(l, (p = makeProgram(gl, FULL_V, SHADE_F, `#define STEPS ${Q[l].steps}\n#define GROW ${Q[l].grow.toFixed(3)}`))); return p; };
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null, empty = gl.createVertexArray()!;
 
   const tex3 = (n: number, internal: number, format: number, type: number, px: Float32Array | null, wrap: number, mips: boolean): WebGLTexture => {
@@ -102,7 +103,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
   let fib: Fibres | null = null;
   /** Three pictures written together: place (32 bits: they are small steps), motion, and how that bends. */
   function makeFibres(): Fibres {
-    const { w, h } = Q[quality.level], o = { internal: gl.RGBA32F, type: gl.FLOAT, filter: gl.NEAREST, attachments: 3 };
+    const { w, h } = Q[quality.name], o = { internal: gl.RGBA32F, type: gl.FLOAT, filter: gl.NEAREST, attachments: 3 };
     return { w, h, at: new PingPong(gl, w, h, o), light: createTarget(gl, w, h, { internal: gl.RGBA16F, filter: gl.NEAREST }), fresh: true };
   }
   const freeFibres = (): void => { if (!fib) return; fib.at.dispose(); deleteTarget(gl, fib.light); fib = null; };
@@ -140,7 +141,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
 
   /** The fibres one step on, and counted into the grid. */
   function move(dt: number): void {
-    if (!fib) fib = makeFibres(); const { w, h, at } = fib, q = Q[quality.level]; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
+    if (!fib) fib = makeFibres(); const { w, h, at } = fib, q = Q[quality.name]; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
     gl.bindFramebuffer(gl.FRAMEBUFFER, at.write.fb); gl.viewport(0, 0, w, h); gl.useProgram(sim.prog);
     setUniforms(gl, sim, {
       u_pos: at.read.tex[0], u_vel: at.read.tex[1], u_bend: at.read.tex[2], u_curl: curlT, u_ridge: ridgeT, u_wayA: [...moves.path.a, moves.path.r], u_wayB: [...moves.path.b, moves.path.k], u_c: uC, u_w: uW, u_cv: uV, u_time: [time, dt, (0.35 + 0.55 * level + 0.9 * calm) * (1 - 0.7 * knot.x), (0.25 + 0.75 * fold.x) * (1 - 0.6 * knot.x)],
@@ -155,13 +156,13 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
   }
 
   function picture(t: Target, c: Cam, p: StyleContext['palette']): void {
-    const { w, h, at, light } = fib!, q = Q[quality.level], b = camBasis(c), vp = viewProj(c.eye, c.target, c.fov, t.w / t.h, 0.03, 60), A = t.w / t.h;
+    const { w, h, at, light } = fib!, q = Q[quality.name], b = camBasis(c), vp = viewProj(c.eye, c.target, c.fov, t.w / t.h, 0.03, 60), A = t.w / t.h;
     if (Math.abs(c.roll) > 1e-4) { const s = Math.sin(c.roll), k = Math.cos(c.roll); for (let j = 0; j < 4; j++) { const x = vp[j * 4] * A, y = vp[j * 4 + 1]; vp[j * 4] = (x * k + y * s) / A; vp[j * 4 + 1] = y * k - x * s; } }
     // The key light stands beside the camera and wanders a little; the back light opposite, behind the mass.
     const sw = 0.75 * Math.sin(time * 0.083), up = 0.55 + 0.25 * Math.sin(time * 0.061), dir = (r: number, u: number, f: number): Vec3 => unit([0, 1, 2].map((j) => b.right[j] * r + b.up[j] * u + b.fwd[j] * f));
     const key = dir(Math.cos(sw), up, -0.42 + 0.5 * Math.sin(sw)), back = dir(-Math.cos(sw) * 0.8, 0.15 - up * 0.4, 0.75), cell = (2 * HALF) / GRID, thick = THICK / ((w * h) / q.every) / cell ** 3;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
-    const sh = shadeOf(quality.level); gl.bindFramebuffer(gl.FRAMEBUFFER, light.fb); gl.viewport(0, 0, w, h); gl.useProgram(sh.prog); setUniforms(gl, sh, { u_pos: at.read.tex[0], u_den: denT, u_eye: c.eye, u_key: key, u_back: back, u_thick: thick }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const sh = shadeOf(quality.name); gl.bindFramebuffer(gl.FRAMEBUFFER, light.fb); gl.viewport(0, 0, w, h); gl.useProgram(sh.prog); setUniforms(gl, sh, { u_pos: at.read.tex[0], u_den: denT, u_eye: c.eye, u_key: key, u_back: back, u_thick: thick }); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const m = palMix, white = (v: readonly number[], k: number): number[] => v.map((x) => mix(1, x, k)), scale = Math.sqrt(FULL / (w * h)), few = scale, seg = Math.hypot(...c.eye) < CLOSE ? 4 : 2;
     const prim = rgb(p.primary), sec = rgb(p.secondary), hi = rgb(p.highlight), acc = rgb(p.accent), glow = 1 + 0.30 * flash + 0.6 * knot.x + 0.2 * bass;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, t.w, t.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(draw.prog);
@@ -217,14 +218,14 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
       stepDt += dt;
     },
     render(ctx: StyleContext) {
-      last = { p: ctx.palette, fade: drive.fade }; const q = Q[quality.level]; if (stepDt > 0 || !fib) { move(Math.min(stepDt, 0.05)); stepDt = 0; }
+      last = { p: ctx.palette, fade: drive.fade }; const q = Q[quality.name]; if (stepDt > 0 || !fib) { move(Math.min(stepDt, 0.05)); stepDt = 0; }
       if (thumbs.length) drawThumb(thumbs.shift()!);
       const k = Math.min(q.px, Math.sqrt((q.max * 1e6) / (ctx.width * ctx.height))), w = Math.max(64, Math.round(ctx.width * k)), h = Math.max(64, Math.round(ctx.height * k));
       if (!frame || frame.w !== w || frame.h !== h) { deleteTarget(gl, frame); frame = createTarget(gl, w, h, { internal: gl.RGBA16F }); }
       picture(frame, cam, ctx.palette); ctx.bindScene(); develop(frame, ctx.palette, 0.55 + 0.45 * drive.fade);
       Object.assign(ctx.post, { exposure: 1, bloom: 0.28, bloomThreshold: 0.72, vignette: 0.25, grain: 0.03, tonemap: 'none', flash: 0 });
     },
-    setQuality(q) { if (q.level !== quality.level) freeFibres(); quality = q; },
+    setQuality(q) { if (q.name !== quality.name) freeFibres(); quality = q; },
     dispose() {
       for (const t of thumbs) t.done(null); freeFibres(); deleteTarget(gl, frame); deleteTarget(gl, small); deleteTarget(gl, cells); gl.deleteFramebuffer(denF); gl.deleteVertexArray(empty);
       [curlT, ridgeT, denT].forEach((t) => gl.deleteTexture(t)); [sim, splat, blur, draw, film, ...shades.values()].forEach((p) => gl.deleteProgram(p.prog));

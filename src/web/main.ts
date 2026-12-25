@@ -301,7 +301,7 @@ function buildBar(source: WasmFrameSource, tracks: Record<string, TrackMeta>, re
   const fmt = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   window.setInterval(() => {
     const st = renderer.stats();
-    fpsEl.textContent = `${st.fps.toFixed(0)} fps · ${st.quality.level}`;
+    fpsEl.textContent = `${st.fps.toFixed(0)} fps · ${st.quality.name}`;
     if (source.duration) clock.textContent = `${fmt(source.currentTime)} / ${fmt(source.duration)}`;
   }, 250);
   return ui;

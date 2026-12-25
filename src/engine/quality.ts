@@ -7,13 +7,19 @@
  * down; long stretches of fast frames step back up (with a ban on returning
  * to a level that just failed, so it does not oscillate). One very long frame
  * is a hitch and is ignored; several in a row are a machine that can't keep up.
+ *
+ * Ultra (1.3, D138) is High for a strong card, picked by hand: Auto never goes there. A style that knows it (`name`) does more
+ * real work; to any other it is High, drawn a quarter larger each way and brought down, so every edge and thread is finer.
  */
 
 export type QualityLevel = 'low' | 'medium' | 'high';
-export type QualityPreset = QualityLevel | 'auto';
+export type QualityName = QualityLevel | 'ultra';
+export type QualityPreset = QualityName | 'auto';
 
 export interface QualityParams {
   level: QualityLevel;
+  /** The level's name: the same, but for Ultra (whose `level` is high). */
+  name: QualityName;
   /** Scene render resolution relative to the canvas backing store. */
   renderScale: number;
   /** Velocity/pressure grid resolution (cells along the long side). */
@@ -30,17 +36,21 @@ export interface QualityParams {
   bloomLevels: number;
 }
 
-export const QUALITY_LEVELS: Record<QualityLevel, QualityParams> = {
+export const QUALITY_LEVELS: Record<QualityName, QualityParams> = {
   low: {
-    level: 'low', renderScale: 0.6, simResolution: 160, dyeResolution: 1024,
+    level: 'low', name: 'low', renderScale: 0.6, simResolution: 160, dyeResolution: 1024,
     iterations: 12, particleScale: 0.35, meshResolution: 160, bloomLevels: 4,
   },
   medium: {
-    level: 'medium', renderScale: 0.85, simResolution: 384, dyeResolution: 2048,
+    level: 'medium', name: 'medium', renderScale: 0.85, simResolution: 384, dyeResolution: 2048,
     iterations: 22, particleScale: 0.7, meshResolution: 320, bloomLevels: 5,
   },
   high: {
-    level: 'high', renderScale: 1.0, simResolution: 512, dyeResolution: 3072,
+    level: 'high', name: 'high', renderScale: 1.0, simResolution: 512, dyeResolution: 3072,
+    iterations: 32, particleScale: 1.0, meshResolution: 448, bloomLevels: 6,
+  },
+  ultra: {
+    level: 'high', name: 'ultra', renderScale: 1.25, simResolution: 512, dyeResolution: 3072,
     iterations: 32, particleScale: 1.0, meshResolution: 448, bloomLevels: 6,
   },
 };
@@ -61,11 +71,16 @@ const AUTO_MAX_SAMPLE_MS = 200;
 /** …unless this many come one after another: then every frame is that slow, and Auto steps down at once. */
 const AUTO_STUCK_FRAMES = 6;
 
-const ORDER: QualityLevel[] = ['low', 'medium', 'high'];
+/** No picture is drawn larger than this for Ultra's sake (pixels): a 4K screen has enough of its own. */
+const ULTRA_MAX = 9.2e6;
+/** How large the scene is drawn for a canvas of w by h. */
+export const sceneScale = (q: QualityParams, w: number, h: number): number => q.renderScale <= 1 ? q.renderScale : Math.max(1, Math.min(q.renderScale, Math.sqrt(ULTRA_MAX / Math.max(1, w * h))));
+
+const ORDER: QualityName[] = ['low', 'medium', 'high'];
 
 export class QualityManager {
   private preset: QualityPreset = 'medium';
-  private level: QualityLevel = 'medium';
+  private level: QualityName = 'medium';
   private samples: number[] = [];
   private displayMs = 1000 / 60;
   /** Frame interval the cap allows (ms); 0 = uncapped. */
@@ -74,7 +89,7 @@ export class QualityManager {
   private sinceChange = 0;
   /** Very long frames in a row. */
   private stuck = 0;
-  private bannedUntil: Partial<Record<QualityLevel, number>> = {};
+  private bannedUntil: Partial<Record<QualityName, number>> = {};
   private clock = 0;
   private listeners: ((p: QualityParams) => void)[] = [];
 
@@ -132,7 +147,7 @@ export class QualityManager {
     }
   }
 
-  private setLevel(l: QualityLevel): void {
+  private setLevel(l: QualityName): void {
     this.fastFor = 0;
     this.sinceChange = 0;
     this.stuck = 0;

@@ -19,7 +19,7 @@ import { createRng, type Vec3 } from '../../engine/math';
 import type { QualityParams } from '../../engine/quality';
 import type { SceneControl, StyleContext, StyleDeps, VisualStyle } from '../visual-style';
 import { camBasis, Director, type Cam, type Shot } from '../shared/director';
-import { createTarget, deleteTarget, makeProgram, setUniforms, type Target } from '../shared/gl';
+import { createTarget, deleteTarget, makeProgram, setUniforms, type Program, type Target } from '../shared/gl';
 import { Drive, rgb } from './drive';
 import { viewProj } from './mesh';
 import { trackAsset } from '../../engine/assets';
@@ -32,7 +32,8 @@ const FILES = import.meta.glob('../../assets/ferro/*.jpg', { eager: true, query:
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Real work per quality: edge samples, size (a share of the screen's, at most so many million pixels), the meshes' rings and sides near, middling and far, the mirror's size. */
-const Q: Record<QualityParams['level'], { ms: number; px: number; max: number; lod: [number, number][]; ref: number }> = {
+const Q: Record<QualityParams['name'], { ms: number; px: number; max: number; lod: [number, number][]; ref: number }> = {
+  ultra: { ms: 4, px: 1, max: 99, lod: [[24, 60], [15, 36], [8, 18]], ref: 1 },
   high: { ms: 4, px: 1, max: 99, lod: [[16, 40], [10, 24], [5, 12]], ref: 0.5 },
   medium: { ms: 2, px: 0.9, max: 1.7, lod: [[9, 21], [6, 13], [3, 8]], ref: 0.3 },
   low: { ms: 2, px: 0.75, max: 1.6, lod: [[8, 18], [5, 12], [3, 8]], ref: 0 },
@@ -98,7 +99,12 @@ export function createFerroStyle(deps: StyleDeps): VisualStyle {
   const { gl } = deps, rng = createRng(deps.seed ^ 0xfe7), drive = new Drive(), mel = new Melody(), drums = new Drums();
   let quality = deps.quality, time = 0;
   gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
-  const body = makeProgram(gl, FERRO_V, FERRO_F), near = makeProgram(gl, FERRO_V, DEPTH_F), drops = makeProgram(gl, DROP_V, DROP_F), hall = makeProgram(gl, HALL_V, HALL_F), envP = makeProgram(gl, FULL_V, ENV_F), blur = makeProgram(gl, FULL_V, BLUR_F);
+  /** The two dear ones, plainer on Low and Medium: one look at the hall instead of two, fewer looks along the lake, only the near side of each ring. */
+  const perQ = new Map<string, { body: Program; hall: Program }>();
+  const programs = (n: QualityParams['name']): { body: Program; hall: Program } => {
+    const easy = n === 'low' || n === 'medium', k = easy ? 'easy' : n; let p = perQ.get(k); if (!p) { const d = `#define TAPS ${easy ? 7 : n === 'ultra' ? 16 : 12}\n#define REFLOD ${n === 'ultra' ? '1.2' : easy ? '0.6' : '0.4'}\n#define FARSIDE ${easy ? '0.0' : '-2.0'}${easy ? '\n#define EASY' : ''}`; p = { body: makeProgram(gl, FERRO_V, FERRO_F, d), hall: makeProgram(gl, HALL_V, HALL_F, d) }; perQ.set(k, p); } return p;
+  };
+  const near = makeProgram(gl, FERRO_V, DEPTH_F), drops = makeProgram(gl, DROP_V, DROP_F), envP = makeProgram(gl, FULL_V, ENV_F, '#define FARSIDE 0.0'), blur = makeProgram(gl, FULL_V, BLUR_F);
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 
   // ── The places: where they are, how high each spike stands and how fast it moves ──
@@ -231,7 +237,7 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
     // (viewProj knows no roll: turn its picture.)
     if (Math.abs(c.roll) > 1e-4) { const s = Math.sin(c.roll), k = Math.cos(c.roll), A = f.w / f.h; for (let j = 0; j < 4; j++) { const x = vp[j * 4] * A, y = vp[j * 4 + 1]; vp[j * 4] = (x * k + y * s) / A; vp[j * 4 + 1] = y * k - x * s; } }
     // Which places are in the picture, and how near.
-    const lod = quality.level === 'high' ? [2.4, 5] : quality.level === 'medium' ? [1.8, 4] : [1.4, 3]; for (const l of lists) l.n = 0;
+    const lod = quality.name === 'ultra' ? [3.2, 7] : quality.name === 'high' ? [2.4, 5] : quality.name === 'medium' ? [1.8, 4] : [1.4, 3]; for (const l of lists) l.n = 0;
     const k0 = sat(lift.x), r0 = 2 * BALL;
     for (let i = 0; i < SITES; i++) {
       const r = SITE.r[i]; let x = SITE.x[i], y = 0.2, z = SITE.y[i];
@@ -252,7 +258,7 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       const ref = { u_ref: !mirror && f.ref ? f.ref.tex[0] : rigT };
       const spikes = (): void => patches.forEach((q, i) => { const n = lists[i].n; if (!n) return; gl.bindVertexArray(q.vao); gl.drawElementsInstanced(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0, n); });
       if (!mirror) { gl.useProgram(near.prog); setUniforms(gl, near, m); gl.colorMask(false, false, false, false); spikes(); gl.colorMask(true, true, true, true); }
-      gl.useProgram(body.prog); setUniforms(gl, body, { ...m, ...ref }); spikes();
+      const { body, hall } = programs(quality.name); gl.useProgram(body.prog); setUniforms(gl, body, { ...m, ...ref }); spikes();
       if (!mirror) { gl.uniform1f(body.u.u_lake, 1); gl.bindVertexArray(lake.vao); gl.drawElementsInstanced(gl.TRIANGLES, lake.n, gl.UNSIGNED_INT, 0, 1); }
       let n = 0; for (const q of fly) if (q.on) dropData.set([...q.at, q.r, ...q.v], n++ * 7);
       if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, ball.at); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dropData, 0, n * 7); gl.useProgram(drops.prog); setUniforms(gl, drops, m); gl.bindVertexArray(ball.vao); gl.drawElementsInstanced(gl.TRIANGLES, ball.n, gl.UNSIGNED_SHORT, 0, n); }
@@ -336,7 +342,7 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       if (ctx.width < ctx.height) cam.fov = Math.min(1.75, cam.fov * 1.45);
     },
     render(ctx: StyleContext) {
-      last = { p: ctx.palette, fade: drive.fade }; const q = Q[quality.level];
+      last = { p: ctx.palette, fade: drive.fade }; const q = Q[quality.name];
       if (!patches.length) patches = q.lod.map(([r, s]) => patch(r, s, 1.35, SITES));
       if (thumbs.length) drawThumb(thumbs.shift()!);
       const k = Math.min(q.px, Math.sqrt((q.max * 1e6) / (ctx.width * ctx.height))), w = Math.max(64, Math.round(ctx.width * k)), h = Math.max(64, Math.round(ctx.height * k));
@@ -345,7 +351,7 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       ctx.bindScene(); gl.disable(gl.BLEND); show2(frame.out);
       ctx.post.bloom = 0.72; ctx.post.bloomThreshold = 0.95;
     },
-    setQuality(q) { if (q.level !== quality.level) { freePatches(); freeFrame(frame); frame = null; } quality = q; },
-    dispose() { dead = true; for (const t of thumbs) t.done(null); freePatches(); freeFrame(frame); freeFrame(small); for (const p of [lake, ball]) { gl.deleteVertexArray(p.vao); p.bufs.forEach((b) => gl.deleteBuffer(b)); } gl.deleteVertexArray(empty); for (const q of parts) { gl.deleteVertexArray(q.vao); q.bufs.forEach((b) => gl.deleteBuffer(b)); } envFb.forEach((b) => gl.deleteFramebuffer(b)); [siteT, mapT, rigT, wallT, envT, ...Object.values(steel)].forEach((t) => gl.deleteTexture(t)); [body, near, drops, hall, envP, blur, blit].forEach((p) => gl.deleteProgram(p.prog)); },
+    setQuality(q) { if (q.name !== quality.name) { freePatches(); freeFrame(frame); frame = null; } quality = q; },
+    dispose() { dead = true; for (const t of thumbs) t.done(null); freePatches(); freeFrame(frame); freeFrame(small); for (const p of [lake, ball]) { gl.deleteVertexArray(p.vao); p.bufs.forEach((b) => gl.deleteBuffer(b)); } gl.deleteVertexArray(empty); for (const q of parts) { gl.deleteVertexArray(q.vao); q.bufs.forEach((b) => gl.deleteBuffer(b)); } envFb.forEach((b) => gl.deleteFramebuffer(b)); [siteT, mapT, rigT, wallT, envT, ...Object.values(steel)].forEach((t) => gl.deleteTexture(t)); [near, drops, envP, blur, blit, ...[...perQ.values()].flatMap((x) => [x.body, x.hall])].forEach((p) => gl.deleteProgram(p.prog)); },
   };
 }

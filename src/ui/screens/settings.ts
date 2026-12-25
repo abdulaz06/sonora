@@ -17,7 +17,7 @@ import { FLAT_ZOOM_MAX, FLAT_ZOOM_MIN } from '../../engine/camera';
 import { MAX_DRIFT_PERIOD_S, MIN_DRIFT_PERIOD_S, PALETTES, paletteFromHue, swatchCss } from '../../engine/color-engine';
 import type { QualityPreset } from '../../engine/quality';
 import type { FilterId, FluteAngle, GlyphSize } from '../../engine/filters/filters';
-import { SHOW_12 } from '../../app/release';
+import { SHOW_12, SHOW_13 } from '../../app/release';
 import { fpsCapChoices, fpsLabel, SET_MODE_INTERVALS, type Corner } from '../../ipc/settings';
 import { getStyle, presetsFor } from '../../styles/registry';
 import { optionScale, optionsFor, optionText, variantSupportsLight, type LightMode, type StyleOption } from '../../styles/visual-style';
@@ -149,7 +149,7 @@ const INFO = {
   quality: (): InfoContent => ({
     title: 'quality', scope: 'all styles',
     body: ['How much detail the graphics card draws. Higher is sharper but works the card harder (and laptops warmer).'],
-    options: [['Low', 'Smaller render size and simulations. Laptops and built-in graphics.'], ['Medium', 'Balanced. Smooth on most graphics cards.'], ['High', 'Full resolution and the finest detail.'], ['Auto', 'Starts at Medium and steps up or down to stay smooth.']],
+    options: [['Low', 'Smaller render size and simulations. Laptops and built-in graphics.'], ['Medium', 'Balanced. Smooth on most graphics cards.'], ['High', 'Full resolution and the finest detail.'], ...(SHOW_13 ? [['Ultra', 'Everything there is, drawn larger than your screen and brought down. Strong graphics cards only; Auto never picks it.'] as [string, string]] : []), ['Auto', 'Starts at Medium and steps up or down to stay smooth.']],
     media: [{ src: mediaFor('explain-quality-low'), caption: 'low' }, { src: mediaFor('explain-quality-high'), caption: 'high' }],
   }),
   fps: (hz: number): InfoContent => {
@@ -365,7 +365,7 @@ export function createSettings(ctl: Controller, platform: Platform, on: Settings
 
     // Performance
     const perf = section('performance', 'performance', 'all styles',
-      row('Quality', INFO.quality(), s.quality, segmented((['low', 'medium', 'high', 'auto'] as QualityPreset[]).map((q) => ({ value: q, label: q })), s.quality, (v) => ctl.setQuality(v), 'Quality').el),
+      row('Quality', INFO.quality(), s.quality, segmented(([...['low', 'medium', 'high'], ...(SHOW_13 ? ['ultra'] : []), 'auto'] as QualityPreset[]).map((q) => ({ value: q, label: q })), s.quality, (v) => ctl.setQuality(v), 'Quality').el),
       (() => {
         const hz = ctl.renderer.displayHz();
         const choices = fpsCapChoices(hz, s.fpsCap);

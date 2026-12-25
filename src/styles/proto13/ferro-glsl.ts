@@ -86,6 +86,22 @@ void main() {
 export const DEPTH_F = `#version 300 es
 precision mediump float; out vec4 o; void main() { o = vec4(0.0); }`;
 
+/** Which way the skin faces at u, worked out from its slope there (a tip is rounded off to a pixel, e); X and Y: along it as u.x and u.y grow; n: its base's normal; crest: how high the spikes round it stand. */
+const SLOPE = `
+vec3 slope(vec2 u, uvec4 id, float e, out vec3 X, out vec3 Y, out vec3 n, out float h, out float tip, out float lit, out float crest) {
+  float r = max(length(u), 1e-3); vec2 d = u / r, a = profile(max(r - 0.012, 0.0)), b = profile(r + 0.012), p = profile(r), t = (b - a) / (min(r, 0.012) + 0.012); float mr = length(t); t /= max(mr, 1e-4); if (r < 0.013) t = vec2(1.0, 0.0);
+  n = vec3(-d.x * t.y, t.x, -d.y * t.y); h = 0.0; tip = 0.0; lit = 0.0; crest = 0.0; vec2 g = vec2(0.0); float G = GAP * 0.99, round_ = 0.0016 + e * e / (G * G);
+  for (int i = 0; i < 4; i++) {
+    int k = int(id[i]); if (k >= ${SITES}) continue; vec4 s = texelFetch(u_site, ivec2(k & 63, k >> 6), 0); crest = max(crest, s.z * 0.86); vec2 o = (u - s.xy) / G; float d2 = dot(o, o); if (d2 >= 1.0) continue;
+    float l = sqrt(d2 + round_), w = max(1.0 - l, 0.0), w2 = w * w, v = w2 * w * (0.55 + 0.45 * w2); h += s.z * v; g -= s.z * w2 * (1.65 + 2.25 * w2) * o / (l * G); tip = max(tip, v * smoothstep(0.02, 0.12, s.z)); lit = max(lit, s.w * w);
+  }
+  for (int i = 0; i < 6; i++) { vec4 q = u_ring[i]; if (q.y <= 0.0) continue; float t0 = u_time.x - q.x, x = (r - q.w * t0) / q.z, k = q.y * exp(-x * x - t0 * 0.9), c = cos(2.2 * x), s = sin(2.2 * x); h += k * c; g -= d * k * (2.0 * x * c + 2.2 * s) / q.z; }
+  float k1 = 0.012 * u_time.y, c0 = cos((u.x + u.y) * 2.9 + u_time.x * 1.3) * 1.74; g += k1 * vec2(1.7 * cos(u.x * 1.7 + u_time.x * 0.9) + c0, 2.1 * cos(u.y * 2.1 - u_time.x * 0.7) + c0);
+  // (On the ball what stands off it is spread wider.)
+  float wide = 1.0 + h * u_body.x * step(r, 2.0 * u_ball.x) / u_ball.x; vec3 R = vec3(d.x * t.x, t.y, d.y * t.x) * mr * wide, A = vec3(-d.y, 0.0, d.x) * (r < 0.013 ? mr : p.x / r) * wide;
+  X = d.x * R - d.y * A + n * g.x; Y = d.y * R + d.x * A + n * g.y; vec3 N = normalize(cross(Y, X)); X = normalize(X); Y = normalize(Y); return dot(N, n) < 0.0 ? -N : N;
+}
+`;
 /** What the metal is like: how blurred it mirrors (steps of the hall's blurred pictures), how much. */
 const METAL = `
 uniform vec3 u_metal; uniform float u_f0, u_satin, u_key;
@@ -100,6 +116,7 @@ precision highp float; precision highp int;
 in vec2 v_u; in vec3 v_p; out vec4 o_col;
 uniform vec3 u_eye, u_cool, u_hot; uniform float u_lake, u_px, u_glint, u_mirror; uniform vec2 u_res; uniform sampler2D u_ref, u_grain; uniform float u_refOn; uniform vec4 u_lift;
 ${BODY}
+${SLOPE}
 ${ENV}
 ${METAL}
 vec4 put(vec3 c) { return vec4(c / (1.0 + max(c.r, max(c.g, c.b))), 1.0); }
@@ -109,15 +126,11 @@ void main() {
   vec3 V = normalize(v_p - u_eye); float dist = length(v_p - u_eye), px = u_px * dist, tip = 0.0, lit = 0.0, h = 0.0, crest = 0.0; vec3 N, B = vec3(0.0, 1.0, 0.0), X = vec3(1.0, 0.0, 0.0), Y = vec3(0.0, 0.0, 1.0);
   if (u_lake > 0.5) { float e = max(0.01, px), w = waves(v_u), k = smoothstep(DISC + 6.0, DISC, length(v_u)); N = normalize(vec3(-(waves(v_u + vec2(e, 0.0)) - w) / e * k, 1.0, -(waves(v_u + vec2(0.0, e)) - w) / e * k)); }
   else {
-    // The skin's own slope, taken over about a pixel: every reflection hangs on it.
-    float e = clamp(px * 0.8, 0.0012, 0.02), t, l; uvec4 id = near(v_u); Base b = base(v_u); h = off(v_u, id, tip, lit); vec3 p = b.p + b.n * h;
-    Base bx = base(v_u + vec2(e, 0.0)), by = base(v_u + vec2(0.0, e)); vec3 x = bx.p + bx.n * off(v_u + vec2(e, 0.0), id, t, l), y = by.p + by.n * off(v_u + vec2(0.0, e), id, t, l);
-    X = normalize(x - p); Y = normalize(y - p); N = normalize(cross(y - p, x - p)); B = b.n; if (dot(N, B) < 0.0) N = -N;
-    for (int i = 0; i < 4; i++) { int k = int(id[i]); if (k < ${SITES}) crest = max(crest, texelFetch(u_site, ivec2(k & 63, k >> 6), 0).z * 0.86); }
+    N = slope(v_u, near(v_u), px, X, Y, B, h, tip, lit, crest);
   }
   float curve = min(length(fwidth(N)), 1.0), flat_ = smoothstep(0.90, 0.985, N.y) * smoothstep(0.4, 0.05, v_p.y);
   // Its grain: fine relief that turns the light by a hair, and patches that are a little more or less polished. It lies on the skin, so it is drawn out along the spikes.
-  vec3 gr = texture(u_grain, v_u * 2.3).rgb, g2 = texture(u_grain, v_u.yx * 0.61 + 0.3).rgb; vec2 g = (gr.rg - 0.5) * 0.30 * u_satin; N = normalize(N + (X * g.x + Y * g.y) * (1.0 - 0.7 * flat_)); float rough = (gr.b - 0.5) * 0.5 + (g2.b - 0.5) * 0.9;
+  vec3 gr = texture(u_grain, v_u * 2.3).rgb, g2 = texture(u_grain, v_u.yx * 0.61 + 0.3).rgb; vec2 g = (gr.rg - 0.5) * 0.20 * u_satin; N = normalize(N + (X * g.x + Y * g.y) * (1.0 - 0.7 * flat_)); float rough = (gr.b - 0.5) * 0.5 + (g2.b - 0.5) * 0.9;
   if (dot(N, V) > 0.0) N = normalize(N - 1.02 * dot(N, V) * V);
   // (Right at an outline the mesh is straight where the skin is round: no glare there, or it would show as a row of dots.)
   vec3 R = reflect(V, N); float c = clamp(-dot(N, V), 0.0, 1.0), fr = pow(1.0 - c, 5.0) * (0.3 + 0.7 * smoothstep(0.0, 0.16, c)), F = u_f0 + (1.0 - u_f0) * fr;
@@ -125,7 +138,12 @@ void main() {
   float lod = clamp(u_satin * 2.1 + 0.6 + rough * u_satin + log2(1.0 + 24.0 * curve), 0.0, 6.0);
   // What stands round it is in the way low down: there it mirrors its neighbours, and they the hall a second time.
   float room = clamp(crest - h, 0.0, 2.0) / (GAP * 0.62), el = dot(R, B), open = smoothstep(-0.45, 0.35, el - 0.55 * room / sqrt(1.0 + room * room)), deep = 1.0 / (1.0 + 0.9 * room * room);
-  vec3 first = mix(sees(v_p, R, lod), sees(v_p, R, lod * 0.45), 0.36), up = normalize(reflect(R, normalize(R - B * el + 1e-4)) + B * 0.35), again = open < 0.98 ? sees(v_p, up, min(lod + 1.6, 6.0)) * (u_f0 * 0.9 + 0.16) * u_metal * deep : vec3(0.0);
+  #ifdef EASY
+  vec3 first = sees(v_p, R, lod * 0.86);
+#else
+  vec3 first = mix(sees(v_p, R, lod), sees(v_p, R, lod * 0.45), 0.36);
+#endif
+  vec3 up = normalize(reflect(R, normalize(R - B * el + 1e-4)) + B * 0.35), again = open < 0.98 ? sees(v_p, up, min(lod + 1.6, 6.0)) * (u_f0 * 0.9 + 0.16) * u_metal * deep : vec3(0.0);
   // The ball stands over the lake: whatever looks up into it sees it, dark.
   vec3 C = vec3(0.0, u_lift.x, 0.0) - v_p; float tc = dot(C, R), d2 = dot(C, C) - tc * tc, rr = u_lift.y; if (tc > rr && u_lift.z > 0.01) { float s = u_lift.z * smoothstep(rr * 1.25, rr * 0.70, sqrt(max(d2, 0.0))); first *= 1.0 - 0.94 * s; }
   vec3 L = mix(again, first, open);
@@ -133,7 +151,7 @@ void main() {
   if (u_refOn > 0.5 && flat_ > 0.01) {
     vec2 uv = gl_FragCoord.xy / u_res + N.xz * vec2(0.05, 0.09) / (1.0 + 0.12 * dist); float s = u_satin * (0.022 + 0.05 * smoothstep(0.0, 0.5, c)); vec3 m = vec3(0.0); float w = 0.0;
     // (Seen flat it is drawn out up and down; from above it is as soft every way.)
-    vec2 S = vec2(s * mix(0.10, 0.55, smoothstep(0.3, 0.9, c)), s); for (int i = 0; i < 12; i++) { float r = sqrt((float(i) + 0.5) / 12.0), a = float(i) * 2.399963, k = exp(-1.6 * r * r); m += got(textureLod(u_ref, uv + vec2(cos(a), sin(a)) * r * S, 0.4 + 1.9 * u_satin).rgb) * k; w += k; } L = mix(L, m / w, flat_);
+    vec2 S = vec2(s * mix(0.10, 0.55, smoothstep(0.3, 0.9, c)), s); for (int i = 0; i < TAPS; i++) { float r = sqrt((float(i) + 0.5) / float(TAPS)), a = float(i) * 2.399963, k = exp(-1.6 * r * r); m += got(textureLod(u_ref, uv + vec2(cos(a), sin(a)) * r * S, REFLOD + 1.9 * u_satin).rgb) * k; w += k; } L = mix(L, m / w, flat_);
   }
   else if (flat_ > 0.01) L = mix(L, 0.55 * smooth_(onto(normalize(vec3(R.x, R.y * 0.9 + 0.01, R.z))), 1.5), flat_ * 0.8);
   vec3 tint = mix(u_metal, vec3(1.0), fr), col = L * F * tint * mix(u_key, 1.0, flat_);

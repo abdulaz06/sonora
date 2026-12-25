@@ -24,7 +24,7 @@
 - [x] Oculus: every pool bottomless
 - [x] Ferro: a steel rotunda, a hanging magnet, satin metal that mirrors the hall, seven cameras (D142)
 - [x] Fibre: wide from every side, dives through on a drop, swoops on big hits, fine bent threads that shine like hair (D143)
-- [ ] Ultra quality; Medium and Low faster
+- [x] Ultra quality; Medium and Low faster (D138)
 - [ ] Every test and gate, controller, other styles unchanged
 - [ ] Review page, party build, menu pictures
 - [ ] Extras

@@ -21,6 +21,8 @@ import type { Song } from './song';
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Every shot renders this much of the song before its first frame (s). */
+const ULTRA_STYLES: ReadonlySet<string> = new Set(['oculus', 'ferro', 'fibre']);
+
 export const WARM_S = 8;
 /** Engine seed for exports (the harness's). */
 const SEED = 1234;
@@ -192,7 +194,8 @@ export async function renderExport(
       const r = initRenderer(canvas, { autoStart: false, preserveDrawingBuffer: true, seed: SEED, fixedSize: true, offline: true, initialStyle: sh.style as StyleId });
       try {
         r.camera.portraitFraming = s.portrait && RH > RW ? 1 : 0;
-        r.setQuality('high');
+        // (Nobody waits for a frame here: the styles that know Ultra get it. The others keep the look their clips have always had.)
+        r.setQuality(ULTRA_STYLES.has(sh.style) ? 'ultra' : 'high');
         r.setLightMode('auto');
         applyShot(r, sh, s.albumPalette, false);
         await r.ready();

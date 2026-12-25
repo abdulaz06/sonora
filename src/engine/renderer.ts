@@ -36,7 +36,7 @@ import { FlashGuard } from './flash-guard';
 import { GenerativeState } from './generative';
 import { buildProgram } from './gl-utils';
 import { PostProcessPipeline } from './post-process';
-import { QualityManager, type QualityParams, type QualityPreset } from './quality';
+import { QualityManager, sceneScale, type QualityParams, type QualityPreset } from './quality';
 import { debugFlags } from './debug-flags';
 import { FilterPass, getDefaultFilter, type FilterSettings } from './filters/filters';
 
@@ -432,9 +432,9 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
       const k = fadeAlpha * blackLevel;
       legacyPost.apply(quadVAO, time, [k, k, k]);
     } else {
-      const q = quality.params;
-      sceneW = Math.max(1, Math.round(canvas.width * q.renderScale));
-      sceneH = Math.max(1, Math.round(canvas.height * q.renderScale));
+      const q = quality.params, scale = sceneScale(q, canvas.width, canvas.height);
+      sceneW = Math.max(1, Math.round(canvas.width * scale));
+      sceneH = Math.max(1, Math.round(canvas.height * scale));
       artPost.resize(sceneW, sceneH, canvas.width, canvas.height, q.bloomLevels);
       ctx.width = sceneW; ctx.height = sceneH;
       camera.setAspect(sceneW / sceneH);

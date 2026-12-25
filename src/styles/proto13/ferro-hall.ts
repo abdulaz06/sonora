@@ -157,7 +157,7 @@ vec3 ringLight(vec3 p, vec3 n, vec3 v, float a, out vec3 spec) {
   for (int i = 0; i < 3; i++) {
     float R = RING_R[i], y = u_hang[i].x + dot(u_hang[i].yz, e) * R; vec4 l = texture(u_rig, vec2(at, (float(i) + 0.5) / 4.0)); vec3 col = mix(u_ringC, u_hot, l.y) * l.x;
     // (The near side, and the far one a third as strong.)
-    for (float s = 1.0; s > -2.0; s -= 2.0) { vec3 q = vec3(e.x * R * s, y, e.y * R * s) - p; float d2 = dot(q, q) + 2.5, d = sqrt(d2); q /= d; float down = max(q.y, 0.0), k = R * 4.0 * down * (s > 0.0 ? 1.0 : 0.7) / d2; c += col * k * max(dot(n, q), 0.0); vec3 h = normalize(q - v); spec += col * k * ggx(max(dot(n, h), 0.0), a) * 0.25; }
+    for (float s = 1.0; s > FARSIDE; s -= 2.0) { vec3 q = vec3(e.x * R * s, y, e.y * R * s) - p; float d2 = dot(q, q) + 2.5, d = sqrt(d2); q /= d; float down = max(q.y, 0.0), k = R * 4.0 * down * (s > 0.0 ? 1.0 : 0.7) / d2; c += col * k * max(dot(n, q), 0.0); vec3 h = normalize(q - v); spec += col * k * ggx(max(dot(n, h), 0.0), a) * 0.25; }
   }
   return c;
 }

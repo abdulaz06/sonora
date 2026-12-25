@@ -47,7 +47,7 @@ document.body.append(
     sec('buttons',
       h('div', { class: 'row' }, button('Start', { variant: 'primary', iconAfter: 'arrowRight' }), button('Settings'), button('Menu', { variant: 'ghost', icon: 'grid' })),
       h('div', { class: 'row' }, button('Small', { size: 'sm' }), button('', { icon: 'expand', title: 'Fullscreen' }), button('Large', { size: 'lg', variant: 'primary' }))),
-    sec('segmented', segmented([{ value: 'low', label: 'low' }, { value: 'medium', label: 'medium' }, { value: 'high', label: 'high' }, { value: 'auto', label: 'auto' }], 'medium', () => undefined).el,
+    sec('segmented', segmented([{ value: 'low', label: 'low' }, { value: 'medium', label: 'medium' }, { value: 'high', label: 'high' }, { value: 'ultra', label: 'ultra' }, { value: 'auto', label: 'auto' }], 'medium', () => undefined).el,
       segmented([{ value: 'd', label: 'Depth' }, { value: 'f', label: 'Flat' }], 'd', () => undefined).el),
     sec('slider', slider({ min: 0, max: 100, value: 60, tick: 60, ends: ['smooth', 'punchy'], onInput: () => undefined }).el,
       slider({ min: 0, max: 360, value: 200, hue: true, onInput: () => undefined }).el),

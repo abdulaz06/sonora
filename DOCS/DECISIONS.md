@@ -668,6 +668,8 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 ## D138 — Quality: High may use what a good card has, Ultra on top, and the low end gets faster
 **Why:** Abdul: "always good to expand our settings and support, even though increasing the higher-end options doesn't help as much as optimizing the lower ones."
 **Decision:** for the 1.3 styles High may cost up to about 14 ms at 1080p, and Ultra goes past that. Medium stays near 2.5 ms and Low lighter still.
+**How:** Ultra is picked by hand (Auto stops at High; shown only with the 1.3 styles). Oculus, Ferro and Fibre do more real work at it (twice the fibres, finer water, shadows and spikes, a full-size mirror); every style is drawn a quarter larger each way and brought down, up to about 9 million pixels. Styles from before 1.3 are told "High", so none of them changed. Exports of the three use Ultra.
+**Graphics time at 1080p, Low / Medium / High / Ultra (ms, `scripts/gpu-profile.mjs`; the song's analysis and the browser add about 0.9):** Ferro 1.2 / 2.4 / 5.1 / 8.5 (Low and Medium were 1.6 and 3.5: the metal's slope is worked out exactly from one look instead of nine), Fibre 1.0 / 2.0 / 6.1 / 10.9, Oculus 1.1 / 1.6 / 3.1 / 10.4, Cross 1.4 / 2.3 / 5.2 / 9.7, Baths 1.2 / 1.8 / 5.3 / 8.3, Atrium 1.1 / 1.5 / 5.1 / 8.4, Portals 1.3 / 2.3 / 6.1 / 9.5, Stair 1.1 / 1.8 / 4.6 / 6.5 (Medium draws nine tenths of the size each way now).
 
 ## D139 — Oculus's water: real waves, still at rest
 **Why:** the water trembled all the time, as if a speaker lay under it, so nothing in the song showed; and its reflections looked like an old game's.
