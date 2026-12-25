@@ -341,15 +341,16 @@ async function otherControls(p, source) {
 
 try {
   for (const source of SOURCES) {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: source === 'mic' ? ['microphone'] : [] });
+    // A machine without a graphics card needs seconds for one frame of the heaviest styles, and a click waits for frames.
+    // This test is about the controls, not the picture: there it draws at 0.4 of the size (the layout stays) and at Low.
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SLOW ? 0.4 : 1, permissions: source === 'mic' ? ['microphone'] : [] });
+    ctx.setDefaultTimeout(SLOW ? 90000 : 30000);
     const p = await ctx.newPage();
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(`${BASE}/live`);
     await p.waitForFunction(() => window.__live, null, { timeout: 30000 });
     await p.evaluate(() => localStorage.clear());
-    // A machine without a graphics card needs seconds for one frame of the heaviest styles at Medium, and a click waits
-    // for frames. This test is about the controls, not the picture: Low there (after the stored settings are cleared).
     if (SLOW) await p.evaluate(() => window.__live.controller.setQuality('low'));
     await startSource(p, source);
     await stylesViaDetail(p, source);
