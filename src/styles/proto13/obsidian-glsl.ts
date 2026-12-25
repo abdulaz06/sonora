@@ -57,6 +57,11 @@ float lit(vec3 p, float bias) {
   vec4 a = vec4(texelFetch(u_lan, clamp(i, ivec2(0), z), 0).r, texelFetch(u_lan, clamp(i + ivec2(1, 0), ivec2(0), z), 0).r, texelFetch(u_lan, clamp(i + ivec2(0, 1), ivec2(0), z), 0).r, texelFetch(u_lan, clamp(i + ivec2(1, 1), ivec2(0), z), 0).r); a = step(vec4(L), a);
   return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y);
 }
+/** The same on a face (G: which way it looks): stood a little off it and looked for five times over, or a face the light only grazes shows the lantern's own steps. */
+float shone(vec3 p, vec3 G, float open) {
+  vec3 d = p - u_heart.xyz; float D = max(length(d), 1e-3), t = 3.6 / float(textureSize(u_lan, 0).x) * D; vec3 a = cross(d, abs(d.y) < 0.8 * D ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)); a *= t / max(length(a), 1e-4); vec3 b = cross(d / D, a), o = p + G * min(1.6 * t, 0.35 * open);
+  return 0.28 * lit(o, 0.03) + 0.18 * (lit(o + a * 1.1 + b * 0.4, 0.03) + lit(o - a * 0.4 + b * 1.1, 0.03) + lit(o - a * 1.1 - b * 0.4, 0.03) + lit(o + a * 0.4 - b * 1.1, 0.03));
+}
 /** The same for a place outside all of them, softer: lod says how much. */
 float way(vec3 d, float lod) { d = normalize(d); vec3 a = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0))), b = cross(d, a); float s = 1.6 * exp2(lod) / float(textureSize(u_lan, 0).x), w = 0.0; for (int i = 0; i < 8; i++) { float t = float(i) * 0.7854 + 0.3, r = (i & 1) == 0 ? s : 2.1 * s; w += textureLod(u_lan, oct(d + (a * cos(t) + b * sin(t)) * r), lod).g; } return w * 0.125; }`;
 
@@ -106,7 +111,7 @@ vec3 struck(vec3 p, vec3 n, vec4 s, vec4 m, float px, out float ridge) {
 }
 vec3 palette(float t) { t = fract(t) * 4.0; int i = int(t); float f = smoothstep(0.15, 0.85, t - float(i)); return mix(u_pal[i], u_pal[(i + 1) & 3], f); }
 /** The heart's light on a face: straight on it, and handed on between the walls of a crack. */
-vec3 warmth(vec3 p, vec3 N, float deep, float open) { vec3 L = u_heart.xyz - p; float D2 = dot(L, L), D = sqrt(D2), l = lit(p, 0.03); return ember(D) * (0.0065 * l * pow(max(dot(N, L / D), 0.0), 1.5) / (D2 + 0.10) + smoothstep(0.0, 0.05, deep) * 0.17 * exp(-D / (0.10 + 0.9 * open)) * smoothstep(0.0, 0.05, open) * exp(-open * 3.5)); }
+vec3 warmth(vec3 p, vec3 N, float deep, float open, float l) { vec3 L = u_heart.xyz - p; float D2 = dot(L, L), D = sqrt(D2); return ember(D) * (0.0065 * l * pow(max(dot(N, L / D), 0.0), 1.5) / (D2 + 0.10) + smoothstep(0.0, 0.05, deep) * 0.17 * exp(-D / (0.10 + 0.9 * open)) * smoothstep(0.0, 0.05, open) * exp(-open * 3.5)); }
 void main() {
   vec4 q = texelFetch(u_sh, ivec2(v_k.x, 1), 0), m2 = texelFetch(u_sh, ivec2(v_k.x, 2), 0), md = texelFetch(u_sh, ivec2(v_k.x, 3), 0), fp = texelFetch(u_face, ivec2(v_k.y, 0), 0), fs = texelFetch(u_face, ivec2(v_k.y, 1), 0), fm = texelFetch(u_face, ivec2(v_k.y, 2), 0);
   vec3 V = u_eye - v_p; float dist = length(V); V /= dist; float px = dist * u_px, ridge = 0.0, edge = v_e.y; vec3 n;
@@ -115,22 +120,23 @@ void main() {
   vec3 N = turn(q, n), G = turn(q, edge < 0.5 ? fp.xyz : normalize(v_n)); float nv = dot(N, V); if (nv < 0.02) { N = normalize(N + V * (0.02 - nv)); nv = 0.02; }
   float bend = min(length(fwidth(n)), 0.8), rough = 0.006 + 0.030 * noise(v_o * 3.1 + 4.0) * noise(v_o * 13.0) + 0.10 * edge + 0.05 * ridge + (fs.w < 0.5 ? 0.0 : 0.030), c = rough + 0.8 * bend, F = 0.045 + 0.955 * pow(max(1.0 - nv, 0.0), 5.0);
   // (deep: on a sliver of a face, seen edge on, a value may be read from outside it and lie far below nothing; exp() of that is infinite, and the bloom spreads one such pixel over the whole picture: scripts/blinks.mjs.)
-  vec3 R = reflect(-V, N); float rg = dot(R, G); if (rg < 0.0) R = normalize(R - G * rg * 1.02); float open = m2.z, deep = max(v_e.x, 0.0); vec3 see;
+  vec3 R = reflect(-V, N); float rg = dot(R, G); if (rg < 0.0) R = normalize(R - G * rg * 1.02); float open = m2.z, deep = max(v_e.x, 0.0), li = shone(v_p, G, open); vec3 see;
 #ifdef TRACE
   float T, thick; vec3 hn; int id; see = studio(v_p, R, c) + fires(v_p, R, c);
-  if (deep > 0.004 || open > 0.2) { if (seek(v_p + G * 2e-3, R, v_k.x, 12.0, T, hn, id, thick)) { vec3 hp = v_p + R * T, hr = reflect(R, hn); float hf = 0.06 + 0.94 * pow(max(1.0 - max(dot(-R, hn), 0.0), 0.0), 5.0), ho = texelFetch(u_sh, ivec2(id, 2), 0).z; see = mix(see, studio(hp, hr, 0.10) * hf * (ho > 0.12 ? 1.0 : 0.35) + warmth(hp, hn, 0.1, ho) * 1.6, clamp(thick / (0.012 + 5.0 * T * c), 0.0, 1.0)); } }
+  if (deep > 0.004 || open > 0.2) { if (seek(v_p + G * 2e-3, R, v_k.x, 12.0, T, hn, id, thick)) { vec3 hp = v_p + R * T, hr = reflect(R, hn); float hf = 0.06 + 0.94 * pow(max(1.0 - max(dot(-R, hn), 0.0), 0.0), 5.0), ho = texelFetch(u_sh, ivec2(id, 2), 0).z; see = mix(see, studio(hp, hr, 0.10) * hf * (ho > 0.12 ? 1.0 : 0.35) + warmth(hp, hn, 0.1, ho, lit(hp, 0.03)) * 1.6, clamp(thick / (0.012 + 5.0 * T * c), 0.0, 1.0)); } }
 #else
   // (Down in a crack little of the studio is left to see.)
-  float shut = exp(-deep / (0.03 + 1.3 * open)); see = studio(v_p, R, c) * shut + fires(v_p, R, c) * lit(v_p, 0.03);
+  float shut = exp(-deep / (0.03 + 1.3 * open)); see = studio(v_p, R, c) * shut + fires(v_p, R, c) * li;
 #endif
   float airy = exp(-deep / (0.05 + 1.6 * open)); vec3 wide = studio(v_p, R, 0.50) * airy, col = see * F + wide * 0.045;
   // The glass's own colour: thin layers, laid down as it flowed, that shine where the light is wide.
   vec3 st = v_o + md.xyz; float band = st.y * 1.15 + st.x * 0.55 + 0.55 * noise(st * 1.6 + 3.0) + 0.18 * noise(st * 5.0), wave = 0.5 + 0.5 * sin(band * 23.0), ln = wave * wave * 0.8 + 0.2; col += palette(band * 0.9 + 0.25 * nv) * wide * ln * u_sheen * (0.35 + 0.65 * nv);
-  col += warmth(v_p, N, deep, open) * (1.0 + 5.0 * edge) + fires(v_p, R, 0.42) * lit(v_p, 0.03) * (0.10 + F) + u_glow * 0.05 * m2.w * smoothstep(0.0, 0.08, deep);
+  col += warmth(v_p, N, deep, open, li) * (1.0 + 5.0 * edge) + fires(v_p, R, 0.42) * li * (0.10 + F) + u_glow * 0.05 * m2.w * smoothstep(0.0, 0.08, deep);
 #ifdef GLASS
+  // (What comes through it. In clear glass the lamps behind would burn it out: there they are held back.)
   { vec3 r = refract(-V, N, 0.667), o = back(q, v_p - texelFetch(u_sh, ivec2(v_k.x, 0), 0).xyz), d = back(q, r), xn = -d; float t = 9.0; int first = int(m2.x), last = first + int(m2.y);
     for (int k = first; k < last; k++) { vec4 f = texelFetch(u_face, ivec2(k, 0), 0); float dn = dot(f.xyz, d); if (dn > 1e-4) { float x = max((f.w - dot(f.xyz, o)) / dn, 0.0); if (x < t) { t = x; xn = f.xyz; } } }
-    vec3 T3 = exp(-u_sigma * t); if (max(T3.x, max(T3.y, T3.z)) > 0.004) { vec3 wn = turn(q, xn), x = v_p + r * t, y = refract(r, -wn, 1.5); if (dot(y, y) < 0.1) y = reflect(r, -wn); vec3 L = u_heart.xyz - x; float D2 = dot(L, L); float a2 = exp(-max(deep, 0.0) / (0.05 + 1.6 * open)); col += (1.0 - F) * T3 * (studio(x, y, 0.06 + 0.10 * t) * mix(1.0, a2, 0.6) * 0.8 + fires(x, y, 0.08) * lit(x, 0.05) + ember(sqrt(D2)) * 0.16 * lit(x, 0.05) * (0.3 + 0.7 * max(dot(wn, L) / sqrt(D2), 0.0)) / (D2 + 0.10)); } }
+    vec3 T3 = exp(-u_sigma * t); if (max(T3.x, max(T3.y, T3.z)) > 0.004) { vec3 wn = turn(q, xn), x = v_p + r * t, y = refract(r, -wn, 1.5); if (dot(y, y) < 0.1) y = reflect(r, -wn); vec3 L = u_heart.xyz - x; float D2 = dot(L, L), lx = shone(x, wn, open); float a2 = exp(-max(deep, 0.0) / (0.05 + 1.6 * open)); col += (1.0 - F) * T3 * (studio(x, y, 0.06 + 0.10 * t) * mix(1.0, a2, 0.6) * (0.8 - 0.66 * exp(-0.30 * min(u_sigma.r, min(u_sigma.g, u_sigma.b)))) + fires(x, y, 0.08) * lx + ember(sqrt(D2)) * 0.16 * lx * (0.3 + 0.7 * max(dot(wn, L) / sqrt(D2), 0.0)) / (D2 + 0.10)); } }
 #endif
   // (A worn edge thinner than a dot of the screen would come out as a dotted line: it fades instead.)
   if (edge > 0.5) col *= 0.12 + 0.88 * smoothstep(1.1, 0.30, length(fwidth(v_n)));
@@ -218,5 +224,5 @@ precision highp float; in vec2 v_n; out vec4 o_col; uniform sampler2D u_t; unifo
 void main() { vec2 u = v_n * 0.5 + 0.5; vec3 c = texture(u_t, u).rgb * 0.30; c += (texture(u_t, u + u_d * 1.35).rgb + texture(u_t, u - u_d * 1.35).rgb) * 0.25; c += (texture(u_t, u + u_d * 3.2).rgb + texture(u_t, u - u_d * 3.2).rgb) * 0.10; o_col = vec4(c, 1.0); }`;
 export const SHOW_F = `#version 300 es
 precision highp float; uniform sampler2D u_t, u_haze; uniform float u_k; in vec2 v_n; out vec4 o_col;
-// (The samples were averaged as they will look, not as they are: a lamp's edge stays smooth.)
-void main() { vec2 u = v_n * 0.5 + 0.5; vec3 c = texture(u_t, u).rgb; c = c / max(1.0 - max(c.r, max(c.g, c.b)), 0.02) + texture(u_haze, u).rgb * u_k; o_col = vec4(c, 1.0); }`;
+// (The samples were averaged as they will look, not as they are: a lamp's edge stays smooth. The haze has a ceiling: however hot the heart, the dark between the pieces stays.)
+void main() { vec2 u = v_n * 0.5 + 0.5; vec3 c = texture(u_t, u).rgb; c = c / max(1.0 - max(c.r, max(c.g, c.b)), 0.02) ; vec3 h = texture(u_haze, u).rgb * u_k; c += h / (1.0 + 1.7 * max(h.r, max(h.g, h.b))); o_col = vec4(c, 1.0); }`;
