@@ -120,7 +120,8 @@ export function initRemoteHost(ctl: Controller, shell: Shell, platform: Platform
     if (!was) { sentArt = ''; sentScenes = ''; void refreshMonitors(); broadcast(); }
   };
   // Auto moves between scenes on its own, and a look's scenes appear once it has loaded.
-  window.setInterval(() => { if (!linked()) return; const k = JSON.stringify(scenesNow()); if (k !== lastScene) { lastScene = k; broadcast(); } }, SCENES_MS);
+  // (With the menu up nothing is drawn, so a style chosen on the controller is put in place here.)
+  window.setInterval(() => { if (!linked()) return; ctl.renderer.settle(); const k = JSON.stringify(scenesNow()); if (k !== lastScene) { lastScene = k; broadcast(); } }, SCENES_MS);
   // Drop the preview as soon as the controller goes quiet.
   window.setInterval(() => { if (!linked() && tap?.isActive()) tap.setActive(false); }, 500);
 

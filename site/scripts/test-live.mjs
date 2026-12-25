@@ -18,7 +18,8 @@ import { chromium } from 'playwright';
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** How long a switch may take (software WebGL in CI compiles Voyage slowly: --slow). */
-const SWITCH_TIMEOUT_MS = process.argv.includes('--slow') ? 45000 : 8000;
+const SLOW = process.argv.includes('--slow');
+const SWITCH_TIMEOUT_MS = SLOW ? 45000 : 8000;
 const STEP_PAUSE_MS = 250;
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -347,6 +348,9 @@ try {
     await p.goto(`${BASE}/live`);
     await p.waitForFunction(() => window.__live, null, { timeout: 30000 });
     await p.evaluate(() => localStorage.clear());
+    // A machine without a graphics card needs seconds for one frame of the heaviest styles at Medium, and a click waits
+    // for frames. This test is about the controls, not the picture: Low there (after the stored settings are cleared).
+    if (SLOW) await p.evaluate(() => window.__live.controller.setQuality('low'));
     await startSource(p, source);
     await stylesViaDetail(p, source);
     await quickSwitcher(p, source);

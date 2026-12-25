@@ -194,6 +194,8 @@ export interface Renderer {
   stats(): RendererStats;
   /** 1.3: the current look's scene picker (places / camera shots), or null. */
   scenes(): SceneControl | null;
+  /** While nothing is drawn (the menu is up): finish a style switch now instead of on the next frame, so a linked controller has the new look's scenes. */
+  settle(): void;
   /** 1.3: where each style's look should start (a saved scene and Auto), applied whenever a style is made or its look changes. */
   setScenePrefs(fn: ((style: StyleId, look: string) => ScenePref | undefined) | null): void;
 }
@@ -336,6 +338,16 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     beatPulse, colorEngine, generative, offline: !!options.offline,
   };
 
+  /** The style being switched to takes over (what was on screen has faded out, or nothing is on screen). */
+  function swapIn(d: StyleDescriptor): void {
+    style.dispose();
+    descriptor = d;
+    pending = null;
+    if (pendingLook) { variant = pendingLook.variant; depth = pendingLook.depth; pendingLook = null; }
+    variant = descriptor.variants.some((v) => v.id === variant) ? variant : descriptor.defaultVariant;
+    style = makeStyle(descriptor);
+  }
+
   function step(rawDt: number): void {
     if (frozen) { for (const e of events.drain()) for (const l of eventListeners) l(e); return; }
     const dt = Math.min(Math.max(rawDt, 0), MAX_DT);
@@ -353,14 +365,7 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
     const fadeRate = 2 / STYLE_FADE_SECONDS;
     if (pending) {
       fadeAlpha = Math.max(0, fadeAlpha - fadeRate * dt);
-      if (fadeAlpha <= 0) {
-        style.dispose();
-        descriptor = pending;
-        pending = null;
-        if (pendingLook) { variant = pendingLook.variant; depth = pendingLook.depth; pendingLook = null; }
-        variant = descriptor.variants.some((v) => v.id === variant) ? variant : descriptor.defaultVariant;
-        style = makeStyle(descriptor);
-      }
+      if (fadeAlpha <= 0) swapIn(pending);
     } else if (fadeAlpha < 1) {
       fadeAlpha = Math.min(1, fadeAlpha + fadeRate * dt);
     }
@@ -664,6 +669,12 @@ export function initRenderer(canvas: HTMLCanvasElement, options: RendererOptions
       applyScenePref(style, descriptor.id);
     },
     scenes: () => (pending ? null : style.scenes?.() ?? null),
+    settle(): void {
+      if (running) return;
+      if (pending) { fadeAlpha = 0; swapIn(pending); }
+      if (style !== BLANK) return;
+      if (styleLoaded(descriptor.id)) { style = makeStyle(descriptor); fadeAlpha = 0; } else void loadStyle(descriptor.id);
+    },
     setScenePrefs(fn) { scenePref = fn; },
     getVariant: () => style.getVariant?.() ?? variant,
     setLightMode(m: LightMode): void { lightMode = m; },

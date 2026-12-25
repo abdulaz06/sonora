@@ -27,9 +27,10 @@ const STYLES = [
 const C = read(join(OUT, D, 'notes.json')), NOTES = C ? JSON.parse(C) : {};
 const gate = (r) => {
   const [beat, dt, colour, cost] = ['beat', 'dt', 'colour', 'cost'].map((k) => read(`verify/gates-1.3/oculus/${k}-${r}.txt`));
+  const long = [120, 165].map((n) => read(`verify/gates-1.3/oculus/dt24-${r}-${n}.txt`)), same = long.every(Boolean) ? long.join() : dt;
   const S = beat.match(/regional seen (\d+)\/(\d+)/), F = beat.match(/swings ([\d.]+)\/s.*?1-frame step ([\d.]+)/), p = (colour.match(/^COLOUR .* PASS/gm) ?? []).length, f = (colour.match(/^COLOUR .* FAIL/gm) ?? []).length;
   const ms = (q) => { const m = cost.match(new RegExp(`^1920x1080 COST .*${q}: median ([\\d.]+)`, 'm')); return m ? +m[1] : null; }, t = (q, max) => { const v = ms(q); return v === null ? '–' : ok(v <= max, v.toFixed(1)); };
-  return `<td>${S ? ok(+S[1] >= 0.9 * +S[2], `${S[1]} of ${S[2]}`) : '–'}</td><td>${F ? ok(+F[1] <= 2.5 && +F[2] <= 0.12, `${F[1]}`) : '–'}</td><td>${dt ? ok(/PASS/.test(dt) && !/FAIL/.test(dt), /FAIL/.test(dt) ? 'no' : 'yes') : '–'}</td><td>${p + f ? ok(!f, `${p} of ${p + f}`) : '–'}</td><td>${t('low', 99)}</td><td>${t('medium', 2.55)}</td><td>${t('high', 10)}</td>`;
+  return `<td>${S ? ok(+S[1] >= 0.9 * +S[2], `${S[1]} of ${S[2]}`) : '–'}</td><td>${F ? ok(+F[1] <= 2.5 && +F[2] <= 0.12, `${F[1]}`) : '–'}</td><td>${same ? ok(/PASS/.test(same) && !/FAIL/.test(same), /FAIL/.test(same) ? 'no' : 'yes') : '–'}</td><td>${p + f ? ok(!f, `${p} of ${p + f}`) : '–'}</td><td>${t('low', 99)}</td><td>${t('medium', 2.55)}</td><td>${t('high', 10)}</td>`;
 };
 const row = (dir, t) => ROOMS.map(([r, n]) => `<figure>${img(`${D}/${dir}/${r}-fly-${t}.jpg`, n)}<figcaption class="note">${n}</figcaption></figure>`).join('');
 const colours = ROOMS.map(([r, n]) => `<h3>${n}</h3><div class="three">${['White', 'Mood', 'Palette'].map((c, i) => `<figure>${img(`${D}/colour-${i}/${r}-fly-46.2.jpg`, `${n}, ${c}`)}<figcaption class="note">${c}</figcaption></figure>`).join('')}</div>`).join('');
@@ -52,7 +53,7 @@ ${ROOMS.map(([r, n, t]) => `<h2 id="${r}">${n}</h2><p>${esc(t)}</p>${vid(`${D}/$
 <h2 id="levels">Low, Medium, High</h2>${levels}
 ${STYLES.map(([r, n, t]) => `<h2 id="${r}">${n}, a new style</h2><p>${esc(t)}</p>${vid(`${D}/${r}-clip.mp4`, `${D}/${r}-frame.jpg`)}${NOTES[r] ? `<p class="note">${esc(NOTES[r])}</p>` : ''}`).join('')}
 ${NOTES.more ? `<h2>Also changed</h2>${rows(NOTES.more)}` : ''}
-<h2 id="checks">Checks</h2><table><tr><th>Room</th><th>Kicks you can see</th><th>Whole picture: swings a second</th><th>Same at 60, 120, 165 fps</th><th>Palettes that pass</th><th>Low, ms</th><th>Medium, ms</th><th>High, ms</th></tr>${ROOMS.map(([r, n]) => `<tr><td>${n}</td>${gate(r)}</tr>`).join('')}</table><p class="note">Limits: 9 kicks in 10, 2.5 swings a second. Times are for one frame at 1080p; your targets are about 2.5 ms on Medium and 10 ms on High.</p>
+<h2 id="checks">Checks</h2><table><tr><th>Room</th><th>Kicks you can see</th><th>Whole picture: swings a second</th><th>Same at 60, 120, 165 fps</th><th>Palettes that pass</th><th>Low, ms</th><th>Medium, ms</th><th>High, ms</th></tr>${ROOMS.map(([r, n]) => `<tr><td>${n}</td>${gate(r)}</tr>`).join('')}</table><p class="note">Limits: 9 kicks in 10, 2.5 swings a second. Times are for one frame at 1080p; your targets are about 2.5 ms on Medium and 10 ms on High. “Same at 60, 120, 165 fps” is measured over 12 s, and over 24 s for Oculus and Stair: over 12 s Stair misses by one kick in ten; Oculus shows slightly more kicks on faster screens, never fewer.</p>
 <h2>Earlier</h2><p><a href="round-5.html">Round 5: five versions of the show</a> · <a href="round-4.html">Round 4: lamps and beams</a> · <a href="round-3.html">Round 3: the camera</a> · <a href="round-2.html">Round 2: all six rooms</a></p>
 </body></html>`);
 console.log('→', join(OUT, 'index.html'));

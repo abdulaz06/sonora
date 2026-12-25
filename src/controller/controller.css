@@ -22,6 +22,8 @@ body.ctl { display: flex; flex-direction: column; color: var(--b70); }
 
 .ctl-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(420px, 43%) 1fr; }
 .ctl-main.is-waiting .ctl-right, .ctl-main.is-waiting .ctl-actions, .ctl-main.is-waiting .ctl-np { opacity: 0.35; pointer-events: none; }
+/* (Positioned, so that the switches' hidden inputs scroll with their panel; outside it they make the page itself taller than the window, and focusing one slides everything up.) */
+.ctl-left, .ctl-right { position: relative; }
 .ctl-left { display: flex; flex-direction: column; gap: 0; border-right: 1px solid var(--b12); min-height: 0; overflow-y: auto; }
 .ctl-right { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--b25) transparent; display: flex; flex-direction: column; }
 .ctl-col { display: contents; }
@@ -45,6 +47,10 @@ body.ctl { display: flex; flex-direction: column; color: var(--b70); }
 .ctl-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 12px 20px 0; border: 1px solid var(--b12); }
 .ctl-actions .s-btn { border: 0; border-right: 1px solid var(--b12); justify-content: center; }
 .ctl-actions .s-btn:last-child { border-right: 0; }
+/* With Record there are four: two rows of two. */
+.ctl-actions:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+.ctl-actions:has(> :nth-child(4)) > :nth-child(2n) { border-right: 0; }
+.ctl-actions:has(> :nth-child(4)) > :nth-child(n + 3) { border-top: 1px solid var(--b12); }
 .ctl-big { height: 52px; }
 .ctl-actions .s-btn[aria-pressed='true'] { background: var(--bone); color: var(--night); }
 

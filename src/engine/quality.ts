@@ -5,7 +5,8 @@
  *
  * `auto` starts at Medium and watches frame time: sustained slow frames step
  * down; long stretches of fast frames step back up (with a ban on returning
- * to a level that just failed, so it does not oscillate).
+ * to a level that just failed, so it does not oscillate). One very long frame
+ * is a hitch and is ignored; several in a row are a machine that can't keep up.
  */
 
 export type QualityLevel = 'low' | 'medium' | 'high';
@@ -55,8 +56,10 @@ const AUTO_UP_AFTER_S = 25;
 /** Minimum time between changes, and how long a failed level stays banned (s). */
 const AUTO_COOLDOWN_S = 4;
 const AUTO_BAN_S = 90;
-/** Ignore frame deltas above this (tab switches, hitches) (ms). */
+/** Ignore frame deltas above this (tab switches, hitches) (ms)… */
 const AUTO_MAX_SAMPLE_MS = 200;
+/** …unless this many come one after another: then every frame is that slow, and Auto steps down at once. */
+const AUTO_STUCK_FRAMES = 6;
 
 const ORDER: QualityLevel[] = ['low', 'medium', 'high'];
 
@@ -69,6 +72,8 @@ export class QualityManager {
   private budgetMs = 0;
   private fastFor = 0;
   private sinceChange = 0;
+  /** Very long frames in a row. */
+  private stuck = 0;
   private bannedUntil: Partial<Record<QualityLevel, number>> = {};
   private clock = 0;
   private listeners: ((p: QualityParams) => void)[] = [];
@@ -91,7 +96,16 @@ export class QualityManager {
 
   /** Feed the real wall-clock frame delta (ms). */
   sample(frameMs: number): void {
-    if (frameMs <= 0 || frameMs > AUTO_MAX_SAMPLE_MS) return;
+    if (frameMs <= 0) return;
+    if (frameMs > AUTO_MAX_SAMPLE_MS) {
+      const idx = ORDER.indexOf(this.level);
+      if (++this.stuck < AUTO_STUCK_FRAMES || this.preset !== 'auto' || idx === 0) return;
+      this.bannedUntil[this.level] = this.clock + AUTO_BAN_S;
+      this.samples = [];
+      this.setLevel(ORDER[idx - 1]);
+      return;
+    }
+    this.stuck = 0;
     this.clock += frameMs / 1000;
     this.sinceChange += frameMs / 1000;
     this.samples.push(frameMs);
@@ -121,6 +135,7 @@ export class QualityManager {
   private setLevel(l: QualityLevel): void {
     this.fastFor = 0;
     this.sinceChange = 0;
+    this.stuck = 0;
     if (l === this.level) {
       for (const cb of this.listeners) cb(this.params);
       return;
