@@ -271,7 +271,8 @@ export function createObsidianStyle(deps: StyleDeps): VisualStyle {
       spring(wide, form === 'whole' ? 0 : 1, form === 'burst' ? 3 : 1.4, dt);
 
       // The fire, and the lamps.
-      const f = d.fade, idle = 0.30 + 0.16 * Math.sin(time * 0.6), glow = (0.13 + 0.30 * bass * level + 2.9 * fire * (0.4 + 0.6 * f) + 1.7 * wound * wound) * (1 - 0.45 * calm) * f + idle * (1 - f); const out = 1 - 0.55 * sat(wide.x); heat += (glow * 5.2 * out - heat) * follow(dt, glow * 5.2 * out > heat ? 0.030 : 0.06);
+      // (A burst's flash swells over a tenth of a second instead of jumping: the whole picture lights up with it.)
+      const f = d.fade, swell = form === 'burst' ? mix(0.12, 1, sat(formT / 0.10)) : 1, idle = 0.30 + 0.16 * Math.sin(time * 0.6), glow = (0.13 + 0.30 * bass * level + 2.9 * fire * swell * (0.4 + 0.6 * f) + 1.7 * wound * wound) * (1 - 0.45 * calm) * f + idle * (1 - f); const out = 1 - 0.55 * sat(wide.x); heat += (glow * 5.2 * out - heat) * follow(dt, glow * 5.2 * out > heat ? (form === 'burst' && formT < 0.4 ? 0.060 : 0.030) : 0.06);
       rate += (0.05 + 0.20 * level * (1 - 0.6 * calm) + 0.5 * wound * wound - rate) * follow(dt, 0.8); yaw += dt * rate; spring(bob, 0, 5, dt); spring(leanX, 0, 3.4, dt); spring(leanZ, 0, 3.4, dt);
       cam = director.update({ dt, energy: level, kick: 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm, build: wound }); if (ctx.width < ctx.height) cam = { ...cam, fov: Math.min(1.75, cam.fov * 1.45) };
       { const az = Math.atan2(cam.eye[0], cam.eye[2]), e = Math.atan2(Math.sin(az - lampAz), Math.cos(az - lampAz)); lampAz += e * follow(dt, 1.8); lampOff = 0.5 * Math.sin(time * 0.05); }

@@ -395,7 +395,7 @@ function round(s: Start, long: boolean): Round {
   const p: [number, number] = [s.at[0], s.at[2]], all = ROUNDS.map((l, i) => ({ l, i, ...onLine(l, p, true) })), near = Math.min(...all.map((r) => r.d)), ok = all.filter((r) => r.d < near + 0.8), good = ok.filter((r) => long === r.i > 3), c = good.length ? good : ok, r = c[Math.min(c.length - 1, Math.floor(s.rand() * c.length))];
   const L = r.l.reduce((a, b, i) => a + flat(b, r.l[(i + 1) % r.l.length]), 0), at = (q: number): [number, number] => { let u = ((q % L) + L) % L; for (let i = 0; ; i = (i + 1) % r.l.length) { const a = r.l[i], b = r.l[(i + 1) % r.l.length], d = flat(a, b); if (u <= d) return [mix(a[0], b[0], u / d), mix(a[1], b[1], u / d)]; u -= d; } };
   const a = at(r.q - 0.5), b = at(r.q + 0.5), k = (b[0] - a[0]) * s.dir[0] + (b[1] - a[1]) * s.dir[2] >= 0 ? 1 : -1;
-  return Object.assign((q: number) => at(r.q + k * q), { view: (e: V3, up: number, far = 13): V3 => { const p = at(onLine(r.l, [e[0], e[2]], true).q + k * far), c = [e[0] * 0.2, -19.5] as const, w = 0.10 + 0.32 * sat((Math.abs(p[1] + 19.5) - 9) / 9); return [mix(p[0], c[0], w), e[1] + up, mix(p[1], c[1], w)]; } });
+  return Object.assign((q: number) => at(r.q + k * q), { view: (e: V3, up: number, far = 13): V3 => { const p = at(onLine(r.l, [e[0], e[2]], true).q + k * far), c = [e[0] * 0.2, -19.5] as const, w = 0.10 + 0.58 * sat((Math.abs(p[1] + 19.5) - 7) / 9); return [mix(p[0], c[0], w), e[1] + up, mix(p[1], c[1], w)]; } });
 }
 /** Over the towers' tops there is room to go anywhere. */
 const OVER = TANK.top + 1.35, WET = 1.55;

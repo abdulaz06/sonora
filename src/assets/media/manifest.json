@@ -573,7 +573,7 @@
    "loopSeconds": 3,
    "source": {
     "track": "house-124",
-    "time": 54,
+    "time": 50.5,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -594,7 +594,7 @@
    "loopSeconds": 3,
    "source": {
     "track": "house-124",
-    "time": 57,
+    "time": 63,
     "palette": 0,
     "light": "auto",
     "camera": null,
@@ -868,6 +868,27 @@
    "source": {
     "track": "house-124",
     "time": 50.5,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "obsidian": {
+   "kind": "style",
+   "style": "obsidian",
+   "look": "obsidian",
+   "view": null,
+   "stills": {
+    "1920": "obsidian-1920.webp",
+    "640": "obsidian-640.webp"
+   },
+   "loop": "obsidian.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 70,
     "palette": 0,
     "light": "auto",
     "camera": null,

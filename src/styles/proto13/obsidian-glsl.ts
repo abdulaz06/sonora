@@ -44,9 +44,9 @@ vec3 studio(vec3 p, vec3 r, float c) {
   for (int i = 0; i < ${LAMPS}; i++) {
     vec3 U = u_lu[i].xyz, V = u_lv[i].xyz, N = cross(U, V), w = u_lc[i].xyz - p; float dn = dot(r, N), t = dot(w, N) / (abs(dn) < 1e-4 ? 1e-4 : dn); if (t <= 0.0) continue;
     vec3 q = r * t - w; vec2 l2 = vec2(dot(U, U), dot(V, V)), a = abs(vec2(dot(q, U), dot(q, V)) / l2), e = c * t / sqrt(l2) + u_lv[i].w;
-    // (A lamp seen by a wide look: the same light, spread.)
+    // (A lamp seen by a wide look: the same light, spread. Right in front of one, as the far floor can be, there is none: it would end in a hard line where the floor passes behind it.)
     vec2 m = clamp((1.0 + e - a) / (2.0 * e), 0.0, 1.0); m = m * m * (3.0 - 2.0 * m) * min(vec2(1.0), 1.0 / e); vec2 k = 1.0 - 0.42 * min(a * a, vec2(1.0));
-    s += mix(u_white, u_tone, u_lu[i].w) * u_lc[i].w * m.x * m.y * k.x * k.y;
+    s += mix(u_white, u_tone, u_lu[i].w) * u_lc[i].w * m.x * m.y * k.x * k.y * smoothstep(0.4, 3.0, t);
   }
   return s;
 }
@@ -97,8 +97,8 @@ vec3 struck(vec3 p, vec3 n, vec4 s, vec4 m, float px, out float ridge) {
     for (int i = 0; i < 7; i++) { float q = seed + float(i) * 7.31; vec2 c = (vec2(h1(q), h1(q + 1.7)) * 2.0 - 1.0) * R * 0.60, d = u - c; float k = 0.13 + 0.24 * h1(q + 3.1), h = k * dot(d, d) - 0.035 * h1(q + 5.3); if (h < a1) { a2 = a1; g2 = g1; a1 = h; g1 = 2.0 * k * d; from = c + normalize(vec2(h1(q + 8.9), h1(q + 9.7)) - 0.5) * 0.42; } else if (h < a2) { a2 = h; g2 = 2.0 * k * d; } }
     float w = (a2 - a1) / max(length(g1 - g2), 1e-3); g = mix(g1, g2, 0.5 * smoothstep(1.6 * px + 0.004, 0.0, w)); ridge = smoothstep(2.0 * px + 0.006, 0.0, w); big = 0.34;
   }
-  // Ripples, running out from the blow, wider apart as they go; and a swelling just under it.
-  vec2 d = u - from; float r = length(d) + 1e-4; vec2 e = d / r; float q = r + 0.030 * noise(p * 6.0 + seed) + 0.010 * noise(p * 21.0), ph = 62.0 * m.y * pow(q, 0.80), f = 62.0 * m.y * 0.8 * pow(q, -0.20), keep = smoothstep(1.4, 0.35, f * px), am = 0.058 * m.x * big * keep * smoothstep(0.02, 0.22, r) * (0.25 + 0.75 * noise(p * 2.7 + seed * 1.3));
+  // Ripples, running out from the blow, wider apart as they go, a few together and then none, as the crack slowed and sped up (all over a face they look like a zebra); and a swelling just under it.
+  vec2 d = u - from; float r = length(d) + 1e-4; vec2 e = d / r; float q = r + 0.030 * noise(p * 6.0 + seed) + 0.010 * noise(p * 21.0), ph = 62.0 * m.y * pow(q, 0.80), f = 62.0 * m.y * 0.8 * pow(q, -0.20), keep = smoothstep(1.4, 0.35, f * px), few = s.w < 0.5 ? 1.0 : 0.10 + 0.72 * smoothstep(0.46, 0.80, noise(vec3(r * 5.0 + seed, e * 1.1))), am = 0.058 * m.x * big * few * keep * smoothstep(0.02, 0.22, r) * (0.25 + 0.75 * noise(p * 2.7 + seed * 1.3));
   g += e * (am * (sin(ph) + 0.35 * sin(ph * 2.3 + 1.0)) + 0.30 * m.x * (smoothstep(0.0, 0.16, r) * exp(-r * 5.0) * 1.6 + (s.w < 0.5 ? 0.0 : 0.55 * (r / R - 0.45))));
   // Hackles: fine lines along the way the crack ran, toward its end.
   float an = atan(d.y, d.x), hk = noise(vec3(an * 46.0, r * 1.5, seed)) - noise(vec3(an * 46.0 + 0.6, r * 1.5, seed)); g += vec2(-e.y, e.x) * hk * 0.16 * smoothstep(0.35, 1.0, r / R) * smoothstep(0.012, 0.003, px) * (s.w < 0.5 ? 0.35 : 1.0);
@@ -113,18 +113,19 @@ void main() {
   if (edge < 0.5) n = normalize(fp.xyz - struck(v_o, fp.xyz, fs, fm, px, ridge));
   else { n = normalize(v_n); vec3 c = v_o * 46.0; n = normalize(n + (vec3(noise(c), noise(c + 9.1), noise(c + 17.3)) - 0.5) * 0.45 * smoothstep(0.0045, 0.0015, px)); }
   vec3 N = turn(q, n), G = turn(q, edge < 0.5 ? fp.xyz : normalize(v_n)); float nv = dot(N, V); if (nv < 0.02) { N = normalize(N + V * (0.02 - nv)); nv = 0.02; }
-  float bend = min(length(fwidth(n)), 0.8), rough = 0.006 + 0.030 * noise(v_o * 3.1 + 4.0) * noise(v_o * 13.0) + 0.10 * edge + 0.05 * ridge, c = rough + 0.8 * bend, F = 0.045 + 0.955 * pow(1.0 - nv, 5.0);
-  vec3 R = reflect(-V, N); float rg = dot(R, G); if (rg < 0.0) R = normalize(R - G * rg * 1.02); float open = m2.z, deep = v_e.x; vec3 see;
+  float bend = min(length(fwidth(n)), 0.8), rough = 0.006 + 0.030 * noise(v_o * 3.1 + 4.0) * noise(v_o * 13.0) + 0.10 * edge + 0.05 * ridge + (fs.w < 0.5 ? 0.0 : 0.030), c = rough + 0.8 * bend, F = 0.045 + 0.955 * pow(max(1.0 - nv, 0.0), 5.0);
+  // (deep: on a sliver of a face, seen edge on, a value may be read from outside it and lie far below nothing; exp() of that is infinite, and the bloom spreads one such pixel over the whole picture: scripts/blinks.mjs.)
+  vec3 R = reflect(-V, N); float rg = dot(R, G); if (rg < 0.0) R = normalize(R - G * rg * 1.02); float open = m2.z, deep = max(v_e.x, 0.0); vec3 see;
 #ifdef TRACE
   float T, thick; vec3 hn; int id; see = studio(v_p, R, c) + fires(v_p, R, c);
-  if (deep > 0.004 || open > 0.2) { if (seek(v_p + G * 2e-3, R, v_k.x, 12.0, T, hn, id, thick)) { vec3 hp = v_p + R * T, hr = reflect(R, hn); float hf = 0.06 + 0.94 * pow(1.0 - max(dot(-R, hn), 0.0), 5.0), ho = texelFetch(u_sh, ivec2(id, 2), 0).z; see = mix(see, studio(hp, hr, 0.10) * hf * (ho > 0.12 ? 1.0 : 0.35) + warmth(hp, hn, 0.1, ho) * 1.6, clamp(thick / (0.012 + 5.0 * T * c), 0.0, 1.0)); } }
+  if (deep > 0.004 || open > 0.2) { if (seek(v_p + G * 2e-3, R, v_k.x, 12.0, T, hn, id, thick)) { vec3 hp = v_p + R * T, hr = reflect(R, hn); float hf = 0.06 + 0.94 * pow(max(1.0 - max(dot(-R, hn), 0.0), 0.0), 5.0), ho = texelFetch(u_sh, ivec2(id, 2), 0).z; see = mix(see, studio(hp, hr, 0.10) * hf * (ho > 0.12 ? 1.0 : 0.35) + warmth(hp, hn, 0.1, ho) * 1.6, clamp(thick / (0.012 + 5.0 * T * c), 0.0, 1.0)); } }
 #else
   // (Down in a crack little of the studio is left to see.)
   float shut = exp(-deep / (0.03 + 1.3 * open)); see = studio(v_p, R, c) * shut + fires(v_p, R, c) * lit(v_p, 0.03);
 #endif
   float airy = exp(-deep / (0.05 + 1.6 * open)); vec3 wide = studio(v_p, R, 0.50) * airy, col = see * F + wide * 0.045;
   // The glass's own colour: thin layers, laid down as it flowed, that shine where the light is wide.
-  vec3 st = v_o + md.xyz; float band = st.y * 1.15 + st.x * 0.55 + 0.55 * noise(st * 1.6 + 3.0) + 0.18 * noise(st * 5.0), ln = pow(0.5 + 0.5 * sin(band * 23.0), 2.0) * 0.8 + 0.2; col += palette(band * 0.9 + 0.25 * nv) * wide * ln * u_sheen * (0.35 + 0.65 * nv);
+  vec3 st = v_o + md.xyz; float band = st.y * 1.15 + st.x * 0.55 + 0.55 * noise(st * 1.6 + 3.0) + 0.18 * noise(st * 5.0), wave = 0.5 + 0.5 * sin(band * 23.0), ln = wave * wave * 0.8 + 0.2; col += palette(band * 0.9 + 0.25 * nv) * wide * ln * u_sheen * (0.35 + 0.65 * nv);
   col += warmth(v_p, N, deep, open) * (1.0 + 5.0 * edge) + fires(v_p, R, 0.42) * lit(v_p, 0.03) * (0.10 + F) + u_glow * 0.05 * m2.w * smoothstep(0.0, 0.08, deep);
 #ifdef GLASS
   { vec3 r = refract(-V, N, 0.667), o = back(q, v_p - texelFetch(u_sh, ivec2(v_k.x, 0), 0).xyz), d = back(q, r), xn = -d; float t = 9.0; int first = int(m2.x), last = first + int(m2.y);
@@ -161,7 +162,7 @@ export const CHIP_F = `#version 300 es
 precision highp float; precision highp int; in vec3 v_p; flat in float v_s; out vec4 o_col; uniform vec3 u_eye; uniform float u_mirror, u_glint;
 ${OCT}${RIG}
 void main() {
-  vec3 V = normalize(u_eye - v_p), N = normalize(cross(dFdx(v_p), dFdy(v_p))); if (dot(N, V) < 0.0) N = -N; float F = 0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N), L = u_heart.xyz - v_p; float D2 = dot(L, L);
+  vec3 V = normalize(u_eye - v_p), N = cross(dFdx(v_p), dFdy(v_p)); N /= max(length(N), 1e-12); if (dot(N, V) < 0.0) N = -N; float F = 0.05 + 0.95 * pow(max(1.0 - max(dot(N, V), 0.0), 0.0), 5.0); vec3 R = reflect(-V, N), L = u_heart.xyz - v_p; float D2 = dot(L, L);
   vec3 c = (studio(v_p, R, 0.10) + fires(v_p, R, 0.06)) * F * (1.6 + 4.0 * u_glint) + ember(sqrt(D2)) * 0.10 * lit(v_p, 0.02) * (0.35 + 0.65 * abs(dot(N, L)) / sqrt(D2)) / (D2 + 0.2); float mx = max(c.r, max(c.g, c.b)); o_col = vec4(u_mirror < 0.0 ? c : c / (1.0 + mx), 1.0);
 }`;
 
@@ -184,8 +185,8 @@ void main() {
   vec3 d = normalize(u_fwd + u_right * v_n.x * u_tan.x + u_up * v_n.y * u_tan.y), col; float t = d.y < -1e-4 ? -u_eye.y / d.y : 1e9; vec3 p = u_eye + d * t;
   if (t > 1e8 || dot(p.xz, p.xz) > WALL * WALL) col = drapes(u_eye, d);
   else {
-    float px = t * u_px / max(-d.y, 0.05); vec3 N = normalize(vec3((noise(vec3(p.xz * 0.7, 1.0)) - 0.5) * 0.010, 1.0, (noise(vec3(p.xz * 0.7, 7.0)) - 0.5) * 0.010)), R = reflect(d, N); float nv = max(-d.y, 0.02), F = 0.05 + 0.95 * pow(1.0 - nv, 5.0), sm = noise(vec3(p.xz * 1.9, 3.0)) * noise(vec3(p.xz * 0.5, 5.0));
-    vec4 r = u_refOn > 0.5 ? textureLod(u_ref, gl_FragCoord.xy / u_res + N.xz * 0.6, u_levels + 1.4 * sm) : vec4(0.0); vec3 bg = drapes(p, R) + studio(p, R, 0.55) * 0.12; col = (r.rgb + bg * (1.0 - min(r.a, 1.0))) * F * 1.15;
+    float px = t * u_px / max(-d.y, 0.05); vec3 N = normalize(vec3((noise(vec3(p.xz * 0.7, 1.0)) - 0.5) * 0.010, 1.0, (noise(vec3(p.xz * 0.7, 7.0)) - 0.5) * 0.010)), R = reflect(d, N); float nv = max(-d.y, 0.02), F = 0.05 + 0.95 * pow(max(1.0 - nv, 0.0), 5.0), sm = noise(vec3(p.xz * 1.9, 3.0)) * noise(vec3(p.xz * 0.5, 5.0));
+    vec4 r = u_refOn > 0.5 ? textureLod(u_ref, gl_FragCoord.xy / u_res + N.xz * 0.6, u_levels + 1.4 * sm) : vec4(0.0); vec3 bg = drapes(p, R) + studio(p, R, 0.55) * 0.12 * smoothstep(7.0, 2.5, length(p.xz)); col = (r.rgb + bg * (1.0 - min(r.a, 1.0))) * F * 1.15;
     vec3 L = u_heart.xyz - p; float D2 = dot(L, L); col += ember(sqrt(D2)) * way(-L, 0.5 + 0.12 * sqrt(D2)) * 0.26 * (L.y / sqrt(D2)) / (D2 + 0.3) * (0.8 + 0.4 * noise(vec3(p.xz * 23.0, 2.0)) * mix(1.0, 0.0, smoothstep(0.02, 0.08, px)));
   }
   float mx = max(col.r, max(col.g, col.b)); o_col = vec4(col / (1.0 + mx), 1.0);
@@ -208,7 +209,7 @@ void main() {
   vec3 q = u_fwd + u_right * v_n.x * u_tan.x + u_up * v_n.y * u_tan.y, d = normalize(q); float z = texture(u_depth, v_n * 0.5 + 0.5).r * 2.0 - 1.0, far = 2.0 * u_clip.x * u_clip.y / (u_clip.y + u_clip.x - z * (u_clip.y - u_clip.x)) * length(q), fl = d.y < -1e-4 ? -u_eye.y / d.y : 1e9;
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), jj = j; vec3 s = march(u_eye, d, min(far, fl), STEPS, j);
 #ifdef MIRROR
-  if (fl < far) { float nv = -d.y; s += march(u_eye + d * fl, vec3(d.x, -d.y, d.z), 12.0, STEPS / 2, j) * (0.05 + 0.95 * pow(1.0 - nv, 5.0)); }
+  if (fl < far) { float nv = -d.y; s += march(u_eye + d * fl, vec3(d.x, -d.y, d.z), 12.0, STEPS / 2, j) * (0.05 + 0.95 * pow(max(1.0 - nv, 0.0), 5.0)); }
 #endif
   o_col = vec4(s, 1.0);
 }`;

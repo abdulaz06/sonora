@@ -25,6 +25,7 @@
 - [x] Ferro: a steel rotunda, a hanging magnet, satin metal that mirrors the hall, seven cameras (D142)
 - [x] Fibre: wide from every side, dives through on a drop, swoops on big hits, fine bent threads that shine like hair (D143)
 - [x] Ultra quality; Medium and Low faster (D138)
+- [x] Extra, my own choice: Obsidian, a new style (D144)
 - [ ] Every test and gate, controller, other styles unchanged
 - [ ] Review page, party build, menu pictures
 - [ ] Extras
@@ -36,6 +37,29 @@
 **Cost of Oculus now (1080p, Low / Medium / High):** Baths 2.11 / 3.17 / 4.34 ms, Atrium 2.00 / 2.99 / 4.77, Portals 2.11 / 3.94 / 6.43, Stair 1.95 / 2.60 / 4.49 (round 6: 1.88 / 3.05 / 4.80, 1.55 / 2.71 / 5.14, 2.04 / 3.69 / 6.17, 1.70 / 2.48 / 4.53).
 
 **Cost of Ferro now (1080p, Low / Medium / High):** 2.5 / 3.8 / 7.2 ms (before: 2.4 / 3.8 / 8.1). Low over the spikes, the dearest camera: 2.7 / 4.5 / 7.7. **Gates:** every kick seen (100%, was 96), 84 ms late at most (was 112), flicker passes, the same at 60, 120 and 165 fps (165 failed before).
+
+**Gates, round 7** (house-124 for kicks, dense-128 for flicker; every flicker test passes):
+
+| | Kicks seen | Late, ms | Swings a second |
+|---|---|---|---|
+| Oculus | 83% (every one somewhere in the picture) | 81 | .58 |
+| Cross | 96% | 93 | .92 |
+| Baths | 96% | 89 | 1.25 |
+| Atrium | 96% | 91 | .83 |
+| Portals | 96% | 78 | .83 |
+| Stair | 87% | 60 | 1.00 |
+| Ferro | 100% | 84 | 2.25 |
+| Fibre | 96% | 64 | .42 |
+| Obsidian | 100% | 72 | 2.25 |
+
+**Fibre at other frame rates:** failed at 165 fps (its flash jumped in one frame), so the flash now rises over 16 ms; passes at 60, 120 and 165.
+
+**Obsidian, found and fixed while checking:** ripples all over a face made a zebra of it (now a few together, then none); a lamp mirrored in the far floor ended in a hard line; the burst's flash jumped by .145 to .174 of full brightness in 1/60 s on house-124, which the flicker gate (dense-128, no burst) never saw, so it now swells over a tenth of a second. The flicker gate runs on both tracks for this style.
+**Obsidian went black for single frames** (41 times in house-124 at 60 fps), and the kick and flicker gates passed. Only the frame-rate sweep of the whole style showed it, as a step at one rate and not the others. Cause: on a sliver of a face, seen edge on, the card reads a value from outside the triangle; the depth under the skin came out far below zero, `exp()` of it was infinite, and the bloom spread that one pixel over the picture. Fixed by a clamp. New gate, `scripts/blinks.mjs`: whole tracks, every frame, flags any frame far darker than both its neighbours.
+**The palette test said PASS for styles it did not know.** `palette-matrix.mjs` has its own list, without Ferro, Fibre and Obsidian; an unknown name ran nothing and passed. They are on it now, and an unknown name or an empty run fails. Run for real: all nine palettes pass in all three (largest one-frame step: Obsidian .108, Ferro .073, Fibre .087; limit .12).
+**Oculus at other frame rates:** nothing blinks and the largest step hardly changes. Cross, Baths, Portals and Stair pass; the drum and Atrium fail on one line, kicks seen by brightness over the whole picture, by one kick in ten (80 / 90 / 90% and 100 / 100 / 90%), and every kick is seen somewhere in the picture at every rate. The drum's is known from round 6; Atrium's is new.
+**Oculus, Baths:** the camera looked at an empty corner for about 3 s on its way round the end of the room; it now looks further in, at the towers.
+**Tools:** `dt-sweep` renders its frame rates side by side, each in a page of its own. Against the old one-after-another run: 4,045 of 4,140 frames are the same to the last bit, the rest differ by 1/255 at most, on .03% of the picture at most. `ink-metrics.py pop` uses four processes (same numbers to the last digit).
 
 ### Why Monolith missed, and what that rules out
 - **1 (D115), a canyon of plain cubes:** no scale, no light source, flat fog. **2 (D119), a falling shaft of kitbashed parts:** endless detail and no place; you were nowhere. **3 (D120), a lattice of shafts:** the same hole at every scale, no floor, no up, light from strips. Each was a structure you flew through; none was a room you stood in.
@@ -216,7 +240,7 @@ His answers (don't ask again): the five scans may be downloaded; rooms may chang
 - Calmer lights: D136.
 - Watching whole clips, one frame a second, found what the gates let through: Cross and Atrium too dark to read just before a drop, streaks of cloud under the horizon through the Stair's door, the Stair's camera turning past bare walls, Fibre going white at drops (D129, D134). Do this for every new style.
 - The `site` workflow was red on every push of this round: the live test looked for the notice's buttons inside the dimmed background, and the dialog lies beside it in the page. It could never pass, on any machine. Fixed: 474 of 474 on the graphics card (all three sources). On GitHub the step right after it then ran out of time, and that one is its software graphics: the test now runs at Low and at a smaller size there (D137).
-- Ferro: kicks seen 96%, rise 22.3%, lag 112 ms, flicker pass. Between frame rates over 24 s: 120 passes (85 against 85%), 165 fails on the count only (92 against 85%), every kick moves some part at every speed. Fibre: 100%, 17.6%, 33 ms, flicker pass, 9 palettes pass, 120 and 165 pass.
+- Ferro: kicks seen 96%, rise 22.3%, lag 112 ms, flicker pass. Between frame rates over 24 s: 120 passes (85 against 85%), 165 fails on the count only (92 against 85%), every kick moves some part at every speed. Fibre: 100%, 17.6%, 33 ms, flicker pass, 120 and 165 pass. (It said "9 palettes pass" here: the palette test did not know this style, tested nothing and said PASS. Tested for real in round 7: they pass.)
 - Stair after its flight changed: over 12 s one kick in ten short at 120 and 165 (80 against 90%), over 24 s both pass (94 against 90% at 120, 94 against 92% at 165).
 - 26 looks of the other styles against the version before this round: unchanged (what differs is as small as the old version against itself).
 - The full-room strobe (a setting, off by default) in the five new rooms: a whole bar of hard on and off after the drop, then one bar in four; nothing blown out, the dark frames really dark.
