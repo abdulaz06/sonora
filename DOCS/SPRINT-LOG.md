@@ -22,7 +22,7 @@
 - [x] Oculus: Darkness slider, 70% by default (D140)
 - [x] Oculus: the show follows real drums; one slow glow under a voice; builds without drums gather light instead of flickering (D141)
 - [x] Oculus: every pool bottomless
-- [ ] Ferro: hall, metal, lamps, cameras
+- [x] Ferro: a steel rotunda, a hanging magnet, satin metal that mirrors the hall, seven cameras (D142)
 - [ ] Fibre: wide base, dives, threads
 - [ ] Ultra quality; Medium and Low faster
 - [ ] Every test and gate, controller, other styles unchanged
@@ -34,6 +34,8 @@
 **The show over seven real songs (198 s each):** jumps of light a second in parts without drums: up to 10.2 before, nearly all of it in "builds" that were only a voice or a pad rising; now 0 in every vocal part, up to 1.7 where claps or hats roll.
 
 **Cost of Oculus now (1080p, Low / Medium / High):** Baths 2.11 / 3.17 / 4.34 ms, Atrium 2.00 / 2.99 / 4.77, Portals 2.11 / 3.94 / 6.43, Stair 1.95 / 2.60 / 4.49 (round 6: 1.88 / 3.05 / 4.80, 1.55 / 2.71 / 5.14, 2.04 / 3.69 / 6.17, 1.70 / 2.48 / 4.53).
+
+**Cost of Ferro now (1080p, Low / Medium / High):** 2.5 / 3.8 / 7.2 ms (before: 2.4 / 3.8 / 8.1). Low over the spikes, the dearest camera: 2.7 / 4.5 / 7.7. **Gates:** every kick seen (100%, was 96), 84 ms late at most (was 112), flicker passes, the same at 60, 120 and 165 fps (165 failed before).
 
 ### Why Monolith missed, and what that rules out
 - **1 (D115), a canyon of plain cubes:** no scale, no light source, flat fog. **2 (D119), a falling shaft of kitbashed parts:** endless detail and no place; you were nowhere. **3 (D120), a lattice of shafts:** the same hole at every scale, no floor, no up, light from strips. Each was a structure you flew through; none was a room you stood in.

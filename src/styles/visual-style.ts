@@ -134,8 +134,8 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['one ring', 'all over'], unit: '%' },
   ],
   ferro: [
-    { key: 'finish', label: 'Metal', info: 'What the lake is made of. Black: oil-dark liquid metal that shows the lamps as thin bright lines. Chrome: a bright mirror. Tinted: metal in the colour of your palette.',
-      min: 0, max: 2, step: 1, default: 0, ends: ['', ''], choices: ['Black', 'Chrome', 'Tinted'], section: 'colour' },
+    { key: 'finish', label: 'Metal', info: 'What the lake is made of. Satin: dark steel with a fine grain, the lamps wide soft glows along every spike. Black: polished, oil-dark. Chrome: a bright mirror. Tinted: metal in the colour of your palette.',
+      min: 0, max: 3, step: 1, default: 0, ends: ['', ''], choices: ['Satin', 'Black', 'Chrome', 'Tinted'], section: 'colour' },
   ],
   fibre: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light on the fibres. All the way down it is white light on white fibre, like smoke in a film studio.',

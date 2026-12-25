@@ -1,19 +1,19 @@
 /**
- * Ferro (1.3, D132): a lake of liquid metal in a dark round hall, a magnet under it, and a rig of lamps over it.
+ * Ferro (1.3, D132, D142): a lake of liquid steel under a magnet as tall as a house, in a rotunda of blackened ribs.
  *
  * One body of liquid (ferro-glsl.ts): it lies flat, swells, and is drawn up into a ball on a neck that thins until it hangs free. Spikes
  * stand all over it, one at every place of a sunflower's pattern, so it has order and never a grid. Each spike is a small weight on a
  * spring: it shoots up, overshoots, trembles and sinks, the way the real thing does.
- *   kick        a ring of tall spikes runs out from the middle, a wave under it
+ *   kick        a ring of tall spikes runs out from the middle, a wave under it; the machine sags on its cables
  *   bass        the magnet: how high the middle stands
  *   melody      the spikes' spiral arms each follow a voice of the song
- *   snare       the lamps strike in the palette's second colour; the arms jump
+ *   snare       the machine's lamps strike in the palette's second colour; the arms jump
  *   hats        the tips glint, and fine spikes shiver at the rim
- *   build       everything is pulled inward: the arms gather, the middle climbs, the pull trembles
- *   drop        the ball is torn out of the lake; a crown of spikes, drops thrown clear, a great wave
- *   breakdown   it sinks back and lies still, a mirror for the lamps
- * The lamps (three rings overhead, tall tubes round the hall) play the light show's patterns (oculus-show.ts). You see them once in the
- * hall and a thousand times in the metal.
+ *   build       everything is pulled inward: the arms gather, the middle climbs, the pull trembles; the machine comes down to it
+ *   drop        the ball is torn out of the lake; a crown of spikes, drops thrown clear, a great wave; the rings swing
+ *   breakdown   it sinks back and lies still, a mirror for the hall
+ * The lamps, hidden between the ribs and let into the machine's rings, play the light show's patterns (oculus-show.ts), and only while
+ * drums play. You see them once in the hall (ferro-hall.ts) and a thousand times in the metal.
  */
 import { createRng, type Vec3 } from '../../engine/math';
 import type { QualityParams } from '../../engine/quality';
@@ -22,9 +22,13 @@ import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { createTarget, deleteTarget, makeProgram, setUniforms, type Target } from '../shared/gl';
 import { Drive, rgb } from './drive';
 import { viewProj } from './mesh';
-import { Melody } from './oculus-music';
+import { trackAsset } from '../../engine/assets';
+import { Drums, Melody } from './oculus-music';
 import { EACH, Show } from './oculus-show';
-import { DEPTH_F, DISC, DROP_F, DROP_V, FERRO_F, FERRO_V, GAP, LAMPS, MAP, RIG_Y, SITE_H, SITE_W, SITES, SKY_F, SKY_V } from './ferro-glsl';
+import { DEPTH_F, DISC, DROP_F, DROP_V, FERRO_F, FERRO_V, FULL_V, GAP, LAMPS, MAP, SITE_H, SITE_W, SITES } from './ferro-glsl';
+import { BLUR_F, ENV_F, HALL_F, HALL_V, hallParts, RINGS, STRIDE } from './ferro-hall';
+
+const FILES = import.meta.glob('../../assets/ferro/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Real work per quality: edge samples, size (a share of the screen's, at most so many million pixels), the meshes' rings and sides near, middling and far, the mirror's size. */
@@ -34,7 +38,11 @@ const Q: Record<QualityParams['level'], { ms: number; px: number; max: number; l
   low: { ms: 2, px: 0.75, max: 1.6, lod: [[8, 18], [5, 12], [3, 8]], ref: 0 },
 };
 /** The ball: its radius, how high its middle hangs, how far out the lake its neck starts. */
-const BALL = 1.42, HANG = 2.35, FLARE = 1.5;
+const BALL = 1.42, HANG = 2.6, FLARE = 1.5;
+/** The hall as the metal sees it: its size, and how many times it is halved and blurred. */
+const ENV_N = 256, ENV_L = 8;
+/** The finishes: how much it mirrors, how blurred (0 polished, 1 satin), how bright. */
+const FINISH: { f0: number; satin: number; key: number }[] = [{ f0: 0.44, satin: 1, key: 1.7 }, { f0: 0.30, satin: 0.10, key: 2.4 }, { f0: 0.82, satin: 0.22, key: 1.3 }, { f0: 0.62, satin: 0.6, key: 1.8 }];
 /** How fast a hit runs out over the lake (m/s), and how long its ring of spikes is (s). */
 const RUN = 3.4, RING = 0.10;
 /** A spike's spring: how quick, how soon it comes to rest (1: at once). */
@@ -75,20 +83,22 @@ const V = (x: number, y: number, z: number): Vec3 => [x, y, z], DEG = Math.PI / 
 function shots(lift: () => number, still: () => number): Shot[] {
   const mid = (): number => mix(0.35, HANG, lift());
   return [
-    { name: 'crown', label: 'Round the crown', thumbAt: 5, hold: [14, 22], at: (t) => { const a = t * 0.13, d = 4.9 + 0.7 * Math.sin(t * 0.21); return { eye: V(Math.sin(a) * d, 1.5 + 0.9 * lift() + 0.5 * Math.sin(t * 0.17), Math.cos(a) * d), target: V(0, mid() * 0.9 + 0.1, 0), roll: 0.05 * Math.sin(t * 0.2), fov: 46 * DEG }; } },
-    { name: 'between', label: 'Between the spikes', thumbAt: 9, hold: [14, 22], weight: 1.4, at: (t) => { const a = -t * 0.16, d = 3.2 + 0.9 * Math.sin(t * 0.11), b = a - 0.75; return { eye: V(Math.sin(a) * d, 0.55 + 0.75 * still(), Math.cos(a) * d), target: V(Math.sin(b) * 1.2, 0.35 + 0.8 * lift(), Math.cos(b) * 1.2), roll: -0.09, fov: 72 * DEG }; } },
-    { name: 'above', label: 'From above', thumbAt: 6, hold: [12, 18], weight: 0.8, at: (t) => { const a = t * 0.10, h = 6.1 - 0.9 * Math.sin(t * 0.13); return { eye: V(Math.sin(a) * 0.9, h, Math.cos(a) * 0.9), target: V(0, 0, 0), roll: t * 0.03, fov: 62 * DEG }; } },
-    { name: 'under', label: 'Under the ball', thumbAt: 4, hold: [12, 18], hero: true, at: (t) => { const a = 2 + t * 0.18, d = 3.4 - 0.5 * Math.sin(t * 0.19); return { eye: V(Math.sin(a) * d, 0.5 + 0.75 * still(), Math.cos(a) * d), target: V(0, mix(1.1, HANG + 0.1, lift()), 0), roll: 0.10 * Math.sin(t * 0.25), fov: 68 * DEG }; } },
-    { name: 'shore', label: 'From the shore', thumbAt: 5, hold: [12, 20], calm: true, at: (t) => { const a = -1 + t * 0.045, d = 8.2; return { eye: V(Math.sin(a) * d, 0.9 + 0.3 * Math.sin(t * 0.1), Math.cos(a) * d), target: V(0, mid() * 0.9 + 0.35, 0), roll: 0, fov: 38 * DEG }; } },
+    { name: 'crown', label: 'Round the crown', thumbAt: 5, hold: [12, 18], weight: 1.2, at: (t) => { const a = t * 0.13, d = 7.0 + 1.1 * Math.sin(t * 0.21); return { eye: V(Math.sin(a) * d, 1.5 + 1.0 * lift() + 0.8 * Math.sin(t * 0.17), Math.cos(a) * d), target: V(0, mid() * 0.9 + 0.5, 0), roll: 0.05 * Math.sin(t * 0.2), fov: 44 * DEG }; } },
+    { name: 'hall', label: 'The whole hall', thumbAt: 8, hold: [12, 20], weight: 1.3, at: (t) => { const a = 1 - t * 0.06, d = 16.5 + 1.8 * Math.sin(t * 0.1); return { eye: V(Math.sin(a) * d, 2.3 + 0.8 * Math.sin(t * 0.13), Math.cos(a) * d), target: V(0, 4.3 + 0.4 * lift(), 0), roll: 0.03 * Math.sin(t * 0.15), fov: 50 * DEG }; } },
+    { name: 'swoop', label: 'Down and round', thumbAt: 11, hold: [18, 26], weight: 1.3, start: 0, at: (t) => { const k = 0.5 + 0.5 * Math.cos(t * 0.24), a = 2.4 + t * 0.15 - 0.5 * Math.sin(t * 0.24), d = 5.4 + 8.6 * k; return { eye: V(Math.sin(a) * d, 1.0 + 0.5 * still() + 6.2 * k ** 1.6, Math.cos(a) * d), target: V(0, mid() * 0.9 + 0.3 + 0.6 * k, 0), roll: 0.12 * Math.sin(t * 0.24), fov: mix(58, 44, k) * DEG }; } },
+    { name: 'between', label: 'Low over the spikes', thumbAt: 9, hold: [9, 13], weight: 0.7, at: (t) => { const a = -t * 0.16, d = 4.9 + 0.9 * Math.sin(t * 0.11), b = a - 0.5; return { eye: V(Math.sin(a) * d, 0.85 + 0.6 * still(), Math.cos(a) * d), target: V(Math.sin(b) * 0.9, 0.9 + 1.0 * lift(), Math.cos(b) * 0.9), roll: -0.07, fov: 60 * DEG }; } },
+    { name: 'above', label: 'Through the machine', thumbAt: 6, hold: [10, 14], weight: 0.55, at: (t) => { const a = t * 0.10, d = 3.15 + 0.2 * Math.sin(t * 0.2); return { eye: V(Math.sin(a) * d, 11.4 + 1.7 * Math.sin(t * 0.13 + 1), Math.cos(a) * d), target: V(Math.sin(a + 0.6) * 0.9, 0.6, Math.cos(a + 0.6) * 0.9), roll: 0.1 * Math.sin(t * 0.09), fov: 56 * DEG }; } },
+    { name: 'under', label: 'Under the ball', thumbAt: 4, hold: [11, 16], hero: true, at: (t) => { const a = 2 + t * 0.18, d = 5.2 - 0.6 * Math.sin(t * 0.19); return { eye: V(Math.sin(a) * d, 0.75 + 0.6 * still(), Math.cos(a) * d), target: V(0, mix(1.8, HANG + 0.9, lift()), 0), roll: 0.10 * Math.sin(t * 0.25), fov: 66 * DEG }; } },
+    { name: 'shore', label: 'From the gallery', thumbAt: 5, hold: [12, 20], calm: true, at: (t) => { const a = -1 + t * 0.035, d = 20.4; return { eye: V(Math.sin(a) * d, 2.1 + 0.3 * Math.sin(t * 0.1), Math.cos(a) * d), target: V(0, mid() * 0.6 + 1.9, 0), roll: 0, fov: 34 * DEG }; } },
   ];
 }
 interface Drop { at: Vec3; v: Vec3; r: number; on: boolean }
 
 export function createFerroStyle(deps: StyleDeps): VisualStyle {
-  const { gl } = deps, rng = createRng(deps.seed ^ 0xfe7), drive = new Drive(), mel = new Melody();
+  const { gl } = deps, rng = createRng(deps.seed ^ 0xfe7), drive = new Drive(), mel = new Melody(), drums = new Drums();
   let quality = deps.quality, time = 0;
   gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
-  const body = makeProgram(gl, FERRO_V, FERRO_F), near = makeProgram(gl, FERRO_V, DEPTH_F), sky = makeProgram(gl, SKY_V, SKY_F), drops = makeProgram(gl, DROP_V, DROP_F);
+  const body = makeProgram(gl, FERRO_V, FERRO_F), near = makeProgram(gl, FERRO_V, DEPTH_F), drops = makeProgram(gl, DROP_V, DROP_F), hall = makeProgram(gl, HALL_V, HALL_F), envP = makeProgram(gl, FULL_V, ENV_F), blur = makeProgram(gl, FULL_V, BLUR_F);
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 
   // ── The places: where they are, how high each spike stands and how fast it moves ──
@@ -99,8 +109,31 @@ export function createFerroStyle(deps: StyleDeps): VisualStyle {
   };
   for (let i = 0; i < SITES; i++) { data[i * 4] = SITE.x[i]; data[i * 4 + 1] = SITE.y[i]; }
   const siteT = tex(gl.RGBA32F, SITE_W, SITE_H, gl.RGBA, gl.FLOAT, data, gl.NEAREST), mapT = tex(gl.RGBA16UI, MAP, MAP, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, siteMap(), gl.NEAREST);
-  const rig = new Float32Array(LAMPS * 4 * 4), rose = new Float32Array(LAMPS * 4), rigT = tex(gl.RGBA16F, LAMPS, 4, gl.RGBA, gl.FLOAT, rig, gl.LINEAR);
+  const rig = new Float32Array(LAMPS * 4 * 4), rose = new Float32Array(LAMPS * 4), wall = new Float32Array(LAMPS * 2 * 4), rigT = tex(gl.RGBA16F, LAMPS, 4, gl.RGBA, gl.FLOAT, rig, gl.LINEAR);
   gl.bindTexture(gl.TEXTURE_2D, rigT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  const wallT = tex(gl.RGBA16F, LAMPS, 2, gl.RGBA, gl.FLOAT, wall, gl.NEAREST);
+
+  // ── The hall: its steel, its meshes, and the picture of it that the metal mirrors ──
+  let dead = false; const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const grey = (v: number[]): WebGLTexture => tex(gl.RGBA8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(v), gl.NEAREST);
+  const steel: Record<'plates-n' | 'plates-a' | 'steel-n' | 'grain-n', WebGLTexture> = { 'plates-n': grey([128, 128, 128, 255]), 'plates-a': grey([128, 128, 128, 255]), 'steel-n': grey([128, 128, 128, 255]), 'grain-n': grey([128, 128, 128, 255]) };
+  for (const k of Object.keys(steel) as (keyof typeof steel)[]) void trackAsset((async () => {
+    const url = FILES[`../../assets/ferro/${k}.jpg`]; if (!url || typeof createImageBitmap === 'undefined') return;
+    const im = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); if (dead) { im.close(); return; }
+    const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im); im.close();
+    for (const [q, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, q, v);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8); gl.generateMipmap(gl.TEXTURE_2D); gl.deleteTexture(steel[k]); steel[k] = t;
+  })().catch(() => { /* It stays plain steel. */ }));
+  const parts = hallParts().map((q) => {
+    const vao = gl.createVertexArray()!, a = gl.createBuffer()!, e = gl.createBuffer()!; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, a); gl.bufferData(gl.ARRAY_BUFFER, q.v, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, q.i, gl.STATIC_DRAW);
+    [[3, 0], [3, 3], [3, 6], [2, 9], [4, 11]].forEach(([n, o], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, STRIDE * 4, o * 4); }); gl.bindVertexArray(null);
+    return { vao, bufs: [a, e], count: q.i.length, n: q.n, turn: q.turn, round: q.round };
+  });
+  const envT = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, envT); gl.texStorage2D(gl.TEXTURE_2D, ENV_L, gl.RGBA16F, ENV_N, ENV_N);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const envFb = Array.from({ length: ENV_L }, (_, l) => { const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, envT, l); return fb; }); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  /** The rings' heights and how they hang (x: height, y and z: how far they lean). */
+  const hang = new Float32Array(12);
 
   // ── Meshes: a round patch for each place, in three finenesses; the lake; a ball for the drops ──
   interface Patch { vao: WebGLVertexArrayObject; n: number; bufs: WebGLBuffer[]; ids: WebGLBuffer }
@@ -137,23 +170,23 @@ export function createFerroStyle(deps: StyleDeps): VisualStyle {
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb[0]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA16F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb[0]);
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb[1]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb[1]);
     const out = createTarget(gl, w, h, { internal: gl.RGBA16F }); let r: Target | null = null, refD: WebGLRenderbuffer | null = null;
-    if (ref > 0) { const a = Math.max(16, Math.round(w * ref)), b = Math.max(16, Math.round(h * ref)); r = createTarget(gl, a, b, { internal: gl.RGBA16F }); refD = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, refD); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, a, b); gl.bindFramebuffer(gl.FRAMEBUFFER, r.fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, refD); }
+    if (ref > 0) { const a = Math.max(16, Math.round(w * ref)), b = Math.max(16, Math.round(h * ref)); r = createTarget(gl, a, b, { internal: gl.RGBA16F }); gl.bindTexture(gl.TEXTURE_2D, r.tex[0]); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D); refD = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, refD); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, a, b); gl.bindFramebuffer(gl.FRAMEBUFFER, r.fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, refD); }
     return { w, h, ms, fb, rb, out, ref: r, refD };
   }
-  const blit = makeProgram(gl, SKY_V, `#version 300 es
+  const blit = makeProgram(gl, FULL_V, `#version 300 es
 precision highp float; uniform sampler2D u_t; in vec2 v_n; out vec4 o_col;
 // (The samples were averaged as they will look, not as they are: a lamp's edge stays smooth.)
 void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1.0 - max(c.r, max(c.g, c.b)), 0.02), 1.0); }`);
   const empty = gl.createVertexArray()!;
 
   // ── What moves ──
-  const lift: S1 = { x: 0, v: 0 }, mound: S1 = { x: 0.1, v: 0 }, neck: S1 = { x: 0.5, v: 0 }, high: S1 = { x: 0, v: 0 }, look: S1 = { x: 0, v: 0 }, rest: S1 = { x: 0, v: 0 };
-  const director = new Director(shots(() => look.x, () => rest.x), rng, [0, 0.8, 0], { blend: 5, heroBlend: 2.2, reactive: true, punch: 0, surge: 0.8, dropRoll: 0.5 });
+  const lift: S1 = { x: 0, v: 0 }, mound: S1 = { x: 0.1, v: 0 }, neck: S1 = { x: 0.5, v: 0 }, high: S1 = { x: 0, v: 0 }, look: S1 = { x: 0, v: 0 }, rest: S1 = { x: 0, v: 0 }, sag: S1 = { x: 0, v: 0 }, swing: S1[] = [0, 1, 2].map(() => ({ x: 0, v: 0 }));
+  const director = new Director(shots(() => look.x, () => rest.x), rng, [0, 1.6, 0], { blend: 5, heroBlend: 2.2, reactive: true, punch: 0, surge: 0.8, dropRoll: 0.5 });
   const pin = params?.get('camShot'); if (pin) { const i = director.shots.findIndex((s) => s.name === pin); if (i >= 0) director.pinned = i; }
   let cam: Cam = director.update({ dt: 0, energy: 0, kick: 0, drop: false, breakdown: false, calm: 0 });
   // (No flicker here, so no notice either: every lamp comes up gently and rests before it comes on again.)
   const show = new Show(deps.seed ^ 0x51, 'ring'); show.gentle = true; const hits: { t: number; k: number }[] = [], rings = new Float32Array(24); let ringAt = 0;
-  let level = 0.4, bass = 0.4, wound = 0, crown = 0, crownT = 9, snare = 0, glint = 0, pull = 0, calm = 0, up = 0, carry = 0, sinceKick = 9, finish = 0;
+  let level = 0.4, bass = 0.4, wound = 0, crown = 0, crownT = 9, snare = 0, glint = 0, pull = 0, calm = 0, up = 0, carry = 0, sinceKick = 9, finish = 0, strong = 0.4, tall = 0.5, eye = 1;
   let last: { p: StyleContext['palette']; fade: number } | null = null;
   const thumbs: { cam: Cam; w: number; h: number; done: (u: string | null) => void }[] = [];
 
@@ -183,6 +216,16 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
     }
   }
 
+  const hot = (p: StyleContext['palette']): number[] => rgb(p.accent).map((v) => (0.12 + 0.95 * v) * eye);
+  const cool = (p: StyleContext['palette']): number[] => rgb(p.highlight).map((v) => (0.72 + 0.28 * v) * eye), ringC = (p: StyleContext['palette']): number[] => rgb(p.secondary, 1.25).map((v, i) => (0.55 * v + 0.45 * rgb(p.highlight)[i]) * eye);
+  /** The hall as the metal sees it, and the same more and more blurred. */
+  function mirrorHall(p: StyleContext['palette']): void {
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(empty);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, envFb[0]); gl.viewport(0, 0, ENV_N, ENV_N); gl.useProgram(envP.prog); setUniforms(gl, envP, { u_rig: rigT, u_wall: wallT, u_hang: hang, u_cool: cool(p), u_hot: hot(p), u_ringC: ringC(p), u_rise: 0.22 + 0.5 * bass * level }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(blur.prog); setUniforms(gl, blur, { u_t: envT }); gl.bindTexture(gl.TEXTURE_2D, envT);
+    for (let l = 1; l < ENV_L; l++) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, l - 1); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, l - 1); gl.bindFramebuffer(gl.FRAMEBUFFER, envFb[l]); gl.viewport(0, 0, ENV_N >> l, ENV_N >> l); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, ENV_L - 1); gl.bindVertexArray(null);
+  }
   function draw(f: Frame, c: Cam, p: StyleContext['palette'], fade: number, thumb: boolean): void {
     const b = camBasis(c), ty = Math.tan(c.fov / 2), tx = ty * (f.w / f.h), vp = viewProj(c.eye as Vec3, c.target as Vec3, c.fov, f.w / f.h, 0.03, 120);
     // (viewProj knows no roll: turn its picture.)
@@ -198,10 +241,10 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       const l = lists[dd < lod[0] ? 0 : dd < lod[1] ? 1 : 2]; l.d[l.n++] = i;
     }
     patches.forEach((q, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, q.ids); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lists[i].d, 0, lists[i].n); });
-    const F0 = [0.34, 0.80, 0.62][finish], metal = finish === 2 ? rgb(p.primary, 1).map((v, i) => 0.35 + 0.75 * mix(v, rgb(p.highlight)[i], 0.35)) : finish === 1 ? [0.96, 0.97, 1] : [0.95, 0.97, 1];
+    const fin = FINISH[finish], metal = finish === 3 ? rgb(p.primary, 1).map((v, i) => 0.35 + 0.75 * mix(v, rgb(p.highlight)[i], 0.35)) : finish === 2 ? [0.96, 0.97, 1] : [0.86, 0.92, 1];
     const common = {
-      u_site: siteT, u_map: mapT, u_body: [k0, HANG + 0.10 * high.x, mound.x, 0], u_ball: [BALL, 1.5, Math.max(0.0, neck.x), FLARE], u_time: [time, mix(1, 0.6, calm)], u_ring: rings, u_rig: rigT,
-      u_cool: rgb(p.highlight).map((v) => 0.45 + 0.55 * v), u_hot: rgb(p.accent), u_ringC: rgb(p.secondary, 1.25).map((v, i) => 0.7 * v + 0.3 * rgb(p.highlight)[i]), u_key: [2.6, 1.5, 1.7][finish], u_dim: rgb(p.primary).map((v, i) => 0.6 * v + 0.4 * rgb(p.secondary)[i]), u_metal: metal, u_f0: F0, u_top: rgb(p.highlight).map((v, i) => (0.6 * v + 0.4 * rgb(p.primary)[i]) * (0.06 + 0.42 * bass * level)), u_px: (2 * ty) / f.h, u_glint: glint, u_lift: [HANG, BALL, k0, 0],
+      u_site: siteT, u_map: mapT, u_body: [k0, HANG + 0.10 * high.x, mound.x, 0], u_ball: [BALL, 1.5, Math.max(0.0, neck.x), FLARE], u_time: [time, mix(1, 0.6, calm)], u_ring: rings, u_rig: rigT, u_wall: wallT, u_hang: hang, u_env: envT, u_grain: steel['grain-n'], u_plate: steel['plates-n'], u_plateA: steel['plates-a'], u_steel: steel['steel-n'],
+      u_cool: cool(p), u_hot: hot(p), u_ringC: ringC(p), u_rise: 0.22 + 0.5 * bass * level, u_metal: metal, u_f0: fin.f0, u_satin: fin.satin, u_key: fin.key, u_px: (2 * ty) / f.h, u_glint: glint, u_lift: [HANG, BALL, k0, 0],
     };
     const pass = (mirror: boolean, w: number, h: number): void => {
       const eye = mirror ? [c.eye[0], -c.eye[1], c.eye[2]] : c.eye, up_ = b.up, m = { ...common, u_vp: vp, u_eye: eye, u_mirror: mirror ? -1 : 1, u_res: [w, h], u_lake: 0, u_refOn: !mirror && f.ref ? 1 : 0, u_fwd: b.fwd, u_right: b.right, u_up: up_, u_tan: [tx, ty] };
@@ -213,11 +256,11 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       if (!mirror) { gl.uniform1f(body.u.u_lake, 1); gl.bindVertexArray(lake.vao); gl.drawElementsInstanced(gl.TRIANGLES, lake.n, gl.UNSIGNED_INT, 0, 1); }
       let n = 0; for (const q of fly) if (q.on) dropData.set([...q.at, q.r, ...q.v], n++ * 7);
       if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, ball.at); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dropData, 0, n * 7); gl.useProgram(drops.prog); setUniforms(gl, drops, m); gl.bindVertexArray(ball.vao); gl.drawElementsInstanced(gl.TRIANGLES, ball.n, gl.UNSIGNED_SHORT, 0, n); }
-      if (!mirror) { gl.useProgram(sky.prog); setUniforms(gl, sky, m); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      gl.useProgram(hall.prog); setUniforms(gl, hall, m); for (const q of parts) { gl.uniform1f(hall.u.u_turn, q.turn); gl.uniform1f(hall.u.u_count, q.n); gl.uniform1f(hall.u.u_round, q.round); gl.bindVertexArray(q.vao); gl.drawElementsInstanced(gl.TRIANGLES, q.count, gl.UNSIGNED_INT, 0, q.n); }
       gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST);
     };
-    void fade; void thumb;
-    if (f.ref) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.ref.fb); pass(true, f.ref.w, f.ref.h); }
+    void fade; void thumb; mirrorHall(p);
+    if (f.ref) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.ref.fb); pass(true, f.ref.w, f.ref.h); gl.bindTexture(gl.TEXTURE_2D, f.ref.tex[0]); gl.generateMipmap(gl.TEXTURE_2D); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb); pass(false, f.w, f.h);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.out.fb); gl.blitFramebuffer(0, 0, f.w, f.h, 0, 0, f.w, f.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
@@ -242,9 +285,9 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
   return {
     id: 'ferro',
     scenes: () => scenes,
-    setOption(key, v) { if (key === 'finish') finish = Math.round(sat(v / 2) * 2); },
+    setOption(key, v) { if (key === 'finish') finish = Math.round(sat(v / 3) * 3); },
     update(ctx: StyleContext) {
-      const dt = Math.min(ctx.dt, 0.1), d = drive; time += dt; d.update(ctx); mel.update(ctx.frame.spectrum_bars, ctx.analysisFrames);
+      const dt = Math.min(ctx.dt, 0.1), d = drive; time += dt; d.update(ctx); mel.update(ctx.frame.spectrum_bars, ctx.analysisFrames); drums.update(ctx.frame.spectrum_bars, ctx.analysisFrames, d.kicksNow > 0, d.snaresNow > 0); if (d.dropNow) drums.start(); strong += (mel.strong - strong) * follow(dt, 0.3); tall += (mel.high - tall) * follow(dt, 0.25);
       level += (d.level - level) * follow(dt, 0.8); bass += (sat(d.bass) - bass) * follow(dt, d.bass > bass ? 0.05 : 0.22); calm += (d.calm - calm) * follow(dt, 1.2);
       const build = d.build > 0.01; wound += ((build ? 0.25 + 0.75 * d.build : 0) - wound) * follow(dt, build ? 1.1 : 0.25); sinceKick += dt;
       if (d.kicksNow) { hits.push({ t: time, k: 0.35 + 0.65 * d.kick }); if (hits.length > 7) hits.shift(); ringOut(0.05 + 0.06 * d.kick, 0.34, RUN); sinceKick = 0; }
@@ -265,14 +308,21 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       for (const q of fly) { if (!q.on) continue; q.v[1] -= 7.5 * dt; for (let j = 0; j < 3; j++) q.at[j] += q.v[j] * dt; if (q.at[1] < -q.r) { q.on = false; if (q.r > 0.05) ringOut(0.02 + q.r * 0.3, 0.16, 1.2); } }
 
       // The lamps: the outer ring plays the show, the middle one answers it from the other side, the inner one goes with the snare and the bass.
-      show.update({ dt, phase: ctx.beatPhase, sure: ctx.beatConfidence, kick: d.kicksNow ? d.kick : 0, snare: d.snaresNow ? d.snare : 0, hat: d.hatsNow ? d.hats : 0, note: mel.notes ? mel.note : 0, bass, voices: mel.voices, level, calm: d.calm, build, wound, still: false, drop: d.dropNow, front: 0, strobe: false });
+      show.update({ dt, phase: ctx.beatPhase, sure: ctx.beatConfidence, kit: drums.on, roll: drums.roll, sing: strong, high: tall, kick: d.kicksNow && drums.on > 0.5 ? d.kick : 0, snare: drums.snap && drums.on > 0.5 ? d.snare : 0, hat: d.hatsNow ? d.hats * drums.on : 0, note: mel.notes ? mel.note : 0, bass, voices: mel.voices, level, calm: d.calm, build, wound, still: false, drop: d.dropNow, front: 0, strobe: false });
+      // With nothing playing the lamps don't go out: a slow, low light goes round them. (And they come up over two or three frames, not in one: a lamp warms, it doesn't switch.)
+      const f = d.fade, warm = follow(dt, 0.015), idle = (n: number): number => 0.16 + 0.34 * Math.max(0, Math.sin(time * 0.35 - n * 0.19)) ** 3, up_ = (a: Float32Array, i: number, v: number): void => { a[i] = v > a[i] ? a[i] + (v - a[i]) * warm : v; };
       for (let i = 0; i < LAMPS; i++) {
-        const s = show.pockets[i], o = show.pockets[(i + 8) % 16], hue = show.lights[i * EACH + 7], under = 0.16 + 0.10 * bass;
-        rig.set([3.05 * s + under, mix(0.0, 1, hue), 0, 1], (2 * LAMPS + i) * 4); rig.set([2.7 * o + under, mix(0.65, 1, hue), 0, 1], (LAMPS + i) * 4); rig.set([2.15 * s + 1.5 * under, hue, 0, 1], (3 * LAMPS + i) * 4); rig.set([1.1 * bass + 2.6 * snare + 0.9 * s + 0.30, 0.15 + 0.85 * sat(snare), 0, 1], i * 4);
+        const s = show.pockets[i], o = show.pockets[(i + 8) % 16], L = show.lights, e = i * EACH, hue = L[e + 7], under = 0.12 + 0.10 * bass, q = (i + 0.5) / LAMPS;
+        const to = [[1.1 * bass + 2.4 * snare + 0.9 * s + 0.25, 0.15 + 0.85 * sat(snare)], [2.4 * o + under, mix(0.55, 1, hue)], [2.7 * s + under, mix(0.0, 1, hue)]];
+        to.forEach(([v, h], r) => { const k = (r * LAMPS + i) * 4, w = v * (0.5 + 0.5 * f) + idle(i + 16 * r) * (1 - f); rig[k + 1] = h; up_(rose, r * LAMPS + i, w); rig[k] = rose[r * LAMPS + i]; }); void q;
+        for (let k = 0; k < 4; k++) up_(wall, e / EACH * 4 + k, (k < 4 ? 1.15 * L[e + k] ** 1.5 : 0) * (0.5 + 0.5 * f) + (k < 2 ? (k ? 0.07 : 0.15) + (k ? 0.10 : 0.22) * (0.5 + 0.5 * Math.sin(time * 0.4 - i * Math.PI / 8)) ** 2 + 0.4 * idle(i) * (1 - f) : 0)); wall.set([L[e + 4], L[e + 5], L[e + 6], 0.8 * hue], (LAMPS + i) * 4);
       }
-      // (Up over two or three frames, not in one: a lamp warms, it doesn't switch.)
-      // With nothing playing the lamps don't go out: a slow, low light goes round them.
-      const f = d.fade, warm = follow(dt, 0.015), idle = (n: number): number => 0.16 + 0.34 * Math.max(0, Math.sin(time * 0.35 - n * 0.19)) ** 3; for (let i = 0; i < rig.length; i += 4) { const v = rig[i] * (0.5 + 0.5 * f) + idle(i >> 2) * (1 - f), w = rose[i >> 2]; rig[i] = rose[i >> 2] = v > w ? w + (v - w) * warm : v; }
+      // The machine on its cables: it sags with every kick, comes down as it builds, swings after a drop.
+      if (d.kicksNow) sag.v -= 0.5 * d.kick * drums.on; spring(sag, -1.3 * wound, 3.1, dt);
+      swing.forEach((s, i) => { if (d.dropNow) s.v += (i & 1 ? -1 : 1) * 0.16; const w = 1.5 - 0.25 * i; s.v += (-w * w * s.x - 0.35 * s.v) * dt; s.x += s.v * dt; const a = time * (0.10 + 0.03 * i) + i * 2.1, k = (0.010 + 0.016 * level) * (1 - 0.5 * calm), c = 0.7 + i * 1.3; hang.set([RINGS[i][1] + sag.x * (1 - 0.22 * i) + 0.10 * Math.sin(time * 0.31 + i * 1.7), Math.cos(a) * k + Math.cos(c) * s.x, Math.sin(a) * k + Math.sin(c) * s.x, 0], i * 4); });
+      // An eye gets used to the dark: when little light is left for a while, what there is counts for more.
+      { let s = 0; for (let i = 0; i < LAMPS; i++) s += wall[i * 4] + wall[i * 4 + 1] + 0.6 * (wall[i * 4 + 2] + wall[i * 4 + 3]) + 0.25 * (rig[i * 4] + rig[(LAMPS + i) * 4]); const to = Math.min(2.6, Math.max(0.85, (1.5 / Math.max(s / LAMPS, 0.05)) ** 0.75)); eye += (to - eye) * follow(dt, to < eye ? 0.10 : 2.2); }
+      gl.bindTexture(gl.TEXTURE_2D, wallT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LAMPS, 2, gl.RGBA, gl.FLOAT, wall);
       gl.bindTexture(gl.TEXTURE_2D, rigT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LAMPS, 4, gl.RGBA, gl.FLOAT, rig);
 
       // (In Still it looks at one place and stays there, whatever the ball does.)
@@ -280,7 +330,9 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       cam = director.update({ dt, energy: level, kick: 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm, build: wound });
       // Never inside a spike: over the tallest near it.
       let top = 0; for (let i = 0; i < SITES; i++) { const x = SITE.x[i] - cam.eye[0], z = SITE.y[i] - cam.eye[2], q = x * x + z * z; if (q < 0.36) top = Math.max(top, amp[i] * (1 - q / 0.36)); }
-      pull += (Math.max(0, top * 0.9 + 0.22 - cam.eye[1]) * (1 - sat(rest.x)) - pull) * follow(dt, 0.12); cam = { ...cam, eye: [cam.eye[0], Math.min(RIG_Y - 0.4, cam.eye[1] + pull), cam.eye[2]] };
+      pull += (Math.max(0, top * 0.9 + 0.22 - cam.eye[1]) * (1 - sat(rest.x)) - pull) * follow(dt, 0.12); cam = { ...cam, eye: [cam.eye[0], cam.eye[1] + pull, cam.eye[2]] };
+      // Nor through the machine: round its rings.
+      for (let i = 0; i < 3; i++) { const e = cam.eye, r = Math.hypot(e[0], e[2]), dr = r - RINGS[i][0], dy = e[1] - hang[i * 4] - 0.45, q = Math.hypot(dr, dy), k = Math.max(0, 1.5 - q) ** 2 / 3; if (k > 0 && r > 0.1) { const a = 1 + (dr / Math.max(q, 0.05)) * k / r; cam.eye = [e[0] * a, e[1] + (dy / Math.max(q, 0.05)) * k, e[2] * a]; } }
       if (ctx.width < ctx.height) cam.fov = Math.min(1.75, cam.fov * 1.45);
     },
     render(ctx: StyleContext) {
@@ -294,6 +346,6 @@ void main() { vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb; o_col = vec4(c / max(1
       ctx.post.bloom = 0.72; ctx.post.bloomThreshold = 0.95;
     },
     setQuality(q) { if (q.level !== quality.level) { freePatches(); freeFrame(frame); frame = null; } quality = q; },
-    dispose() { for (const t of thumbs) t.done(null); freePatches(); freeFrame(frame); freeFrame(small); for (const p of [lake, ball]) { gl.deleteVertexArray(p.vao); p.bufs.forEach((b) => gl.deleteBuffer(b)); } gl.deleteVertexArray(empty); [siteT, mapT, rigT].forEach((t) => gl.deleteTexture(t)); [body, near, sky, drops, blit].forEach((p) => gl.deleteProgram(p.prog)); },
+    dispose() { dead = true; for (const t of thumbs) t.done(null); freePatches(); freeFrame(frame); freeFrame(small); for (const p of [lake, ball]) { gl.deleteVertexArray(p.vao); p.bufs.forEach((b) => gl.deleteBuffer(b)); } gl.deleteVertexArray(empty); for (const q of parts) { gl.deleteVertexArray(q.vao); q.bufs.forEach((b) => gl.deleteBuffer(b)); } envFb.forEach((b) => gl.deleteFramebuffer(b)); [siteT, mapT, rigT, wallT, envT, ...Object.values(steel)].forEach((t) => gl.deleteTexture(t)); [body, near, drops, hall, envP, blur, blit].forEach((p) => gl.deleteProgram(p.prog)); },
   };
 }

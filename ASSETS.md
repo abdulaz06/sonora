@@ -215,3 +215,16 @@ light of each of the six rooms, path traced from `src/styles/proto13/oculus-room
 by `scripts/oculus/bake.mjs` and packed by `scripts/oculus/pack.py` (lossless WebP,
 three lights a file, no colour in them). Bake again when a room changes; a unit
 test compares the hash each map carries.
+
+## Ferro steel, 1.3 (`src/assets/ferro/`, behind RELEASED_13)
+
+Scanned metal from ambientCG (CC0 1.0), packed at 2048 (the grain at 1024) from the 4K JPG files by
+`scripts/build-ferro-tex.py`: `-n.jpg` is the normal map (R, G) with the roughness in B, `-a.jpg` the
+colour as grey with its ambient occlusion multiplied in. Sources are kept in the git-ignored
+`local-media/ferro-src/`; 3.8 MB in all, the largest 1.6 MB.
+
+| Files | Material | Licence |
+|---|---|---|
+| `plates-*` (wear on the walls) | Metal Plates 014 (https://ambientcg.com/view?id=MetalPlates014) | CC0 1.0 |
+| `steel-n` (ribs, machine) | Metal 046 A (https://ambientcg.com/view?id=Metal046A) | CC0 1.0 |
+| `grain-n` (the liquid) | Metal 063 (https://ambientcg.com/view?id=Metal063) | CC0 1.0 |
