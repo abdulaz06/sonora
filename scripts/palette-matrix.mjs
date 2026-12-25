@@ -75,6 +75,9 @@ export const COMBOS = [
   { id: 'echo-mask', style: 'echo', variant: 'mask', depth: false },
   // 1.3 (only when asked for: --combos oculus; SONORA_QUERY pins a room)
   { id: 'oculus', style: 'oculus', variant: 'oculus', depth: false, asked: true },
+  { id: 'ferro', style: 'ferro', variant: 'ferro', depth: false, asked: true },
+  { id: 'fibre', style: 'fibre', variant: 'fibre', depth: false, asked: true },
+  { id: 'obsidian', style: 'obsidian', variant: 'obsidian', depth: false, asked: true },
 ];
 /** The 1.2 combos (palette-matrix --combos new12). */
 export const NEW12 = COMBOS.slice(COMBOS.findIndex((c) => c.id === 'silk-helix-flat')).filter((c) => !c.asked).map((c) => c.id);
@@ -287,6 +290,8 @@ try {
     p.resolved = await page0.evaluate(() => window.__sonora.currentPalette());
   }
   const want = opts.combos === 'new12' ? NEW12 : opts.combos ? opts.combos.split(',') : null;
+  // (A name it doesn't know is an error: it used to test nothing and say PASS.)
+  const unknown = (want ?? []).filter((id) => !COMBOS.some((c) => c.id === id)); if (unknown.length) throw new Error(`unknown combos: ${unknown.join(', ')}`);
   const combos = want ? COMBOS.filter((c) => want.includes(c.id)) : COMBOS;
   writeFileSync(join(outFrames, 'index.json'), JSON.stringify({
     name: opts.name, size: [W, H], combos, tracks: trackNames, palettes: pals,
@@ -355,6 +360,7 @@ try {
     }));
     await browser.close();
     cleanup();
+    if (!Object.values(res).some((ps) => Object.keys(ps).length)) { console.log('FLICKER FAIL: nothing was tested'); process.exit(1); }
     const fails = Object.entries(res).flatMap(([c, ps]) => Object.entries(ps).filter(([, r]) => !r.pass).map(([p]) => `${c}/${p}`));
     console.log(fails.length ? `FLICKER FAIL: ${fails.join(', ')}` : 'flicker PASS (all)');
     process.exit(fails.length ? 1 : 0);

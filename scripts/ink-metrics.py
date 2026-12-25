@@ -32,6 +32,7 @@ import argparse
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image
@@ -104,11 +105,9 @@ def lag_frames(fps):
 
 
 # ── Pop ─────────────────────────────────────────────────────────
-def pop(d, width=480):
-    info = seq_info(d)
-    fps = info.get('fps', 60)
-    k, span = lag_frames(fps)
-    paths = frame_paths(d)
+def pop_areas(job):
+    """The share of new ink in some frames of a run (each is measured on its own; the k frames before the first are only looked back to)."""
+    paths, width, k, span = job
     frames = [load_rgb(p, width) for p in paths]
     r = max(1, int(round(POP_R_480 * width / 480 * (span * 60))))
     offs = [(dy, dx) for dy in range(-r, r + 1) for dx in range(-r, r + 1) if dy * dy + dx * dx <= r * r + 0.5]
@@ -130,6 +129,19 @@ def pop(d, width=480):
         m = opening3(best > POP_TAU)
         # Normalise to "per 1/60 s" (165 fps compares frames 18.2 ms apart).
         areas.append(float(m.mean()) * 100 * (1 / 60) / span)
+    return areas
+
+
+def pop(d, width=480):
+    info = seq_info(d)
+    fps = info.get('fps', 60)
+    k, span = lag_frames(fps)
+    paths = frame_paths(d)
+    # A few processes, each with its own stretch of frames.
+    size = 60
+    jobs = [(paths[i - k:min(len(paths), i + size)], width, k, span) for i in range(k, len(paths), size)]
+    with ProcessPoolExecutor(max_workers=max(1, min(4, (os.cpu_count() or 4) // 4))) as pool:
+        areas = [x for part in pool.map(pop_areas, jobs) for x in part]
     a = np.array(areas) if areas else np.zeros(1)
     return {'pop_peak': float(a.max()), 'pop_p99': float(np.percentile(a, 99)), 'pop_mean': float(a.mean()),
             'pop_series': [round(x, 3) for x in a.tolist()], 'fps': fps, 'lag_frames': k}

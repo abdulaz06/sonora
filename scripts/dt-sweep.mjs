@@ -17,7 +17,8 @@
 //        [--debug '{"inkExp":{"veins":0}}'] [--keep]
 // Also: npm run verify -- --dt-sweep … (forwards here).
 import { chromium } from 'playwright';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -53,23 +54,26 @@ function median(xs) { const s = [...xs].sort((x, y) => x - y); return s[Math.flo
 try {
   for (let i = 0; i < 80; i++) { try { if ((await fetch(`http://localhost:${process.env.SONORA_HARNESS_PORT || 5199}/web.html`)).ok) break; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 400)); }
   const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const open = async () => {
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.log('  [page exception]', e.message));
   await p.goto(`http://localhost:${process.env.SONORA_HARNESS_PORT || 5199}/web.html?harness=1${process.env.SONORA_FILTER ? `&filter=${process.env.SONORA_FILTER}` : ''}${process.env.SONORA_QUERY ? `&${process.env.SONORA_QUERY}` : ''}`);
   await p.waitForFunction(() => window.__sonora?.ready === true);
-  const tracks = await p.evaluate(() => window.__sonora.tracks);
+  return p;
+  };
+  const first = await open();
+  const tracks = await first.evaluate(() => window.__sonora.tracks);
   const meta = tracks[track];
   if (!meta) throw new Error(`unknown track ${track}`);
   const start = Number(arg('--start', String(meta.markers.drop - 1)));
   const secs = Number(arg('--secs', '6'));
   const kicks = (meta.kicks ?? []).filter((k) => k > start + 0.1 && k < start + secs - 0.2);
-  const results = [];
   mkdirSync(out, { recursive: true });
+  const py = async (cmd, fps, ...dirs) => { await promisify(execFile)('python', ['scripts/ink-metrics.py', cmd, ...dirs, '--json', join(out, `${cmd}-${fps}.json`)], { encoding: 'utf8' }); return JSON.parse(readFileSync(join(out, `${cmd}-${fps}.json`), 'utf8')); };
 
-  for (const fps of rates) {
-    const dt = 1 / fps;
-    await p.reload();
-    await p.waitForFunction(() => window.__sonora?.ready === true);
+  // Every rate in a page of its own, at the same time: each moves by its own steps, so none can change another.
+  const results = await Promise.all(rates.map(async (fps, ri) => {
+    const dt = 1 / fps, p = ri ? await open() : first;
     await p.evaluate((c) => window.__sonora.configure(c), {
       style, variant, depth: !flat, drift: false,
       camera: camera || undefined, palette: palette !== '' ? Number(palette) : undefined,
@@ -125,24 +129,20 @@ try {
       if (i >= lag) step60 = Math.max(step60, Math.abs(luma[i] - luma[i - lag]));
       ema += (luma[i] - ema) * kf;
     }
-    const py = (cmd, ...dirs) => execFileSync('python', ['scripts/ink-metrics.py', cmd, ...dirs, '--json', join(out, `${cmd}-${fps}.json`)], { encoding: 'utf8' });
-    py('motion', dir); py('pop', dir);
-    const readJson = (f) => JSON.parse(readFileSync(join(out, f), 'utf8'));
-    const motion = readJson(`motion-${fps}.json`);
-    const pop = readJson(`pop-${fps}.json`);
-    let drift = null;
-    if (fps !== rates[0]) {
-      py('compare', join(out, `${rates[0]}fps`), dir);
-      drift = readJson(`compare-${fps}.json`).large_diff_mean;
-    }
+    const [motion, pop] = await Promise.all([py('motion', fps, dir), py('pop', fps, dir)]);
+    await p.close();
     const r = {
       fps, kicks: rises.length,
       seen: 100 * rises.filter((x) => x >= 0.06).length / Math.max(1, rises.length),
       seenRegional: 100 * regional.filter((x) => x >= 0.15).length / Math.max(1, regional.length),
       rise: median(rises) * 100, swings: swings / secs, step60, fineShare: motion.fine_share,
-      large: motion.large, popPeak: pop.pop_peak, popP99: pop.pop_p99, drift,
+      large: motion.large, popPeak: pop.pop_peak, popP99: pop.pop_p99, drift: null,
     };
-    results.push(r);
+    return r;
+  }));
+  await Promise.all(results.slice(1).map(async (r) => { r.drift = (await py('compare', r.fps, join(out, `${rates[0]}fps`), join(out, `${r.fps}fps`))).large_diff_mean; }));
+  for (const r of results) {
+    const { fps, drift } = r;
     console.log(`${fps} fps: seen ${r.seen.toFixed(0)}% regional ${r.seenRegional.toFixed(0)}% rise ${r.rise.toFixed(1)}% | swings ${r.swings.toFixed(2)}/s step(1/60 s) ${r.step60.toFixed(3)} | large ${r.large.toFixed(2)}% fine share ${r.fineShare.toFixed(0)}% | pop peak ${r.popPeak.toFixed(2)} p99 ${r.popP99.toFixed(2)}${drift !== null ? ` | drift vs ${rates[0]} ${drift.toFixed(1)}% (info)` : ''}`);
   }
   await b.close();
