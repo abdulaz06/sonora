@@ -24,8 +24,8 @@ export const EACH = 8;
 const STROBE_MAX = 10;
 /** How much of a glow every pocket gives on a kick, whatever the pattern has it doing: a kick must never land in a gap. */
 const KICK = 0.26;
-/** How long a light rests before it may come on again where flashing is kept down (s): about twice a second at most. */
-const REST = 0.45;
+/** How long a light rests before it may come on again where flashing is kept down (s): at most 2.6 times a second, and clearly less than a beat up to 150 a minute, so no light has to sit out every other beat. */
+const REST = 0.38;
 /** How hard a pattern plays on the beat, and between beats (in a groove, and when it is wild): the way a drummer would. */
 const ON = 1.2, OFF = 0.75, OFF_WILD = 0.55;
 

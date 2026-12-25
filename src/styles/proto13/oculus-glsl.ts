@@ -92,7 +92,12 @@ float lin(float z) { float x = z * 2.0 - 1.0; return 2.0 * u_nf.x * u_nf.y / (u_
 void main() {
   // Beams were drawn small: blend nine of their texels, but never across an edge of the room.
   vec2 uv = gl_FragCoord.xy / u_res, tx = 1.0 / vec2(textureSize(u_sh, 0)); float z = lin(textureLod(u_depth, uv, 0.0).r), w = 0.0; vec3 s = vec3(0.0);
+  // (With few steps the haze is drawn in a fine pattern of dots, three by three: exactly that many are averaged.)
+#ifdef DOTS
+  for (int i = 0; i < 9; i++) { vec4 v = texture(u_sh, uv + (vec2(float(i % 3), float(i / 3)) - 1.0) * tx); float k = 1.0 / (0.03 + abs(v.a / z - 1.0)); s += v.rgb * k; w += k; }
+#else
   for (int i = 0; i < 4; i++) { vec4 v = texture(u_sh, uv + (vec2(float(i & 1), float(i >> 1)) - 0.5) * 1.6 * tx); float k = 1.0 / (0.03 + abs(v.a / z - 1.0)); s += v.rgb * k; w += k; }
+#endif
   s /= w;
   vec3 c = ((texture(u_col, uv).rgb + (s.r + s.g) * u_shA + s.b * u_shC) * u_ev + texture(u_bl, uv).rgb * u_bloom) * u_dim;
   // Film: colours cross a little as they brighten, a toe that keeps black black, a tight shoulder that never reaches white.

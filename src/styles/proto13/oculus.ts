@@ -134,7 +134,7 @@ export function createOculusStyle(deps: StyleDeps): VisualStyle {
   const coming = new Map<string, Later>();
   const start = (l: QualityParams['level'], id: string): Later => {
     const key = `${l} ${id}`, F = Q[l].fine, h = HALLS[id], s = h ? sourceOf(h) : { mesh: MESH_FINE_F, water: WATER_FINE_F, shaft: SHAFT_FINE_F, sky: SKY_FINE_F, rain: RAIN_FINE_V }; let p = coming.get(key);
-    if (!p) { p = { mesh: makeProgramLater(gl, MESH_V, s.mesh, l === 'low' ? '' : '#define GLOWS'), water: makeProgramLater(gl, MESH_V, s.water, `#define DEPTHS ${F.depths}`), shaft: makeProgramLater(gl, FULL, s.shaft, `#define STEPS ${F.steps}\n#define HSTEPS ${F.hall}\n#define CUTS ${F.cuts}`), sky: makeProgramLater(gl, SKY_V, s.sky), rain: makeProgramLater(gl, s.rain, RAIN_FINE_F), grade: makeProgramLater(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}`) }; coming.set(key, p); }
+    if (!p) { p = { mesh: makeProgramLater(gl, MESH_V, s.mesh, l === 'high' || (l === 'medium' && id === 'portals') ? '#define GLOWS' : ''), water: makeProgramLater(gl, MESH_V, s.water, `#define DEPTHS ${F.depths}`), shaft: makeProgramLater(gl, FULL, s.shaft, `#define STEPS ${F.steps}\n#define HSTEPS ${F.hall}\n#define CUTS ${F.cuts}`), sky: makeProgramLater(gl, SKY_V, s.sky), rain: makeProgramLater(gl, s.rain, RAIN_FINE_F), grade: makeProgramLater(gl, FULL, GRADE_FINE_F, `#define SMEAR ${F.smear}${l === 'high' ? '' : '\n#define DOTS'}`) }; coming.set(key, p); }
     return p;
   };
   /** Is a room's look compiled for this quality? (`now`: wait for it.) */
