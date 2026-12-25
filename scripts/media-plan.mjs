@@ -60,6 +60,8 @@ export const PLAN = [
   look('cosmos-nebula', { style: 'cosmos', look: 'nebula', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 70, loop: 0 }),
   look('cosmos-fog', { style: 'cosmos', look: 'fog', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 52, loop: 0 }),
   look('cosmos-horizon', { style: 'cosmos', look: 'horizon', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 52, loop: 0 }),
+  style('fibre', { style: 'fibre', look: 'fibre', track: H, candidates: [57, 63, 64.5, 66, 68, 70], pick: 57, loop: 3, query: 'camShot=round' }),
+  style('ferro', { style: 'ferro', look: 'ferro', track: H, candidates: [44, 50.5, 52, 54, 58, 64], pick: 54, loop: 3, query: 'camShot=under' }),
   style('meadow', { style: 'meadow', look: 'meadow', track: H, candidates: [30, 44, 50.5, 52, 56, 62, 70, 76], pick: 50.5, loop: 3 }),
   style('oculus', { style: 'oculus', look: 'oculus', track: H, candidates: [30, 44, 50.5, 52, 54, 58, 64, 72], pick: 52, loop: 3, query: 'oculusRoom=oculus&camShot=edge' }),
   // Filter (i) card pictures: the same frame with each filter.

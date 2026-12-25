@@ -145,7 +145,16 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
       { id: 'horizon', label: 'Horizon', line: 'A black hole ray traced through curved space, the Milky Way bent round it.', media: 'cosmos-horizon' },
     ],
   },
-  ferro: { id: 'ferro', label: 'Ferro', line: 'Prototype (Review 1 version; rebuilt in batch 3).', more: 'Prototype.', suits: '', looks: [] },
+  ferro: {
+    id: 'ferro', label: 'Ferro', line: 'Prototype: a lake of liquid metal in a ring of light, standing up in a thousand spikes with every beat.',
+    more: 'Prototype (1.3). Each kick runs out through the spikes as a wave, the bass raises the middle, a build draws it up, and a drop tears it out of the lake as a spiked ball. The lamps play the light show, and the metal mirrors them. Black, chrome or tinted metal, in settings.',
+    suits: 'techno, electronic, bass music', looks: [],
+  },
+  fibre: {
+    id: 'fibre', label: 'Fibre', line: 'Prototype: a million fibres in one spinning, folding mass that the music punches, winds up and blows apart.',
+    more: 'Prototype (1.3). Three bodies of fibre melt into each other, each with a spin of its own, lit from the side. A kick punches a side out, the bass swells it, a build winds it into a tight, glowing knot, and a drop blows it apart before it gathers into a new shape. Quiet parts loosen it into veils.',
+    suits: 'electronic, ambient, bass music', looks: [],
+  },
   meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype: a real flower field that blooms and empties with the music, waves of wind turning grass to flowers and back.', more: 'Prototype (1.3 batch 2). Photos: Unsplash and Wikimedia Commons (credits in ASSETS.md).', suits: 'ambient, chill, folk, acoustic', looks: [] },
   oculus: {
     id: 'oculus', label: 'Oculus', line: 'Prototype: stand inside vast concrete rooms while the light comes in, and swells, narrows and floods the water with the music.',
@@ -209,6 +218,8 @@ const PIECES_12: Piece[] = [
 ];
 /** 1.3 pieces, behind the 1.3 flag. */
 const PIECES_13: Piece[] = [
+  { id: 'ferro', style: 'ferro', look: 'ferro', label: 'Ferro', views: ['flat'], energy: 0.65, media: 'ferro' },
+  { id: 'fibre', style: 'fibre', look: 'fibre', label: 'Fibre', views: ['flat'], energy: 0.55, media: 'fibre' },
   { id: 'oculus', style: 'oculus', look: 'oculus', label: 'Oculus', views: ['flat'], energy: 0.4, media: 'oculus' },
 ];
 export const PIECES: Piece[] = [

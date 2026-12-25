@@ -154,8 +154,8 @@ async function toMenu(p) {
 /** Every style, and every look × view of it, through menu → detail → Start. */
 async function stylesViaDetail(p, source) {
   const count = await p.locator('.scr-menu .scard').count();
-  // Seven on the deployed site; eleven where the styles of 1.3 show too (a local preview, until they are released).
-  check(count === 7 || count === 11, `${source}: menu shows the styles (seven, or eleven with 1.3)`, `${count}`);
+  // Seven on the deployed site; twelve where the styles of 1.3 show too (a local preview, until they are released).
+  check(count === 7 || count === 12, `${source}: menu shows the styles (seven, or twelve with 1.3)`, `${count}`);
   for (let i = 0; i < count; i++) {
     if (!(await toMenu(p))) { check(false, `${source}: back to the menu`); return; }
     const card = p.locator('.scr-menu .scard').nth(i);

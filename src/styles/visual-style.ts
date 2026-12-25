@@ -29,7 +29,7 @@ import { SHOW_12, SHOW_13 } from '../app/release';
 
 export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo'
   // 1.3 prototypes (behind SHOW_13, harness and dev only until approved)
-  | 'cosmos' | 'ferro' | 'meadow' | 'oculus';
+  | 'cosmos' | 'ferro' | 'fibre' | 'meadow' | 'oculus';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -89,6 +89,7 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
   ],
   cosmos: [{ id: 'nebula', label: 'Nebula Web', lightCapable: false }, { id: 'fog', label: 'Nebula Fog', lightCapable: false }, { id: 'horizon', label: 'Horizon', lightCapable: false }],
   ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
+  fibre: [{ id: 'fibre', label: 'Fibre', lightCapable: false }],
   meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
   oculus: [{ id: 'oculus', label: 'Oculus', lightCapable: false }],
 };
@@ -131,6 +132,16 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
       min: 0, max: 1, step: 0.05, default: 0.5, ends: ['locked', 'drifting'], unit: '%' },
     { key: 'spread', label: 'Wave sources', info: 'Where the waves start. All the way down every wave runs out from the one flattened ring; up, more of the beats start their own ring somewhere else in the field, so the waves cross. Drops and breakdowns always come from the ring.',
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['one ring', 'all over'], unit: '%' },
+  ],
+  ferro: [
+    { key: 'finish', label: 'Metal', info: 'What the lake is made of. Black: oil-dark liquid metal that shows the lamps as thin bright lines. Chrome: a bright mirror. Tinted: metal in the colour of your palette.',
+      min: 0, max: 2, step: 1, default: 0, ends: ['', ''], choices: ['Black', 'Chrome', 'Tinted'], section: 'colour' },
+  ],
+  fibre: [
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light on the fibres. All the way down it is white light on white fibre, like smoke in a film studio.',
+      min: 0, max: 1, step: 0.05, default: 0.8, ends: ['white', 'palette'], unit: '%', section: 'colour' },
+    { key: 'length', label: 'Fibre length', info: 'How long a trail each fibre draws as it moves. Short looks like fine dust and smoke, long like brushed hair.',
+      min: 0, max: 1, step: 0.05, default: 0.5, ends: ['dust', 'hair'], unit: '%' },
   ],
   oculus: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',

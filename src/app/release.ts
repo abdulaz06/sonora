@@ -37,5 +37,5 @@ export const SHOWCASE_STYLES = ['ink', 'silk', 'wisp', 'warp', 'voyage'] as cons
 /** The styles new in 1.2. */
 export const NEW_STYLES_12: StyleId[] = ['glass', 'echo'];
 /** The 1.3 prototypes under review: in the menu wherever SHOW_13 is on (dev, `tauri dev`, a local preview), never in production. */
-export const PROTO_STYLES_13: StyleId[] = ['cosmos', 'ferro', 'meadow', 'oculus'];
+export const PROTO_STYLES_13: StyleId[] = ['cosmos', 'ferro', 'fibre', 'meadow', 'oculus'];
 export const ART_STYLES: StyleId[] = [...SHOWCASE_STYLES, ...(SHOW_12 ? NEW_STYLES_12 : []), ...(SHOW_13 ? PROTO_STYLES_13 : [])];

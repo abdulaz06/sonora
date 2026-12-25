@@ -23,6 +23,7 @@ const LOADERS: Record<StyleId, () => Promise<Factory>> = {
   halo: () => import('./classic/halo-spectrum').then((m) => m.createHaloStyle),
   cosmos: () => import('./proto13/cosmos').then((m) => m.createCosmosStyle),
   ferro: () => import('./proto13/ferro').then((m) => m.createFerroStyle),
+  fibre: () => import('./proto13/fibre').then((m) => m.createFibreStyle),
   meadow: () => import('./proto13/meadow').then((m) => m.createMeadowStyle),
   oculus: () => import('./proto13/oculus').then((m) => m.createOculusStyle),
 };
@@ -42,7 +43,7 @@ export const styleLoaded = (id: StyleId): boolean => !!factories[id];
 
 /** Load several styles (default: all). */
 /** The 1.3 prototypes: loaded only where SHOW_13 is on (dev and local harness), never by a production app. */
-const PROTOTYPES: StyleId[] = ['cosmos', 'ferro', 'meadow', 'oculus'];
+const PROTOTYPES: StyleId[] = ['cosmos', 'ferro', 'fibre', 'meadow', 'oculus'];
 export async function preloadStyles(ids: StyleId[] = (Object.keys(LOADERS) as StyleId[]).filter((id) => SHOW_13 || !PROTOTYPES.includes(id))): Promise<void> {
   await Promise.all(ids.map((id) => loadStyle(id)));
 }
@@ -116,7 +117,7 @@ const proto = (id: StyleId, label: string, defaultVariant: string): StyleDescrip
   id, label, category: 'art', prototype: true, variants: STYLE_VARIANTS[id], defaultVariant,
   supportsLight: false, supportsDepth: false, defaultDepth: false, create: lazy(id),
 });
-STYLES.push(proto('cosmos', 'Cosmos', 'nebula'), proto('ferro', 'Ferro', 'ferro'), proto('meadow', 'Meadow', 'meadow'), proto('oculus', 'Oculus', 'oculus'));
+STYLES.push(proto('cosmos', 'Cosmos', 'nebula'), proto('ferro', 'Ferro', 'ferro'), proto('fibre', 'Fibre', 'fibre'), proto('meadow', 'Meadow', 'meadow'), proto('oculus', 'Oculus', 'oculus'));
 
 export const DEFAULT_STYLE: StyleId = 'ink';
 

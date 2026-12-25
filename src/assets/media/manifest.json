@@ -560,6 +560,48 @@
     "responsiveness": 0
    }
   },
+  "ferro": {
+   "kind": "style",
+   "style": "ferro",
+   "look": "ferro",
+   "view": null,
+   "stills": {
+    "1920": "ferro-1920.webp",
+    "640": "ferro-640.webp"
+   },
+   "loop": "ferro.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 54,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
+  "fibre": {
+   "kind": "style",
+   "style": "fibre",
+   "look": "fibre",
+   "view": null,
+   "stills": {
+    "1920": "fibre-1920.webp",
+    "640": "fibre-640.webp"
+   },
+   "loop": "fibre.webm",
+   "loopSeconds": 3,
+   "source": {
+    "track": "house-124",
+    "time": 57,
+    "palette": 0,
+    "light": "auto",
+    "camera": null,
+    "quality": "high",
+    "responsiveness": 0.6
+   }
+  },
   "glass": {
    "kind": "style",
    "style": "glass",
