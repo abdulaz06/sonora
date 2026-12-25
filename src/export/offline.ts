@@ -21,7 +21,7 @@ import type { Song } from './song';
 
 // ── Tuning ──────────────────────────────────────────────────────
 /** Every shot renders this much of the song before its first frame (s). */
-const ULTRA_STYLES: ReadonlySet<string> = new Set(['oculus', 'ferro', 'fibre']);
+const ULTRA_STYLES: ReadonlySet<string> = new Set(['oculus', 'ferro', 'fibre', 'obsidian']);
 
 export const WARM_S = 8;
 /** Engine seed for exports (the harness's). */

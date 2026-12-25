@@ -29,7 +29,7 @@ import { SHOW_12, SHOW_13 } from '../app/release';
 
 export type StyleId = 'ink' | 'silk' | 'wisp' | 'warp' | 'voyage' | 'glass' | 'echo' | 'aura' | 'halo'
   // 1.3 prototypes (behind SHOW_13, harness and dev only until approved)
-  | 'cosmos' | 'ferro' | 'fibre' | 'meadow' | 'oculus';
+  | 'cosmos' | 'ferro' | 'fibre' | 'meadow' | 'obsidian' | 'oculus';
 export type StyleCategory = 'art' | 'classic';
 /** Background preference: follow the variant's default, or force one. */
 export type LightMode = 'auto' | 'dark' | 'light';
@@ -91,6 +91,7 @@ export const STYLE_VARIANTS: Record<StyleId, VariantOption[]> = {
   ferro: [{ id: 'ferro', label: 'Ferro', lightCapable: false }],
   fibre: [{ id: 'fibre', label: 'Fibre', lightCapable: false }],
   meadow: [{ id: 'meadow', label: 'Meadow', lightCapable: false }],
+  obsidian: [{ id: 'obsidian', label: 'Obsidian', lightCapable: false }],
   oculus: [{ id: 'oculus', label: 'Oculus', lightCapable: false }],
 };
 
@@ -142,6 +143,12 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
       min: 0, max: 1, step: 0.05, default: 0.8, ends: ['white', 'palette'], unit: '%', section: 'colour' },
     { key: 'length', label: 'Fibre length', info: 'How long a trail each fibre draws as it moves. Short looks like fine dust and smoke, long like brushed hair.',
       min: 0, max: 1, step: 0.05, default: 0.5, ends: ['dust', 'hair'], unit: '%' },
+  ],
+  obsidian: [
+    { key: 'stone', label: 'Glass', info: 'What the stone is made of. Obsidian: black volcanic glass that only lets light through where it is thin. Rainbow: the rare kind, with bands of your palette deep in the black. Smoke: dark but clear, so you see the fire through it. Coloured: clear glass in the colour of your palette.',
+      min: 0, max: 3, step: 1, default: 0, ends: ['', ''], choices: ['Obsidian', 'Rainbow', 'Smoke', 'Coloured'], section: 'colour' },
+    { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the fire in the stone, its beams, and the lamps round it.',
+      min: 0, max: 1, step: 0.05, default: 0.8, ends: ['white', 'palette'], unit: '%' },
   ],
   oculus: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',

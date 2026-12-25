@@ -155,6 +155,11 @@ export const STYLE_INFO: Record<StyleId, StyleInfo> = {
     more: 'Prototype (1.3). Three bodies of fibre melt into each other, each with a spin of its own, lit from the side. A kick punches a side out, the bass swells it, a build winds it into a tight, glowing knot, and a drop blows it apart before it gathers into a new shape. Quiet parts loosen it into veils.',
     suits: 'electronic, ambient, bass music', looks: [],
   },
+  obsidian: {
+    id: 'obsidian', label: 'Obsidian', line: 'Prototype: a standing stone of black volcanic glass with a fire inside, and every beat breaks it open.',
+    more: 'Prototype (1.3). Kicks strike the stone and blades of light stand out of its cracks. On a snare half of it turns on the other half like a puzzle, a build solves it again, faster and faster, and a drop blows it apart: the pieces hang in the air and join into a wheel round the fire. Four kinds of glass, in settings.',
+    suits: 'techno, bass music, cinematic', looks: [],
+  },
   meadow: { id: 'meadow', label: 'Meadow', line: 'Prototype: a real flower field that blooms and empties with the music, waves of wind turning grass to flowers and back.', more: 'Prototype (1.3 batch 2). Photos: Unsplash and Wikimedia Commons (credits in ASSETS.md).', suits: 'ambient, chill, folk, acoustic', looks: [] },
   oculus: {
     id: 'oculus', label: 'Oculus', line: 'Prototype: stand inside vast concrete rooms while the light comes in, and swells, narrows and floods the water with the music.',
@@ -220,6 +225,7 @@ const PIECES_12: Piece[] = [
 const PIECES_13: Piece[] = [
   { id: 'ferro', style: 'ferro', look: 'ferro', label: 'Ferro', views: ['flat'], energy: 0.65, media: 'ferro' },
   { id: 'fibre', style: 'fibre', look: 'fibre', label: 'Fibre', views: ['flat'], energy: 0.55, media: 'fibre' },
+  { id: 'obsidian', style: 'obsidian', look: 'obsidian', label: 'Obsidian', views: ['flat'], energy: 0.6, media: 'obsidian' },
   { id: 'oculus', style: 'oculus', look: 'oculus', label: 'Oculus', views: ['flat'], energy: 0.4, media: 'oculus' },
 ];
 export const PIECES: Piece[] = [

@@ -31,4 +31,5 @@ export const COMBOS = [
   { id: 'oculus', style: 'oculus', variant: 'oculus', depth: false, label: 'oculus' },
   { id: 'ferro', style: 'ferro', variant: 'ferro', depth: false, label: 'ferro' },
   { id: 'fibre', style: 'fibre', variant: 'fibre', depth: false, label: 'fibre' },
+  { id: 'obsidian', style: 'obsidian', variant: 'obsidian', depth: false, label: 'obsidian' },
 ];
