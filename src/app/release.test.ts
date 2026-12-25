@@ -26,7 +26,10 @@ it.each([
   { hostname: 'tauri.localhost', dev: false, tauri: true, show: false },
   { hostname: 'localhost', dev: true, tauri: true, show: true },
   { hostname: 'localhost', dev: false, tauri: false, show: true },
-])('1.3 shows on $hostname (dev=$dev, desktop=$tauri): $show', async ({ hostname, dev, tauri, show }) => {
+  { hostname: 'tauri.localhost', dev: false, tauri: true, preview: true, show: true },
+  { hostname: 'sonoravisuals.com', dev: false, tauri: false, preview: true, show: false },
+])('1.3 shows on $hostname (dev=$dev, desktop=$tauri, preview=$preview): $show', async ({ hostname, dev, tauri, preview, show }) => {
+  vi.stubEnv('VITE_PREVIEW_13', preview ? '1' : '');
   vi.stubGlobal('location', { hostname, search: '' });
   vi.stubGlobal('window', tauri ? { __TAURI_INTERNALS__: {} } : {});
   vi.stubEnv('DEV', dev);
@@ -36,4 +39,9 @@ it.each([
   const { PICKABLE } = await import('../export/pickable');
   expect(PICKABLE.some((c) => (c.style as string) === 'oculus')).toBe(RELEASED_13 || show);
   expect(PICKABLE.some((c) => (c.style as string) === 'echo')).toBe(true);
+});
+
+it('no workflow builds a preview: what is released never has 1.3 unlocked early', () => {
+  const all = Object.values(import.meta.glob('../../.github/workflows/*.yml', { query: '?raw', import: 'default', eager: true, exhaustive: true }) as Record<string, string>);
+  expect(all.length).toBeGreaterThan(2); for (const text of all) expect(text).not.toMatch(/VITE_PREVIEW_13|app:preview/);
 });

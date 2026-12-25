@@ -16,6 +16,7 @@
     "tauri": "tauri",
     "events": "esbuild scripts/event-report.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/event-report.mjs --log-level=warning && node node_modules/.cache/event-report.mjs",
     "media": "node scripts/media.mjs",
+    "app:preview": "node scripts/app/preview.mjs",
     "test": "vitest run",
     "test:smoke": "node scripts/smoke.mjs",
     "ui:shots": "node scripts/ui-shots.mjs",

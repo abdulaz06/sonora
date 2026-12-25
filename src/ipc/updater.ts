@@ -2,11 +2,13 @@
 
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
+import { previewBuild } from '../app/release';
 
 let pending: Update | null = null;
 
 /** The available version, or null (also on any error: updates never get in the way). */
 export async function checkForUpdate(): Promise<string | null> {
+  if (previewBuild) return null;
   try {
     pending = await check();
     return pending ? pending.version : null;
