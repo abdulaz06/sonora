@@ -14,6 +14,8 @@
  *   build       the bodies sink into one, and that winds up: tighter, faster, hotter
  *   drop        it bursts, and gathers again over a few seconds in a new shape
  *   breakdown   the grip loosens: long slow veils
+ * The camera stands well back, on any side, and flies in on the music (fibre-moves.ts): a swoop along the skin on a big hit, right through the
+ * middle on a drop, and the fibres part before it.
  */
 import { createRng, type Vec3 } from '../../engine/math';
 import type { QualityParams } from '../../engine/quality';
@@ -22,7 +24,8 @@ import { camBasis, Director, type Cam, type Shot } from '../shared/director';
 import { createTarget, deleteTarget, makeProgram, PingPong, setUniforms, type Program, type Target } from '../shared/gl';
 import { Drive, rgb } from './drive';
 import { viewProj } from './mesh';
-import { Melody } from './oculus-music';
+import { Moves } from './fibre-moves';
+import { Drums, Melody } from './oculus-music';
 import { BLUR_F, COLS, DRAW_F, DRAW_V, FULL_V, GRID, HALF, SHADE_F, SHOW_F, SIM_F, SPLAT_F, SPLAT_V } from './fibre-glsl';
 
 // ── Tuning ──────────────────────────────────────────────────────
@@ -34,9 +37,11 @@ const Q: Record<QualityParams['level'], { w: number; h: number; every: number; s
 };
 const FULL = 1024 * 1024;
 /** How thick the mass is to light; how wide a fibre is (at High), how long at rest, and how bright. */
-const THICK = 26, WIDE = 0.0042, LONG = 0.030, BRIGHT = 0.10;
+const THICK = 26, WIDE = 0.0016, LONG = 0.075, BRIGHT = 0.30;
 /** How long the shutter is open (s): what a fibre's length comes from. */
-const SHUTTER = 0.060;
+const SHUTTER = 0.075;
+/** Nearer than this to a fibre it is drawn in more pieces, so that it bends. */
+const CLOSE = 3.4;
 /** The three bodies' sizes. */
 const SIZE = [0.92, 0.62, 0.46];
 
@@ -67,16 +72,17 @@ function fields(rng: () => number, n = 32): { curl: Float32Array; ridge: Float32
 /** The camera's moves: each a path that never ends. `axis`: the biggest body's spin, `mid`: its middle. */
 function shots(axis: () => Vec3, mid: () => Vec3): Shot[] {
   return [
-    { name: 'round', label: 'Round the mass', thumbAt: 4, hold: [14, 22], at: (t) => { const a = t * 0.12, d = 3.7 + 0.35 * Math.sin(t * 0.19); return { eye: V(Math.sin(a) * d, 0.5 * Math.sin(t * 0.13), Math.cos(a) * d), target: V(0, 0, 0), roll: 0.06 * Math.sin(t * 0.11), fov: 46 * DEG }; } },
-    { name: 'skin', label: 'Along the skin', thumbAt: 7, hold: [13, 20], weight: 1.3, at: (t) => { const a = -t * 0.17, d = 2.05 + 0.18 * Math.sin(t * 0.23), b = a - 0.42; return { eye: V(Math.sin(a) * d, 0.55 * Math.sin(t * 0.21), Math.cos(a) * d), target: V(Math.sin(b) * 0.75, 0.15, Math.cos(b) * 0.75), roll: -0.10, fov: 58 * DEG }; } },
-    { name: 'eye', label: 'Into the whirl', thumbAt: 4, hold: [12, 18], at: (t) => { const x = axis(), m = mid(), d = 2.55 + 0.3 * Math.sin(t * 0.2), s = 0.32 * Math.sin(t * 0.17), k = 0.32 * Math.cos(t * 0.23); return { eye: V(m[0] + (x[0] + s) * d, m[1] + (x[1] + k) * d, m[2] + x[2] * d), target: V(m[0] * 0.8, m[1] * 0.8, m[2] * 0.8), roll: t * 0.05, fov: 50 * DEG }; } },
-    { name: 'under', label: 'From below', thumbAt: 5, hold: [12, 18], hero: true, at: (t) => { const a = 2.2 + t * 0.15; return { eye: V(Math.sin(a) * 2.35, -1.75 + 0.2 * Math.sin(t * 0.2), Math.cos(a) * 2.35), target: V(0, 0.12, 0), roll: 0.08, fov: 62 * DEG }; } },
-    { name: 'far', label: 'From afar', thumbAt: 3, hold: [12, 20], calm: true, weight: 0.8, at: (t) => { const a = -0.8 + t * 0.06; return { eye: V(Math.sin(a) * 5.6, 0.9, Math.cos(a) * 5.6), target: V(0, 0, 0), roll: 0, fov: 42 * DEG }; } },
+    { name: 'round', label: 'Round the mass', thumbAt: 4, hold: [14, 22], at: (t) => { const a = t * 0.13, d = 5.0 + 0.35 * Math.sin(t * 0.19); return { eye: V(Math.sin(a) * d, 0.9 * Math.sin(t * 0.13), Math.cos(a) * d), target: V(0, 0, 0), roll: 0.06 * Math.sin(t * 0.11), fov: 44 * DEG }; } },
+    { name: 'skin', label: 'Off to one side', thumbAt: 7, hold: [12, 18], weight: 0.9, at: (t) => { const a = -t * 0.15, d = 4.0 + 0.3 * Math.sin(t * 0.23), b = a - 1.35, k = 0.55 * Math.cos(t * 0.07); return { eye: V(Math.sin(a) * d, -0.7 + 0.5 * Math.sin(t * 0.21), Math.cos(a) * d), target: V(Math.sin(b) * k, 0.12, Math.cos(b) * k), roll: -0.10, fov: 50 * DEG }; } },
+    { name: 'eye', label: 'Into the whirl', thumbAt: 4, hold: [12, 18], at: (t) => { const x = axis(), m = mid(), d = 4.4 + 0.3 * Math.sin(t * 0.2), s = 0.32 * Math.sin(t * 0.17), k = 0.32 * Math.cos(t * 0.23); return { eye: V(m[0] + (x[0] + s) * d, m[1] + (x[1] + k) * d, m[2] + x[2] * d), target: V(m[0] * 0.8, m[1] * 0.8, m[2] * 0.8), roll: t * 0.05, fov: 46 * DEG }; } },
+    { name: 'above', label: 'From above', thumbAt: 5, hold: [12, 18], at: (t) => { const a = 0.6 - t * 0.12, e = 0.92 + 0.16 * Math.sin(t * 0.15), d = 5.0; return { eye: V(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d), target: V(0, 0, 0), roll: 0.10 * Math.sin(t * 0.1), fov: 45 * DEG }; } },
+    { name: 'under', label: 'From below', thumbAt: 5, hold: [12, 18], hero: true, at: (t) => { const a = 2.2 + t * 0.14, e = -0.68 + 0.12 * Math.sin(t * 0.2), d = 4.6; return { eye: V(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d), target: V(0, 0.08, 0), roll: 0.08, fov: 48 * DEG }; } },
+    { name: 'far', label: 'From afar', thumbAt: 3, hold: [12, 20], calm: true, weight: 0.8, at: (t) => { const a = -0.8 + t * 0.06; return { eye: V(Math.sin(a) * 6.6, 1.0, Math.cos(a) * 6.6), target: V(0, 0, 0), roll: 0, fov: 40 * DEG }; } },
   ];
 }
 
 export function createFibreStyle(deps: StyleDeps): VisualStyle {
-  const { gl } = deps, rng = createRng(deps.seed ^ 0xf1b), drive = new Drive(), mel = new Melody();
+  const { gl } = deps, rng = createRng(deps.seed ^ 0xf1b), drive = new Drive(), mel = new Melody(), drums = new Drums(), moves = new Moves(createRng(deps.seed ^ 0x3d1));
   let quality = deps.quality, time = 0;
   gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
   const sim = makeProgram(gl, FULL_V, SIM_F), splat = makeProgram(gl, SPLAT_V, SPLAT_F), blur = makeProgram(gl, FULL_V, BLUR_F), draw = makeProgram(gl, DRAW_V, DRAW_F), film = makeProgram(gl, FULL_V, SHOW_F);
@@ -94,16 +100,16 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
   // ── The fibres ──
   interface Fibres { w: number; h: number; at: PingPong; light: Target; fresh: boolean }
   let fib: Fibres | null = null;
-  /** Two pictures written together: place (32 bits: they are small steps) and motion. */
+  /** Three pictures written together: place (32 bits: they are small steps), motion, and how that bends. */
   function makeFibres(): Fibres {
-    const { w, h } = Q[quality.level], o = { internal: gl.RGBA32F, type: gl.FLOAT, filter: gl.NEAREST, attachments: 2 };
+    const { w, h } = Q[quality.level], o = { internal: gl.RGBA32F, type: gl.FLOAT, filter: gl.NEAREST, attachments: 3 };
     return { w, h, at: new PingPong(gl, w, h, o), light: createTarget(gl, w, h, { internal: gl.RGBA16F, filter: gl.NEAREST }), fresh: true };
   }
   const freeFibres = (): void => { if (!fib) return; fib.at.dispose(); deleteTarget(gl, fib.light); fib = null; };
   let frame: Target | null = null, small: Target | null = null;
 
   // ── What moves ──
-  const swell: S1 = { x: 0, v: 0 }, apart: S1 = { x: 0.8, v: 0 }, fold: S1 = { x: 0.5, v: 0 }, knot: S1 = { x: 0, v: 0 }, away: S1 = { x: 0, v: 0 }, whip = { x: 0 };
+  const swell: S1 = { x: 0, v: 0 }, apart: S1 = { x: 0.8, v: 0 }, fold: S1 = { x: 0.5, v: 0 }, knot: S1 = { x: 0, v: 0 }, away: S1 = { x: 0, v: 0 }, whip = { x: 0 }, back = { x: 0 };
   let level = 0.4, bass = 0.4, calm = 0, wound = 0, grip = 1, rate = 0.8, turn = rng() * 6, turnAim = turn, lean = 0, glint = 0, heat = 0, flash = 0, palMix = 0.8, length = 0.5;
   const mids: Vec3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], was: Vec3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], axes: Vec3[] = [[0, 0, 1], [0, 1, 0], [1, 0, 0]], uC = new Float32Array(12), uW = new Float32Array(12), uV = new Float32Array(9);
   const seen = { axis: [0, 0, 1] as Vec3, mid: [0, 0, 0] as Vec3 };
@@ -137,7 +143,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
     if (!fib) fib = makeFibres(); const { w, h, at } = fib, q = Q[quality.level]; gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
     gl.bindFramebuffer(gl.FRAMEBUFFER, at.write.fb); gl.viewport(0, 0, w, h); gl.useProgram(sim.prog);
     setUniforms(gl, sim, {
-      u_pos: at.read.tex[0], u_vel: at.read.tex[1], u_curl: curlT, u_ridge: ridgeT, u_c: uC, u_w: uW, u_cv: uV, u_time: [time, dt, (0.35 + 0.55 * level + 0.9 * calm) * (1 - 0.7 * knot.x), (0.25 + 0.75 * fold.x) * (1 - 0.6 * knot.x)],
+      u_pos: at.read.tex[0], u_vel: at.read.tex[1], u_bend: at.read.tex[2], u_curl: curlT, u_ridge: ridgeT, u_wayA: [...moves.path.a, moves.path.r], u_wayB: [...moves.path.b, moves.path.k], u_c: uC, u_w: uW, u_cv: uV, u_time: [time, dt, (0.35 + 0.55 * level + 0.9 * calm) * (1 - 0.7 * knot.x), (0.25 + 0.75 * fold.x) * (1 - 0.6 * knot.x)],
       u_hold: [grip, (0.6 + 0.6 * calm) * (1 - 0.4 * knot.x), mix(0.45, 1.15, calm) * (1 - 0.6 * knot.x), kickN], u_hit: hit, u_burst: [burst, whip.x, push, fib.fresh ? 1 : 0],
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3); at.swap(); fib.fresh = false; hit[3] = 0; burst = 0; push = 0; whip.x = 0;
@@ -156,14 +162,14 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
     const key = dir(Math.cos(sw), up, -0.42 + 0.5 * Math.sin(sw)), back = dir(-Math.cos(sw) * 0.8, 0.15 - up * 0.4, 0.75), cell = (2 * HALF) / GRID, thick = THICK / ((w * h) / q.every) / cell ** 3;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty);
     const sh = shadeOf(quality.level); gl.bindFramebuffer(gl.FRAMEBUFFER, light.fb); gl.viewport(0, 0, w, h); gl.useProgram(sh.prog); setUniforms(gl, sh, { u_pos: at.read.tex[0], u_den: denT, u_eye: c.eye, u_key: key, u_back: back, u_thick: thick }); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const m = palMix, white = (v: readonly number[], k: number): number[] => v.map((x) => mix(1, x, k)), scale = Math.sqrt(FULL / (w * h)), few = scale;
+    const m = palMix, white = (v: readonly number[], k: number): number[] => v.map((x) => mix(1, x, k)), scale = Math.sqrt(FULL / (w * h)), few = scale, seg = Math.hypot(...c.eye) < CLOSE ? 4 : 2;
     const prim = rgb(p.primary), sec = rgb(p.secondary), hi = rgb(p.highlight), acc = rgb(p.accent), glow = 1 + 0.30 * flash + 0.6 * knot.x + 0.2 * bass;
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.viewport(0, 0, t.w, t.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(draw.prog);
     setUniforms(gl, draw, {
-      u_pos: at.read.tex[0], u_vel: at.read.tex[1], u_light: light.tex[0], u_curl: curlT, u_wide: w, u_vp: vp, u_res: [t.w, t.h], u_line: [WIDE * scale, SHUTTER * mix(0.35, 1.8, length), LONG * mix(0.5, 1.5, length), BRIGHT * few * (length < 0.5 ? mix(1.9, 1, length * 2) : mix(1, 0.78, length * 2 - 1))], u_lens: [t.h / 2 / Math.tan(c.fov / 2), Math.hypot(...c.eye) * 0.86, 0.008, time],
+      u_pos: at.read.tex[0], u_vel: at.read.tex[1], u_bend: at.read.tex[2], u_light: light.tex[0], u_key: key, u_curl: curlT, u_wide: w, u_vp: vp, u_res: [t.w, t.h], u_line: [WIDE * scale, SHUTTER * mix(0.35, 1.8, length), LONG * mix(0.5, 1.5, length), BRIGHT * few * (length < 0.5 ? mix(1.9, 1, length * 2) : mix(1, 0.78, length * 2 - 1))], u_lens: [t.h / 2 / Math.tan(c.fov / 2), seg, 6.5 * moves.rush, time], u_sc: white(hi, m * 0.45).map((x) => x * 4.6 * glow),
       u_kc: white(hi, m * 0.25).map((x) => x * 5.6 * glow), u_bc: white(acc, m).map((x) => x * (1.5 + 1.8 * flash)), u_ac: white(prim, m).map((x, i) => mix(x, sec[i], 0.3 * m) * 0.62), u_a: white(prim, m * 0.85), u_b: white(sec, m * 0.85), u_hc: white(acc, m * 0.8).map((x) => x * (1.0 + 0.35 * heat)), u_eye: c.eye,
     });
-    gl.drawArrays(gl.TRIANGLES, 0, w * h * 6); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (seg + 1), w * h); gl.disable(gl.BLEND); gl.bindVertexArray(null);
   }
   function develop(t: Target, p: StyleContext['palette'], k: number): void { gl.disable(gl.BLEND); gl.useProgram(film.prog); setUniforms(gl, film, { u_t: t.tex[0], u_bg: rgb(p.primary, 0.010 + 0.012 * level).map((x, i) => x * mix(1, 1, i)), u_exp: 1, u_k: k }); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); }
   function drawThumb(q: (typeof thumbs)[number]): void {
@@ -186,7 +192,7 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
     scenes: () => scenes,
     setOption(key, v) { if (key === 'palMix') palMix = sat(v); else if (key === 'length') length = sat(v); },
     update(ctx: StyleContext) {
-      const dt = Math.min(ctx.dt, 0.05), d = drive; time += dt; d.update(ctx); mel.update(ctx.frame.spectrum_bars, ctx.analysisFrames);
+      const dt = Math.min(ctx.dt, 0.05), d = drive; time += dt; d.update(ctx); mel.update(ctx.frame.spectrum_bars, ctx.analysisFrames); drums.update(ctx.frame.spectrum_bars, ctx.analysisFrames, d.kicksNow > 0, d.snaresNow > 0); if (d.dropNow) drums.start();
       level += (d.level - level) * follow(dt, 0.8); bass += (sat(d.bass) - bass) * follow(dt, d.bass > bass ? 0.06 : 0.25); calm += (d.calm - calm) * follow(dt, 1.5);
       const build = d.build > 0.01; wound += ((build ? 0.3 + 0.7 * d.build : 0) - wound) * follow(dt, build ? 0.35 : 0.2);
       if (d.kicksNow) {
@@ -195,14 +201,17 @@ export function createFibreStyle(deps: StyleDeps): VisualStyle {
         hit = [mids[body][0] + k[0] * r * 0.85, mids[body][1] + k[1] * r * 0.85, mids[body][2] + k[2] * r * 0.85, s]; push = 0.05 * s; swell.v += 1.5 * s; flash = Math.max(flash, s);
       }
       flash *= Math.exp(-dt / 0.16); if (d.snaresNow) whip.x = Math.max(whip.x, 1.5 * d.snare); if (d.hatsNow) glint = Math.max(glint, d.hats); glint *= Math.exp(-dt / 0.08);
-      if (d.dropNow) { burst = 2.1; grip = 0; away.v += 2.6; heat = 1; knot.v = 0; turnAim += 1.7 + 2.2 * rng(); lean = (rng() - 0.5) * 2.4; }
+      if (d.dropNow) { burst = 2.1; grip = 0; if (director.still) away.v += 1.2; heat = 1; knot.v = 0; turnAim += 1.7 + 2.2 * rng(); lean = (rng() - 0.5) * 2.4; }
       heat *= Math.exp(-dt / 0.9); grip += (mix(1, 0.42, calm) - grip) * follow(dt, grip < 0.4 ? 1.0 : 0.9);
       const strong = sat(mel.strong);
       spring(swell, 0.9 * bass * level, 9, dt); spring(knot, wound, 6, dt); spring(fold, mix(0.35, 1, 0.5 * strong + 0.5 * level), 1.6, dt); spring(apart, mix(0.72 + 0.35 * strong, 1.15, calm) * (1 - 0.88 * wound), 1.4 + 3 * wound, dt);
       rate += ((0.9 + 1.7 * level) * (1 - 0.45 * calm) + 5.2 * wound * wound + 0.5 * flash - rate) * follow(dt, 0.25);
       turnAim += dt * (0.16 + 0.34 * level) * (1 - 0.4 * calm); turn += (turnAim - turn) * follow(dt, 0.6); pose(dt, false);
-      cam = director.update({ dt, energy: level, kick: 0, drop: d.dropNow, breakdown: d.breakdownNow, calm: d.calm, build: wound });
-      // (A drop needs room: the camera is thrown back with it and drifts in again.)
+      // (The wide shots carry on under a move. Where it was seen from a side, a move leaves it on another: so the hero shot isn't cut to on a drop.)
+      const wide = director.update({ dt, energy: level, kick: 0, drop: false, breakdown: d.breakdownNow, calm: d.calm, build: 0 });
+      cam = moves.update(wide, { dt, drop: d.dropNow, kick: d.kicksNow ? d.kick : 0, drums: drums.on, energy: level, calm, build, still: director.still || director.pinned !== null });
+      // A build pulls the mass together, and the camera slowly in after it; the drop lets both go.
+      back.x += ((moves.flying ? 0 : wound) - back.x) * follow(dt, moves.flying ? 0.35 : 1.2); { const k = 1 - 0.20 * back.x; cam = { ...cam, eye: V(cam.eye[0] * k, cam.eye[1] * k, cam.eye[2] * k) }; }
       spring(away, 0, 1.7, dt); { const k = 1 + 0.42 * away.x; cam = { ...cam, eye: V(cam.eye[0] * k, cam.eye[1] * k, cam.eye[2] * k) }; }
       if (ctx.width < ctx.height) cam = { ...cam, eye: V(cam.eye[0] * 1.18, cam.eye[1] * 1.18, cam.eye[2] * 1.18), fov: Math.min(1.75, cam.fov * 1.4) };
       stepDt += dt;

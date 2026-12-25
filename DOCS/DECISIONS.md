@@ -687,3 +687,9 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 What the metal mirrors is that hall, drawn once a frame from the lake's middle and blurred step by step. A satin surface looks up a blurred step, so a lamp becomes a wide glow instead of a line; polished finishes look up a sharper one. The flat lake uses the true mirror picture, softened more up and down than across, as brushed steel does. Finishes: Satin (default), Black, Chrome, Tinted.
 The lamps listen for drums (D141), and the picture's brightness adapts slowly in quiet parts, quickly when it gets bright.
 **Cost (1080p, Low / Medium / High):** 2.5 / 3.8 / 7.2 ms, against 2.4 / 3.8 / 8.1 before.
+
+## D143 — Fibre: far back, then right through
+**Why:** the camera sat too close too long, where a fibre was a wide blurry streak.
+**Decision:** every scene now stands well back (4 to 6.6 units, was 2 to 5.6), on every side, above and below. On top of the scenes lies a layer of moves (`fibre-moves.ts`): on a drop the camera dives straight through the mass, turns round inside and watches it close from the far side (3 s); on a hit well over the last ones, or about every 13 s while drums play, a swoop low along the skin and round to a new side (2.7 s). It is nearer than half way for less than 1.7 s of either (tested). The fibres are pushed off the piece of its way just ahead, so none ever hits the lens. Still and Hold on one scene have no moves.
+A fibre is a thread now: under half as wide, longer, drawn in two to four pieces so that it bends the way it came, pointed at both ends, and it shines like a hair, in a band across its length. No depth blur.
+**Cost (1080p, Low / Medium / High):** 1.8 / 2.8 / 7.2 ms.

@@ -3,7 +3,8 @@
  *   SIM    the mass: three bodies that spin and melt into each other, a skin with folds in it, a slow churn, and the hits
  *   SPLAT  every fibre into a grid (its slices side by side in one picture), BLUR: into a real 3D texture
  *   SHADE  for each fibre: how much of the key light, the back light and the open sky gets to it, and how much of it gets to the eye
- *   DRAW   each fibre as a streak along the way it moves, added up. What lies behind the mass was dimmed in SHADE, so nothing needs sorting
+ *   DRAW   each fibre as a fine thread, bent along the way it came, added up; it shines the way hair does, in a band across its length.
+ *          What lies behind the mass was dimmed in SHADE, so nothing needs sorting
  */
 
 /** The grid: so many cells a side, its slices in so many columns; half its size in the world. */
@@ -22,14 +23,15 @@ float lifeOf(vec4 h, bool loose) { return loose ? 2.5 + 4.5 * h.z : 2.5 + 5.0 * 
 
 export const SIM_F = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
-uniform sampler2D u_pos, u_vel; uniform sampler3D u_curl, u_ridge;
+uniform sampler2D u_pos, u_vel, u_bend; uniform sampler3D u_curl, u_ridge;
 /** The bodies: middle and radius; spin (as a vector) and how flat; how fast the middle moves. */
 uniform vec4 u_c[3], u_w[3]; uniform vec3 u_cv[3];
 uniform vec4 u_time;   // time, step, churn, folds
 uniform vec4 u_hold;   // grip, filaments, veil's reach, seed
 uniform vec4 u_hit;    // where a kick lands, how hard
 uniform vec4 u_burst;  // a drop's force, a snare's, a push on the whole skin, first step
-layout(location = 0) out vec4 o_pos; layout(location = 1) out vec4 o_vel;
+uniform vec4 u_wayA, u_wayB; // the camera's way just ahead: from, how wide; to, how much
+layout(location = 0) out vec4 o_pos; layout(location = 1) out vec4 o_vel; layout(location = 2) out vec4 o_bend;
 ${HASH}
 vec3 onBall(vec2 h) { float z = h.x * 2.0 - 1.0, a = h.y * 6.2831853, r = sqrt(max(0.0, 1.0 - z * z)); return vec3(cos(a) * r, sin(a) * r, z); }
 
@@ -76,7 +78,14 @@ void main() {
   if (u_hit.w > 0.0) { vec3 q = p - u_hit.xyz; float w = exp(-dot(q, q) / 0.42) * u_hit.w; v += (g * 2.5 + u * 0.7 + big.rgb * 0.8) * w * (0.45 + 0.9 * h.z); hot = max(hot, w); }
   v += g * u_burst.z * (loose ? 1.3 : 0.7) + (mid.rgb * 1.3 + g * 0.22 + u * 0.7) * u_burst.y * (loose ? 0.65 : 0.32) * h.w;
   if (u_burst.x > 0.0) { vec3 q = p + big.rgb * 0.5; v += (normalize(q + 1e-4) * (0.35 + 1.25 * h.z * h.z) + mid.rgb * 0.55 + u * 0.35) * u_burst.x; hot = 1.0; }
+  // They make way for the camera: off to the sides, and round.
+  if (u_wayB.w > 0.01) {
+    vec3 ab = u_wayB.xyz - u_wayA.xyz, q = p - u_wayA.xyz; q -= ab * clamp(dot(q, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0); float l = length(q), r = u_wayA.w * (0.8 + 0.5 * h.w); vec3 n = q / max(l, 1e-3);
+    if (l < r * 1.7) { float w = smoothstep(r * 1.7, r * 0.8, l) * u_wayB.w; v += (n * 26.0 + cross(normalize(ab + 1e-5), n) * 7.0) * w * dt; v -= n * min(dot(v, n), 0.0) * w; if (l < r) p += n * (r - l) * (1.0 - exp(-dt * 11.0)) * u_wayB.w; hot = max(hot, 2.2 * w * h.z * h.z * h.z * h.z * h.z); }
+  }
   p += v * dt; o_pos = vec4(p, age); o_vel = vec4(v, hot);
+  // How its way bends (smoothed: a hit turns it, it doesn't snap).
+  vec3 a = (v - W.xyz) / max(dt, 1e-3); a *= min(1.0, 14.0 / max(length(a), 1e-3)); o_bend = age <= dt ? vec4(0.0) : mix(texelFetch(u_bend, at, 0), vec4(a, 0.0), 1.0 - exp(-dt / 0.07));
 }`;
 
 /** Every so-many-th fibre as one point in its cell. */
@@ -125,40 +134,42 @@ void main() {
 
 export const DRAW_V = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
-uniform sampler2D u_pos, u_vel, u_light; uniform sampler3D u_curl; uniform int u_wide; uniform mat4 u_vp; uniform vec2 u_res;
+uniform sampler2D u_pos, u_vel, u_bend, u_light; uniform sampler3D u_curl; uniform int u_wide; uniform mat4 u_vp; uniform vec2 u_res;
 uniform vec4 u_line;   // width in the world, shutter (s), length at rest, brightness
-uniform vec4 u_lens;   // focal length (pixels), sharp distance, blur, time
-uniform vec3 u_kc, u_bc, u_ac, u_a, u_b, u_hc; uniform vec3 u_eye;
+uniform vec4 u_lens;   // focal length (pixels), pieces to a thread, how much light the camera carries, time
+uniform vec3 u_kc, u_bc, u_ac, u_a, u_b, u_hc, u_sc; uniform vec3 u_eye, u_key;
 out vec3 v_c; out vec2 v_q;
 ${HASH}
 void main() {
-  int i = gl_VertexID / 6, k = gl_VertexID - i * 6; ivec2 at = ivec2(i % u_wide, i / u_wide); gl_Position = vec4(9.0, 9.0, 9.0, 1.0); v_c = vec3(0.0); v_q = vec2(0.0);
+  int i = gl_InstanceID; ivec2 at = ivec2(i % u_wide, i / u_wide); gl_Position = vec4(9.0, 9.0, 9.0, 1.0); v_c = vec3(0.0); v_q = vec2(0.0);
   vec4 L = texelFetch(u_light, at, 0); if (L.a < 0.012) return;
   vec4 P = texelFetch(u_pos, at, 0), W = texelFetch(u_vel, at, 0), h = hash(at, 1u); bool loose = looseOf(h);
-  float sp = length(W.xyz); vec3 dir = W.xyz / max(sp, 1e-3); float len = u_line.z * (0.6 + 0.8 * h.w) + sp * u_line.y;
-  vec4 a = u_vp * vec4(P.xyz, 1.0), b = u_vp * vec4(P.xyz - dir * len, 1.0); if (a.w < 0.05 || b.w < 0.05) return;
-  vec2 sa = a.xy / a.w * 0.5 * u_res, sb = b.xy / b.w * 0.5 * u_res, s = sb - sa; float l = length(s); s = l > 1e-3 ? s / l : vec2(1.0, 0.0);
-  // As wide as it is, but never under a pixel: then it is fainter instead. Out of focus it is wider and fainter still.
-  float want = u_line.x * (0.7 + 0.6 * h.z) * u_lens.x / a.w, coc = min(abs(1.0 / a.w - 1.0 / u_lens.y) * u_lens.z * u_lens.x, 14.0), wide = max(want, 1.15) + coc;
-  float near = smoothstep(0.12, 0.55, a.w), k0 = u_line.w * L.a * near * want / wide * pow(u_line.z / (len + coc / u_lens.x * a.w), 0.55);
+  float sp = max(length(W.xyz), 0.05), rest = u_line.z * (0.45 + 1.1 * h.w), len = rest + sp * u_line.y, back = len / sp, s = float(gl_VertexID >> 1) / u_lens.y, tau = back * s;
+  // The way it came, bent.
+  vec3 B = texelFetch(u_bend, at, 0).xyz; B *= min(1.0, 0.7 * len / max(length(B) * back * back, 1e-4)); vec3 v = W.xyz / max(length(W.xyz), 1e-3) * sp, x = P.xyz - v * tau + 0.5 * B * tau * tau, T = normalize(v - B * tau);
+  vec4 a = u_vp * vec4(x, 1.0), b = u_vp * vec4(x - T * len * 0.2, 1.0), m = u_vp * vec4(P.xyz, 1.0); if (a.w < 0.05 || b.w < 0.05 || m.w < 0.05) return;
+  vec2 d = (b.xy / b.w - a.xy / a.w) * u_res; float l = length(d); d = l > 1e-3 ? d / l : vec2(1.0, 0.0);
+  // As wide as it is, and never under a pixel: then it is fainter instead. It runs out to a point at both ends.
+  float want = u_line.x * (0.6 + 0.8 * h.z) * u_lens.x / a.w, wide = max(want, 1.2), near = smoothstep(0.10, 0.45, a.w), k0 = u_line.w * L.a * near * min(want / wide, 1.0) * pow(u_line.z / len, 0.5);
   // (Each comes up out of the dark and goes back into it.)
-  k0 *= (loose ? 0.8 : 1.0) * smoothstep(0.0, 0.6, P.w) * smoothstep(0.0, 1.0, lifeOf(h, loose) - P.w); if (k0 < 0.0009) return;
-  float side = k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, end = k == 2 || k == 4 || k == 5 ? 1.0 : 0.0;
-  vec2 off = vec2(-s.y, s.x) * side * wide * 0.5 + s * (end * 2.0 - 1.0) * (0.5 + coc * 0.5); vec4 c = end < 0.5 ? a : b;
-  gl_Position = vec4(c.xy + off / (0.5 * u_res) * c.w, c.zw); v_q = vec2(side, end * 2.0 - 1.0);
+  k0 *= (loose ? 0.8 : 1.0) * smoothstep(0.0, 0.6, P.w) * smoothstep(0.0, 1.0, lifeOf(h, loose) - P.w); if (k0 < 0.0006) return;
+  float side = (gl_VertexID & 1) == 1 ? 1.0 : -1.0; vec2 off = vec2(-d.y, d.x) * side * wide * 0.5 + d * (s * 2.0 - 1.0) * 0.5;
+  gl_Position = vec4(a.xy + off / (0.5 * u_res) * a.w, a.zw); v_q = vec2(side, s * 2.0 - 1.0);
   // Its colour: two colours in wide bands, lit by the key, the back light and what is left of the sky; hot where it was hit.
   float band = smoothstep(-0.35, 0.35, texture(u_curl, P.xyz * 0.13 + u_lens.w * 0.009).a + 0.10 * (h.x - 0.5)); vec3 base = mix(u_a, u_b, band);
-  // (Where the key falls full on it, a fibre shines in the light's own colour; its own shows in the half-dark.)
-  v_c = (mix(base, vec3(1.0), 0.34 * L.r * L.r) * u_kc * L.r + base * u_ac * L.b + u_bc * L.g + u_hc * W.w * (0.25 + 0.75 * L.b)) * k0;
+  // A thread shines like a hair: round it on every side, but only where it lies across the light and the eye. No two lie quite alike.
+  vec3 E = normalize(u_eye - x), H = normalize(u_key + E), Tj = normalize(T + (h.xyz - 0.5) * 0.30); float th = dot(Tj, H), tl = dot(T, u_key), g = max(1.0 - th * th, 0.0), dif = sqrt(max(1.0 - tl * tl, 0.0)), shine = pow(g, 70.0), sheen = pow(g, 14.0);
+  float near_ = 1.0 / (1.0 + 2.2 * a.w * a.w), own = u_lens.z * near_ * L.a;
+  v_c = (mix(base, vec3(1.0), 0.20 * L.r * L.r) * u_kc * L.r * (0.42 * dif + 0.34 * sheen) + u_sc * shine * L.r + base * u_ac * L.b + u_bc * L.g * (0.55 + 0.45 * dif) + u_hc * W.w * (0.35 + 0.65 * L.b) + (base * 0.7 + 1.5 * mix(base, vec3(1.0), 0.35) * (0.3 + 1.4 * h.x * h.x) * pow(max(1.0 - dot(Tj, E) * dot(Tj, E), 0.0), 9.0)) * own) * k0;
 }`;
 export const DRAW_F = `#version 300 es
-precision highp float; in vec3 v_c; in vec2 v_q; out vec4 o; void main() { float x = 1.0 - v_q.x * v_q.x, y = 1.0 - v_q.y * v_q.y * v_q.y * v_q.y; o = vec4(v_c * x * y, 1.0); }`;
+precision highp float; in vec3 v_c; in vec2 v_q; out vec4 o; void main() { float x = 1.0 - v_q.x * v_q.x, y = 1.0 - v_q.y * v_q.y; o = vec4(v_c * (0.45 * x + 0.75 * x * x * x) * smoothstep(0.0, 0.45, y), 1.0); }`;
 
 /** Film: a soft shoulder on the strongest of the three colours, so that none of them can run out before the others: a colour keeps its hue, and only the very brightest goes towards white. */
 export const SHOW_F = `#version 300 es
 precision highp float; uniform sampler2D u_t; uniform vec3 u_bg; uniform float u_exp, u_k; in vec2 v_n; out vec4 o;
 void main() {
   vec3 c = texture(u_t, v_n * 0.5 + 0.5).rgb * u_exp; c += u_bg * exp(-dot(v_n, v_n) * 1.1);
-  float m = max(c.r, max(c.g, c.b)), y = 0.97 * (1.0 - 1.0 / ((1.0 + 0.6 * m) * (1.0 + 0.6 * m))); c *= y / max(m, 1e-5); c = mix(c, vec3(y), 0.55 * smoothstep(0.45, 1.0, y));
+  float m = max(c.r, max(c.g, c.b)), y = 0.92 * (1.0 - 1.0 / ((1.0 + 0.55 * m) * (1.0 + 0.55 * m))); c *= y / max(m, 1e-5); c = mix(c, vec3(y), 0.42 * smoothstep(0.5, 0.95, y));
   o = vec4(clamp(c, 0.0, 1.0) * u_k, 1.0);
 }`;
