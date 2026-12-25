@@ -2,7 +2,7 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-26): round 7, on Abdul's notes for Ferro, Fibre and Oculus.** Overnight, his answers and the checklist are under "Round 7" below. Then a new review page and a party build, and stop for his verdict. (Round 6, all six rooms, Ferro and Fibre: "Round 6" below, D127-D137.)
+**Now (2026-12-26): round 7 is done and waits for Abdul's verdict** on Ferro, Fibre, Oculus and the new Obsidian: review page `verify/review-1.3-oculus/index.html` (local), party build `local-media/preview/sonora-1.3-preview.exe`. His notes and answers, what was built and the results are under "Round 7" below. Nothing goes to `main` before he signs off. (Round 6: "Round 6" below, D127-D137.)
 
 **Summary:**
 - **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
@@ -26,9 +26,10 @@
 - [x] Fibre: wide from every side, dives through on a drop, swoops on big hits, fine bent threads that shine like hair (D143)
 - [x] Ultra quality; Medium and Low faster (D138)
 - [x] Extra, my own choice: Obsidian, a new style (D144)
-- [ ] Every test and gate, controller, other styles unchanged
-- [ ] Review page, party build, menu pictures
-- [ ] Extras
+- [x] Every test and gate, controller, other styles unchanged (two honest misses: the drum and Atrium at other frame rates, below)
+- [x] Review page (`verify/review-1.3-oculus/index.html`, local), party build, menu pictures
+- [x] Extras: Obsidian, Ferro's lake from above, the flights' bare walls
+- [ ] Abdul's verdict: Ferro's hall and metal, Fibre's distance and dives, Oculus's Darkness default, Obsidian yes or no
 
 **Before (1280x720, High):** mean brightness / share of the picture near black, at 41 s and 75 s of a real song: drum .134/26% and .238/1%, Cross .159/6 and .326/0, Baths .202/14 and .240/23, Atrium .206/21 and .218/18, Portals .238/16 and .312/12, Stair .188/14 and .406/0. **After:** drum .078/67 and .180/27, Cross .114/34 and .191/13, Baths .125/52 and .147/34, Atrium .118/54 and .155/52, Portals .151/44 and .262/18, Stair .148/42 and .156/17.
 
@@ -64,8 +65,9 @@
 A low move that began above the towers of Baths could cut across a tower's edge (.12 m from it, one flight in ten); it goes out over a channel first now. `fly.mjs --seeds 40`: never nearer than .71 m to a wall in any room; speed and turning as before.
 **Ferro's lake mirrored itself:** from above it was a wide blue smear with a ragged edge, one of the smears of Abdul's note. In the mirrored picture the lake's own flat skin lay in front of the hall. Cut out, and from above the lake is sharper: the magnet's three rings are now fine lines in it, bent round every spike. Low has no mirrored picture; its lake is held dark from above. All of Ferro's gates again: nine palettes in all four metals, both tracks, three frame rates and single black frames pass.
 **Controller:** `scripts/controller-styles.mjs`, new: Cosmos in its three looks, Meadow, Oculus, Ferro, Fibre and Obsidian driven only from a gamepad: every scene shows its picture and can be picked, Stay and Auto, Still and Moving, every setting of the style, Ultra. 73 of 73 pass; `controller-check.mjs` passes too.
-**The rest:** unit tests 261 of 261, types clean, parity, site check without errors or warnings, smoke test. `/live`: 480 of 483; the three were one check in each audio source, the number of styles in the menu, which Obsidian made thirteen. The test expects that now.
+**The rest:** unit tests 261 of 261, types clean, parity, site check without errors or warnings, smoke test. `/live`: 480 of 483; the three were one check in each audio source, the number of styles in the menu, which Obsidian made thirteen. The test expects that now: 483 of 483.
 **Graphics time (1080p, Low / Medium / High / Ultra, ms, `gpu-profile.mjs`):** Obsidian's burst .7 / 1.9 / 4.5 / 6.9, Ferro's dearest camera 1.3 / 2.7 / 5.4 / 9.6, Fibre 1.0 / 2.0 / 6.1 / 10.9, Oculus 1.1 / 1.6 / 3.1 / 10.4, Cross 1.4 / 2.3 / 5.2 / 9.7, Baths 1.2 / 1.8 / 5.3 / 8.3, Atrium 1.1 / 1.5 / 5.1 / 8.4, Portals 1.3 / 2.3 / 6.1 / 9.5, Stair 1.1 / 1.8 / 4.6 / 6.5.
+**Party build:** `local-media/preview/sonora-1.3-preview.exe`, 174 MB. Started for real with a webview folder of its own: 13 styles in the menu, each 1.3 style opens and runs at the screen's 165 Hz without an error, Oculus gives its notice first. Not tried with music playing through the computer, on a second screen or with a gamepad in hand.
 **Tools:** `dt-sweep` renders its frame rates side by side, each in a page of its own. Against the old one-after-another run: 4,045 of 4,140 frames are the same to the last bit, the rest differ by 1/255 at most, on .03% of the picture at most. `ink-metrics.py pop` uses four processes (same numbers to the last digit).
 
 ### Why Monolith missed, and what that rules out

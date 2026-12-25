@@ -34,7 +34,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin:20px 0}table{border-collapse
 <h3>Before and after</h3>${grid(2, [fig('r6/ferro-frame.jpg', 'Round 6'), fig(`${D}/before/ferro-047.jpg`, 'Now')])}
 <h3>Four metals</h3>${grid(4, ['Satin, the default', 'Black', 'Chrome', 'Tinted'].map((t, i) => fig(`${D}/metal/f${i}-047.jpg`, t)))}
 <h2 id="fibre">Fibre</h2>${list(N.fibre)}${vid('fibre')}<h3>Another palette and song</h3>${vid('fibre-2')}
-<h3>Before and after</h3>${grid(2, [fig('r6/fibre-frame.jpg', 'Round 6'), fig(`${D}/before/fibre-30.5.jpg`, 'Now')])}
+<h3>Before and after</h3>${grid(2, [fig('r6/fibre-frame.jpg', 'Round 6'), fig(`${D}/before/fibre-wide.jpg`, 'Now')])}
 <h2 id="quality">Quality, with a new Ultra</h2>${list(N.quality)}${table(['Graphics time a frame at 1080p, ms', 'Low', 'Medium', 'High', 'Ultra'], N.cost)}
 ${[['obsidian', 'Obsidian'], ['ferro', 'Ferro'], ['fibre', 'Fibre'], ['oculus', 'Oculus, Baths']].map(([s, n]) => `<h3>${n}</h3>${grid(4, ['low', 'medium', 'high', 'ultra'].map((q) => fig(`${D}/levels/${s}-${q}-047.jpg`, q[0].toUpperCase() + q.slice(1))))}`).join('')}
 <h2 id="checks">Checks</h2>${table(['', 'Kicks you can see', 'No flicker over the whole picture', 'All palettes', 'Same at 60, 120 and 165 fps'], N.checks)}<p>${esc(N.checksNote)}</p>
