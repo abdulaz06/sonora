@@ -87,4 +87,14 @@ describe.each<Lie>(['ring', 'pairs', 'stack', 'blocks'])('Oculus: the light show
       for (let k = 3; k < on.length; k++) expect(on[k] - on[k - 3]).toBeGreaterThan(1);
     }
   });
+  it('gentle: nor does any one spot in a light, whatever shape crosses it, nor the walls between', () => {
+    const s = make(4); s.gentle = true; const f = [...play(s, 40, 60, {}), ...play(s, 40, 60, { level: 0.9 }, 40, true)], t = f.map((x) => x.t);
+    const often = (v: number[]): number => { const on = flashes(v, t, 0.2); let most = 0; for (let k = 0; k < on.length; k++) most = Math.max(most, on.filter((x) => x >= on[k] && x < on[k] + 1).length); return most; };
+    let spot = 0, wall = 0;
+    for (let i = 0; i < POCKETS; i++) for (const y of [0.1, 0.35, 0.6, 0.9]) for (const x of [0, 1]) {
+      spot = Math.max(spot, often(f.map(({ all }) => { const j = i * EACH; return all[j] * Math.exp(-4 * y) + all[j + 1] * Math.exp(-4 * (1 - y)) + (y >= all[j + 4] && y <= all[j + 5] ? all[j + 2 + x] : 0); })));
+    }
+    for (let i = 0; i < f[0].bays.length; i++) wall = Math.max(wall, often(f.map((x) => x.bays[i])));
+    expect([spot, wall].map((x) => x <= 3)).toEqual([true, true]);
+  });
 });

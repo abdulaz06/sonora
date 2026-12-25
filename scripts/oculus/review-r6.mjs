@@ -20,6 +20,10 @@ const ROOMS = [
   ['portals', 'Portals', 'Arch after arch, to a disc of light at the end. Light travels from arch to arch.'],
   ['stair', 'Stair', 'Ninety-six steps up to a door of light, water at the foot. Bands of light run up and down the flight.'],
 ];
+const STYLES = [
+  ['ferro', 'Ferro', 'A lake of liquid metal in a ring of lamps. A kick runs out through the spikes, a build draws the lake up, a drop tears it out as a spiked ball. Black, chrome or tinted metal.'],
+  ['fibre', 'Fibre', 'A million fibres in one mass that spins and folds. A kick punches a side out, a build winds it into a knot, a drop blows it apart and it gathers into a new shape.'],
+];
 const C = read(join(OUT, D, 'notes.json')), NOTES = C ? JSON.parse(C) : {};
 const gate = (r) => {
   const [beat, dt, colour, cost] = ['beat', 'dt', 'colour', 'cost'].map((k) => read(`verify/gates-1.3/oculus/${k}-${r}.txt`));
@@ -39,13 +43,14 @@ nav{display:flex;flex-wrap:wrap;gap:8px 18px;margin:20px 0}table{border-collapse
 .pass{color:#a9d8a0}.fail{color:#ff9180}.miss{color:#777}
 @media (max-width:900px){body{padding:24px 16px 80px}.three{grid-template-columns:1fr}.six{grid-template-columns:1fr 1fr}.t th{white-space:normal}}
 </style></head><body><h1>Oculus, all six rooms</h1><p class="lead">Every room now has what you approved in the first one: a camera that flies without a cut, its own light show in hidden pockets, deep black water and close-up concrete.</p><p class="note">Every clip has flickering lights. This page holds real songs, so it stays on this computer.</p>
-<nav>${ROOMS.map(([r, n]) => `<a href="#${r}">${n}</a>`).join('')}<a href="#change">Room changes</a><a href="#colours">Light colours</a><a href="#still">Still</a><a href="#levels">Quality</a><a href="#checks">Checks</a></nav>
+<nav>${ROOMS.map(([r, n]) => `<a href="#${r}">${n}</a>`).join('')}<a href="#change">Room changes</a><a href="#colours">Light colours</a><a href="#still">Still</a><a href="#levels">Quality</a>${STYLES.map(([r, n]) => `<a href="#${r}">${n}</a>`).join('')}<a href="#checks">Checks</a></nav>
 ${ROOMS.map(([r, n, t]) => `<h2 id="${r}">${n}</h2><p>${esc(t)}</p>${vid(`${D}/${r}-clip.mp4`, `${D}/${r}-frame.jpg`)}${NOTES[r] ? `<p class="note">${esc(NOTES[r])}</p>` : ''}`).join('')}
 <h2 id="change">Room changes on Auto</h2><p>The camera leaves through a doorway, and only in the first seconds after a loud part ends. If a build or a drop starts before it reaches the door, it turns round and stays. A song with no quiet part stays in one room.</p>${vid(`${D}/auto-clip.mp4`, `${D}/auto-frame.jpg`)}${NOTES.auto ? `<p class="note">${esc(NOTES.auto)}</p>` : ''}
 <h2 id="colours">Light colours</h2><p>“Show lights” in the app's Oculus settings, and on the controller. White is the default.</p>${colours}
 <h2 id="still">Still</h2><p>Where the camera comes to rest in each room when you choose Still.</p><div class="three">${row('rest', '46.2')}</div>
 <h2>Tall, for phones and reels</h2><div class="six">${ROOMS.map(([r, n]) => `<figure>${img(`${D}/tall/${r}-fly-46.2-tall.jpg`, n)}<figcaption class="note">${n}</figcaption></figure>`).join('')}</div>
 <h2 id="levels">Low, Medium, High</h2>${levels}
+${STYLES.map(([r, n, t]) => `<h2 id="${r}">${n}, a new style</h2><p>${esc(t)}</p>${vid(`${D}/${r}-clip.mp4`, `${D}/${r}-frame.jpg`)}${NOTES[r] ? `<p class="note">${esc(NOTES[r])}</p>` : ''}`).join('')}
 ${NOTES.more ? `<h2>Also changed</h2>${rows(NOTES.more)}` : ''}
 <h2 id="checks">Checks</h2><table><tr><th>Room</th><th>Kicks you can see</th><th>Whole picture: swings a second</th><th>Same at 60, 120, 165 fps</th><th>Palettes that pass</th><th>Low, ms</th><th>Medium, ms</th><th>High, ms</th></tr>${ROOMS.map(([r, n]) => `<tr><td>${n}</td>${gate(r)}</tr>`).join('')}</table><p class="note">Limits: 9 kicks in 10, 2.5 swings a second. Times are for one frame at 1080p; your targets are about 2.5 ms on Medium and 10 ms on High.</p>
 <h2>Earlier</h2><p><a href="round-5.html">Round 5: five versions of the show</a> · <a href="round-4.html">Round 4: lamps and beams</a> · <a href="round-3.html">Round 3: the camera</a> · <a href="round-2.html">Round 2: all six rooms</a></p>

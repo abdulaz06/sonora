@@ -91,7 +91,8 @@ export class Show {
   private int(n: number): number { return Math.min(n - 1, Math.floor(this.rand() * n)); }
   private of<T>(l: readonly T[]): T { return l[this.int(l.length)]; }
 
-  private can(p: Play): Play { return this.gentle && p === 'jump' ? 'block' : p; }
+  /** The calm show's lights fill up and fade as a whole: a shape that runs through one would light every spot in it twice. */
+  private can(p: Play): Play { return !this.gentle || p === 'block' || p === 'level' || p === 'grow' ? p : p === 'side' || p === 'cross' ? 'side' : p === 'jump' ? 'block' : 'grow'; }
   /** Light one pocket: how strongly, how long it stays, how it goes, and how fast it flickers while it does (Hz). */
   private fire(i: number, k: number, tail: number, hold = 0, rate = 0, hue = 0, play: Play = this.play, way = this.way, span = this.span): void {
     const l = this.L[mod(Math.round(i), POCKETS)]; k *= this.stress; if (k < l.x * 0.8 || (this.gentle && l.t < REST)) return;
@@ -288,7 +289,7 @@ export class Show {
       }
       this.shine(i, l, v, under, fa);
     }
-    for (let i = 0; i < BAYS; i++) { const l = this.B[i]; l.t += dt; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { const [k, t, h] = l.next; if (k > l.x) { l.x = k; l.tail = t; l.hold = h; l.t = 0; } l.next = null; } } if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); const v = this.strobing ? (lit ? 1.4 : 0) : l.x; this.bays[i] += (v - this.bays[i]) * fa; }
+    for (let i = 0; i < BAYS; i++) { const l = this.B[i]; l.t += dt; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { const [k, t, h] = l.next; if (k > l.x && !(this.gentle && l.t < REST)) { l.x = k; l.tail = t; l.hold = h; l.t = 0; } l.next = null; } } if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); const v = this.strobing ? (lit ? 1.4 : 0) : l.x; this.bays[i] += (v - this.bays[i]) * fa; }
     this.slitHue += ((m.drop || this.snared > 0.5 ? 1 : 0.35) - this.slitHue) * (1 - Math.exp(-dt / (this.snared > 0.5 ? 0.02 : 0.5)));
 
   }
@@ -322,7 +323,7 @@ export class Show {
     else if (l.play === 'level') { y1 = l.lev; foot = 0.7 + 0.3 * l.lev; a = b = 1.6; head = 0.7 * step(0.88, 1, l.lev); }
     else if (l.play === 'side' || l.play === 'cross') { const c = l.play === 'side' ? (l.rate ? Math.floor((l.at + this.time * l.rate) / 2) & 1 : 0) : ease(e); a = 3.2 * (1 - c); b = 3.2 * c; if (l.way < 0 !== (l.play === 'side')) [a, b] = [b, a]; foot = head = 0.12; }
     else { y1 = ease(e); line = 1.7; foot = 0.16; a = b = 0.14; }
-    y0 = sat(y0); y1 = Math.max(y0 + 0.01, sat(y1)); line = Math.max(line * v, this.lineK * Math.min(1, 0.25 + v) * (v > 0.12 ? 1 : 0));
+    y0 = sat(y0); y1 = Math.max(y0 + 0.01, sat(y1)); line = this.gentle ? 0 : Math.max(line * v, this.lineK * Math.min(1, 0.25 + v) * (v > 0.12 ? 1 : 0));
     const o = this.lights, j = i * EACH, to = [foot * v + 2 * under, head * v + 0.4 * under, a * v + 0.25 * under, b * v + 0.25 * under]; for (let k = 0; k < 4; k++) o[j + k] += (to[k] - o[j + k]) * fa;
     o[j + 4] = y0; o[j + 5] = y1; o[j + 6] += (line - o[j + 6]) * fa; o[j + 7] = sat(l.hue); this.pockets[i] += (v + under - this.pockets[i]) * fa;
   }

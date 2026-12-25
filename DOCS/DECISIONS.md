@@ -650,3 +650,8 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 ## D135 — Export follows the scene chosen in the app
 **Why:** Export couldn't pin one of Oculus's rooms (open since round 1), and a still camera had no way into a video either.
 **Decision:** a video takes over where the style was left in the app: the scene someone stays on, Auto, and Still, next to the options and the glow it already took (D127). No new control in Export: choose the room in the visual or on the controller, then export. Holds for every style with scenes. Ferro and Fibre are in Export's list wherever 1.3 shows.
+
+## D136 — The calm show rests in every spot, not only in every light
+**Why:** the calm show (D126) watched how strong a light was, not its shape. A bar running through a light, and wall lights set to come on a moment later, still flashed one spot up to eight times a second. With the camera still, up to 59% of the worst third of the picture (Baths) and 91% (Stair) went over three flashes a second; WCAG 2.3.1 allows a quarter.
+**Decision:** with calmer lights on, a light fills up and fades as a whole, no line runs through it, and wall lights rest too. Now at most 11% of the worst third in any room (ten seconds across a drop, camera still). A test checks single spots inside a light in every room.
+**What it doesn't cover:** a flying camera sweeps bright steps and columns past a spot, and that counts as flashing in the same measurement whatever the lights do. Calmer lights with the still camera is the calmest setting. The full show is unchanged and still isn't within the limit by area (D125), which is why the notice asks first.
