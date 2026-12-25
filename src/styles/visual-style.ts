@@ -146,6 +146,8 @@ export const STYLE_OPTIONS: Partial<Record<StyleId, StyleOption[]>> = {
   oculus: [
     { key: 'palMix', label: 'Palette strength', info: 'How much your palette colours the light: the beams, where they land, the glow they throw back and the ripples on the walls. The concrete itself never changes. All the way down it is daylight.',
       min: 0, max: 1, step: 0.05, default: 0.35, ends: ['daylight', 'palette'], unit: '%', section: 'colour' },
+    { key: 'dark', label: 'Darkness', info: 'How dark the rooms are. All the way down, daylight fills them. Up, the walls sink into black: only the openings and the light show are left, and every hit shows the room for a moment.',
+      min: 0, max: 1, step: 0.05, default: 0.7, ends: ['daylight', 'black'], unit: '%' },
     { key: 'lightColour', label: 'Show lights', info: 'The colour of the lights hidden in the walls. White: cold white everywhere, your palette on snares and drops. Mood: every room has its own colour, your palette on snares and drops. Palette: your palette most of the time, white on snares and drops.',
       min: 0, max: 2, step: 1, default: 0, ends: ['', ''], choices: ['White', 'Mood', 'Palette'], section: 'colour' },
     { key: 'calmLights', label: 'Calmer lights', info: 'Keeps the light show but takes the flicker out of it: every light comes up gently and rests before it comes on again, and the strobe stays off. For anyone sensitive to flashing light.',

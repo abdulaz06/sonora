@@ -2,7 +2,7 @@
 
 > Resume rule: read this section, D121 and `git log styles-1.3`, continue from the first unchecked item. Everything in the hard rules of "1.3: Echo moves + styles" below holds. Oculus replaces Monolith. Don't touch Echo, Cosmos or Meadow; Mac work is paused. Two stops: the plan, and the review. Review renders use the real songs in `local-media/songs/` (never committed); gates use the generated tracks.
 
-**Now (2026-12-25): round 6, all six rooms, waiting for Abdul's verdict.** Each room has its own flight, light show and still view; Auto changes rooms through a door in quiet moments (D127-D131, D136). Two new styles came with it, Ferro (D132) and Fibre (D134); Export follows the chosen scene (D135); `npm run app:preview` makes a desktop build with 1.3 unlocked (D133). Page: `verify/review-1.3-oculus/index.html` (local, real songs; earlier rounds linked from it). Results: "Round 6" below. Next: his verdict, then "When 1.3 ships".
+**Now (2026-12-26): round 7, on Abdul's notes for Ferro, Fibre and Oculus.** Overnight, his answers and the checklist are under "Round 7" below. Then a new review page and a party build, and stop for his verdict. (Round 6, all six rooms, Ferro and Fibre: "Round 6" below, D127-D137.)
 
 **Summary:**
 - **Six rooms, all built:** Oculus, Cross, Baths, Atrium, Portals, Stair. Monolith is deleted; a saved Monolith opens Oculus.
@@ -11,6 +11,29 @@
 - **Everywhere:** menu card, scene strip, Set Mode, controller, Export and studio (9:16), `/live`. Hidden in production (`RELEASED_13`).
 - **Gates:** all pass, table below. Medium costs 1.6 to 1.7 ms at 1080p (limit 2.0) and 2.0 to 2.2 ms at 2560x1600 (limit 2.5); High 2.3 to 3.5 ms and 3.4 to 5.4 ms; Low 1.2 to 1.4 ms and 1.4 to 1.7 ms.
 - **Open:** camera pace (holds of 10 to 28 s), Atrium is the softest room, Medium draws at most a 1080p-sized picture, Export can't pin one room (done in round 6, D135).
+
+### Round 7: Ferro, Fibre and Oculus, taken much further (2026-12-26, overnight)
+**Abdul's notes.** Ferro: likes the idea, movement and scenes; the hall looks basic and cheap, the metal glossy and cheap up close, the lamps' reflections wrong at some angles (smears on the flat lake, hard stripes on the spikes). Fibre: further back as a rule, from any side; fast drone moves on hits, dives through that the fibres make way for; never long up close; sharper up close. Oculus: much darker, with a slider and a good default; every pool endless; the show not on vocals, only when there is a beat; the water must react and look real.
+
+**His answers.** Ferro: dark steel rotunda with lights deep between the ribs, the rings above a massive hanging machine, far bigger; satin dark steel by default. Fibre: full dives on drops, short swoops on the biggest hits and new phrases, wide otherwise; many more, much thinner glowing threads. Oculus: very dark; one slow glow on vocals; the water a still mirror that a strong kick moves and a drop heaves, no "sloppy ring" from the middle. Quality: High may cost up to about 14 ms, a new Ultra on top; making Medium and Low faster matters more. Three metal scans approved (ambientCG, CC0). Extra time: polish these three, then my choice. A brief for an obsidian and liquid metal sculpture came with it as ideas only (`local-media/briefs/`, local).
+
+**Checklist**
+- [x] Oculus's water worked out anew: real wave physics, a mirror at rest, waves from the walls (D139)
+- [x] Oculus: Darkness slider, 70% by default (D140)
+- [x] Oculus: the show follows real drums; one slow glow under a voice; builds without drums gather light instead of flickering (D141)
+- [x] Oculus: every pool bottomless
+- [ ] Ferro: hall, metal, lamps, cameras
+- [ ] Fibre: wide base, dives, threads
+- [ ] Ultra quality; Medium and Low faster
+- [ ] Every test and gate, controller, other styles unchanged
+- [ ] Review page, party build, menu pictures
+- [ ] Extras
+
+**Before (1280x720, High):** mean brightness / share of the picture near black, at 41 s and 75 s of a real song: drum .134/26% and .238/1%, Cross .159/6 and .326/0, Baths .202/14 and .240/23, Atrium .206/21 and .218/18, Portals .238/16 and .312/12, Stair .188/14 and .406/0. **After:** drum .078/67 and .180/27, Cross .114/34 and .191/13, Baths .125/52 and .147/34, Atrium .118/54 and .155/52, Portals .151/44 and .262/18, Stair .148/42 and .156/17.
+
+**The show over seven real songs (198 s each):** jumps of light a second in parts without drums: up to 10.2 before, nearly all of it in "builds" that were only a voice or a pad rising; now 0 in every vocal part, up to 1.7 where claps or hats roll.
+
+**Cost of Oculus now (1080p, Low / Medium / High):** Baths 2.11 / 3.17 / 4.34 ms, Atrium 2.00 / 2.99 / 4.77, Portals 2.11 / 3.94 / 6.43, Stair 1.95 / 2.60 / 4.49 (round 6: 1.88 / 3.05 / 4.80, 1.55 / 2.71 / 5.14, 2.04 / 3.69 / 6.17, 1.70 / 2.48 / 4.53).
 
 ### Why Monolith missed, and what that rules out
 - **1 (D115), a canyon of plain cubes:** no scale, no light source, flat fog. **2 (D119), a falling shaft of kitbashed parts:** endless detail and no place; you were nowhere. **3 (D120), a lattice of shafts:** the same hole at every scale, no floor, no up, light from strips. Each was a structure you flew through; none was a room you stood in.

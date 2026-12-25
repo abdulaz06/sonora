@@ -97,4 +97,12 @@ describe.each<Lie>(['ring', 'pairs', 'stack', 'blocks'])('Oculus: the light show
     for (let i = 0; i < f[0].bays.length; i++) wall = Math.max(wall, often(f.map((x) => x.bays[i])));
     expect([spot, wall].map((x) => x <= 3)).toEqual([true, true]);
   });
+  it('a voice with no drums: one slow glow, never a flash, whatever the hits say', () => {
+    const s = make(), q: number[][] = []; play(s, 12, 60, { level: 0.7 }, 0);
+    for (let i = 0; i < 60 * 24; i++) { const t = 12 + i / 60; s.update({ dt: 1 / 60, phase: (t / BEAT) % 1, sure: 0.9, bass: 0.4, level: 0.5, calm: 0, build: false, wound: 0, still: false, front: 4, strobe: false, note: 0, kit: Math.exp(-i / 21), sing: 0.5 + 0.5 * Math.sin(t * 1.9), high: 0.6, kick: 0, snare: 0, hat: 0, drop: false }); q.push([...s.pockets]); }
+    expect(s.name).toBe('voice'); const late = q.slice(180);
+    expect(Math.max(...late.flat())).toBeGreaterThan(0.25);
+    let jump = 0; for (let i = 6; i < late.length; i++) for (let j = 0; j < 16; j++) jump = Math.max(jump, Math.abs(late[i][j] - late[i - 6][j])); expect(jump).toBeLessThan(0.22);
+    for (const f of late) expect(lit(f, 0.3)).toBeLessThanOrEqual(5);
+  });
 });

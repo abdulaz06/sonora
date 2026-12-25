@@ -94,7 +94,7 @@ const WATER = (h: Hall): string => waterOf({
   open: openOf(h) + IN, pool: 'uniform vec4 u_pool;',
   shape: 'float mass = min(min(p.x - u_pool.x, u_pool.z - p.x), min(p.y - u_pool.y, u_pool.w - p.y)); if (mass < -0.7) discard;',
   side: 'vec2 iR = 1.0 / (R.xz + vec2(lessThan(abs(R.xz), vec2(1e-5))) * 1e-5), tt = (mix(u_pool.xy, u_pool.zw, step(vec2(0.0), R.xz)) - p) * iR; bool sx = tt.x < tt.y; float t = max(min(tt.x, tt.y), 0.0)',
-  wall: 'vec2 fu = vec2(sx ? f.z : f.x, f.y) / 3.2;', wallN: 'normalize(sx ? vec3(-sign(R.x), ny, 0.0) : vec3(0.0, ny, -sign(R.z)))', inside: IN_POOL('at.xz'), side_: '0.16', port: 'vec2 dd ', span: '    {\n', deep: h.axis === 'y' ? '0.0010' : '0.0004', ends: '      s0 = 0.0; s1 = t;\n', past: '!(' + IN_POOL('e') + ')', shore: 'smoothstep(0.05, 0.0, abs(mass))',
+  wall: 'vec2 fu = vec2(sx ? f.z : f.x, f.y) / 3.2;', wallN: 'normalize(sx ? vec3(-sign(R.x), ny, 0.0) : vec3(0.0, ny, -sign(R.z)))', inside: IN_POOL('at.xz'), side_: '0.45', port: 'vec2 dd ', span: '    {\n', deep: h.axis === 'y' ? '0.0030' : '0.0012', ends: '      s0 = 0.0; s1 = t;\n', past: '!(' + IN_POOL('e') + ')', shore: 'smoothstep(0.05, 0.0, abs(mass))',
 });
 
 const SHAFT = (h: Hall): string => {

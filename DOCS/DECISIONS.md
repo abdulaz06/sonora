@@ -664,3 +664,19 @@ The palette matrix (9 presets × 18 new combos × 2 tracks) first showed Cymatic
 **The controller could slide up**, top bar gone and a black strip below: the switches' hidden inputs lay outside their scrolling panel, so the page was twice as tall as the window, and focusing one (Tab, or a click) scrolled it. In 1.2.2 too. The panels are positioned now.
 **Auto quality** ignored every frame longer than 200 ms as a hitch, so a machine that always takes that long never left Medium. Six in a row now step it down. One or two are still ignored.
 **The site's live test** runs at Low and at 0.4 of the size with `--slow` (GitHub's machine draws in software), and waits longer for a click. It checks the controls, not the picture; at Medium and full size the way back from Oculus to the menu alone took 49 s there. Low alone got it through one source of three.
+
+## D138 — Quality: High may use what a good card has, Ultra on top, and the low end gets faster
+**Why:** Abdul: "always good to expand our settings and support, even though increasing the higher-end options doesn't help as much as optimizing the lower ones."
+**Decision:** for the 1.3 styles High may cost up to about 14 ms at 1080p, and Ultra goes past that. Medium stays near 2.5 ms and Low lighter still.
+
+## D139 — Oculus's water: real waves, still at rest
+**Why:** the water trembled all the time, as if a speaker lay under it, so nothing in the song showed; and its reflections looked like an old game's.
+**Decision:** the pool is worked out as deep water is: long waves run faster than short ones, and they bounce off the pool's real walls. A finer skin of ripples lies on top. At rest it is a mirror. A strong kick (the first after a pause, or the first of a bar) shoves the whole pool from a new side; the others only make it shiver, and it settles in under a second and a half. A drop heaves it. Never a ring from the middle. Ripples too small to draw blur what is mirrored, drawn out towards you as real ones do.
+**Cost:** 0.1 to 0.4 ms more than before.
+
+## D140 — Darkness, a setting
+**Decision:** Oculus has a Darkness slider, 70% by default ("very dark" was Abdul's choice). It takes away what light the walls pass on to each other, most of the daylight and what the show throws across a room, and leaves the openings and the show's own lights as they are. What the show burns lifts the whole room a little, so a hit shows where you are. 0% is round 6's look.
+
+## D141 — The show listens for drums, not for hits
+**Why:** hits are measured against the last few seconds, so in a verse with only a voice every word is one. And what the app takes for a build is often just a voice or a pad rising: that rolled the lights at up to ten jumps a second.
+**Decision:** a thump counts only if its low end comes near what this song's own drums have had, a snare only if it is a burst of noise up high. Without drums: one glow, two places wide, that fills and empties with the voice and moves on when it breathes. A build with neither drums nor a roll of snares or hats fills the places slowly from the floor up. Checked on seven real songs.

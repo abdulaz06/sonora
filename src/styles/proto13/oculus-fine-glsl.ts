@@ -99,7 +99,7 @@ export interface MeshParts {
 /** The room's surfaces, from its own parts. */
 export const meshOf = (o: MeshParts): string => COMMON + o.open + `
 centroid in vec3 v_p; in vec3 v_n; in vec4 v_t; centroid in vec2 v_uv; centroid in vec2 v_lm; centroid in vec4 v_e; flat in float v_m;
-uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_hitCol, u_cutF, u_mean3; uniform vec4 u_pk[32]; uniform vec4 u_wk, u_pool;
+uniform float u_flip, u_caus, u_bnc, u_skyF, u_px, u_cutOn, u_cap, u_strokeM, u_climb; uniform vec3 u_lsA, u_lsB, u_land, u_lampCol, u_hitCol, u_cutF, u_mean3, u_all; uniform vec4 u_pk[32]; uniform vec4 u_wk, u_pool;
 uniform sampler2D u_a0, u_n0, u_a1, u_n1, u_a2, u_n2, u_net, u_lA, u_lB;
 out vec4 frag;
 float ggx(vec3 n, vec3 l, vec3 V, float r) { vec3 H = normalize(l + V); float a = r * r, a2 = a * a, nh = max(dot(n, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
@@ -158,6 +158,8 @@ ${o.joints}  // Water has run down it for years: from the foot of the dome, from
   float rel = edge ? 1.0 : 0.8, kS = clamp(1.0 + rel * dot(dn, dS), 0.5, 2.0), kL = clamp(1.0 + rel * dot(dn, dL), 0.5, 2.0);
   vec3 sky = a.x * u_skyF * u_skyCol, bnc = (a.z * u_wk.x + dot(b, u_wk.yzw)) * u_bnc * u_sunCol, rn = vec3(runAt(toPort(v_p)), 0.0), amb;
   sky *= mix(1.0, rn.y, 0.45); bnc *= rn.y; amb = sky * kS + bnc * kL + a.y * u_cutCol * u_strokeM;
+  // What the show's lights throw all round comes back off the walls as the daylight does: every hit shows the room for a moment.
+  amb += (0.35 * a.x + a.z * u_wk.x + dot(b, u_wk.yzw)) * u_all * kL;
   // (The sheen's roughness is the material's a step wide: single pores can't glint in light that comes from everywhere.)
   float soft = steel ? 0.3 : mix(clamp((step_ ? textureLod(u_n2, uv, 5.0).z : (dome ? textureLod(u_n1, uv, 5.0).z : textureLod(u_n0, uv, 5.0).z)) * 1.02, 0.45, 0.92), 0.13, wet * 0.85);
   float fr = 0.04 + (max(1.0 - soft, 0.04) - 0.04) * p5(max(dot(mix(N, n, edge ? 1.0 : 0.35), V), 0.0));
@@ -261,7 +263,7 @@ export const MESH_FINE_F = meshOf(DRUM_MESH);
 export interface WaterParts { open: string; pool: string; shape: string; side: string; wall: string; wallN: string; inside: string; /** How much of the room's own light reaches the pool's sides, under water. */ side_: string; deep: string; port: string; span: string; ends: string; past: string; shore: string }
 /** The water, from the parts that know the pool's shape. */
 export const waterOf = (o: WaterParts): string => COMMON + o.open + `
-centroid in vec3 v_p; uniform sampler2D u_ref, u_rdep, u_rip, u_net, u_a2, u_n2; uniform vec2 u_res, u_nf; uniform mat4 u_vp; uniform float u_bottom, u_time, u_swell, u_cutOn, u_blur, u_px, u_rings, u_skyF, u_bnc; uniform vec3 u_fwd, u_mean3;
+centroid in vec3 v_p; uniform sampler2D u_ref, u_rdep, u_rip, u_skin, u_rough, u_net, u_a2, u_n2; uniform vec2 u_res, u_nf; uniform mat4 u_vp; uniform float u_bottom, u_time, u_patch, u_cutOn, u_px, u_rings, u_skyF, u_bnc; uniform vec3 u_fwd, u_mean3;
 out vec4 frag;
 ${o.pool}
 const vec3 DIM = vec3(0.225, 0.150, 0.128); const vec3 DEEP = vec3(0.30, 0.25, 0.235);
@@ -271,36 +273,33 @@ vec4 wat(vec2 p) {
   return a.y * (a.x * textureGrad(u_wat, ca, dx, dy) + b.x * textureGrad(u_wat, vec2(cb.x, ca.y), dx, dy)) + b.y * (a.x * textureGrad(u_wat, vec2(ca.x, cb.y), dx, dy) + b.x * textureGrad(u_wat, cb, dx, dy));
 }
 float lin(float z) { float x = z * 2.0 - 1.0; return 2.0 * u_nf.x * u_nf.y / (u_nf.y + u_nf.x - x * (u_nf.y - u_nf.x)); }
-vec3 h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-/** Rings where drops land: one a cell at a time, each somewhere else. */
-vec2 rings(vec2 p, float on) {
-  vec2 s = vec2(0.0);
-  for (int k = u_zero; k < 3; k++) {
-    vec2 g = (p + vec2(3.1, 7.7) * float(k)) / 0.46, i = floor(g), f = g - i; vec3 r = h3(vec3(i, float(k) * 17.0)); float t = u_time * 1.5 + r.x * 9.0, n = floor(t), a = t - n; r = h3(vec3(i + n * 0.37, n + float(k) * 5.0));
-    if (r.z > on) continue; vec2 d = f - (0.3 + 0.4 * r.xy); float l = length(d) + 1e-4, x = (l - a * 0.42) / 0.05; s += d / l * sin(x * 3.0) * exp(-x * x) * (1.0 - a) * (1.0 - a) * smoothstep(0.5, 0.3, l);
-  }
-  return s;
-}
+vec3 refl(vec3 D, vec2 s) { vec3 r = reflect(D, normalize(vec3(-s.x, 1.0, -s.y))); r.y = max(r.y, 0.004); return normalize(r); }
+/** Where on the screen the mirrored room is that a slope s shows from here, that many metres on. */
+vec2 seen(vec3 D, vec2 s, float away) { vec3 P = v_p + refl(D, s) * away; vec4 h = u_vp * vec4(P.x, -P.y, P.z, 1.0); return h.xy / max(h.w, 0.05) * 0.5 + 0.5; }
 void main() {
   vec3 D = v_p - u_eye; float d = length(D); D /= d; vec2 p = v_p.xz; ${o.shape}
-  float near = 1.0 / (1.0 + 0.02 * d * d);
-  vec2 s = (texture(u_rip, p / 5.3 + vec2(0.011, 0.017) * u_time).rg + texture(u_rip, p.yx / 9.1 - vec2(0.013, 0.007) * u_time).rg - 1.0) * (0.0036 + 0.0046 * u_swell)
-    + (texture(u_rip, p / 1.55 + vec2(-0.05, 0.03) * u_time).rg - 0.5) * (0.0045 + 0.0085 * u_swell) * near;
-  vec4 g = wat(p); s += g.xy;
-  float in_ = 0.0; if (u_rings > 0.004) { in_ = hole(v_p, 0.7); if (in_ > 0.01) s += rings(p, u_rings * in_) * 0.16 * near; }
-  vec3 n = normalize(vec3(-s.x, 1.0, -s.y)), r = reflect(D, n); r.y = max(r.y, 0.004); r = normalize(r);
-  float F = 0.02 + 0.98 * p5(max(dot(-D, n), 0.0));
-  // The room in it: near things barely move, far ones swim; drawn out towards you, as ripples too small to see do.
-  vec2 uv = gl_FragCoord.xy / u_res; float dv = dot(D, u_fwd), away = clamp(lin(textureLod(u_rdep, uv, 0.0).r) / dv - d, 0.05, 60.0);
-  vec3 P = v_p + r * away; vec4 h = u_vp * vec4(P.x, -P.y, P.z, 1.0); vec2 q = clamp(h.xy / max(h.w, 0.05) * 0.5 + 0.5, uv - 0.2, uv + 0.2);
-  float bl = u_blur * away / (away + d) * (1.0 + 1.5 * u_swell); vec3 c = vec3(0.0); const float W[5] = float[](0.12, 0.23, 0.30, 0.23, 0.12);
-  for (int i = u_zero; i < 5; i++) c += texture(u_ref, q + vec2(float((i * 3) % 5 - 2) * 0.22, float(i - 2)) * bl).rgb * W[i];
-  c *= F;
+  // The surface: the pool's own waves, and its skin of fine ripples laid over it twice, neither the same way round. At rest there is all but nothing.
+  const mat2 RA = mat2(0.921, 0.389, -0.389, 0.921), RB = mat2(-0.503, 0.864, -0.864, -0.503); vec2 a1 = RA * p / u_patch, a2 = RB * p / (1.43 * u_patch) + 0.37;
+  vec4 k1 = texture(u_skin, a1), k2 = texture(u_skin, a2); vec2 v1 = max(texture(u_rough, a1).rg - vec2(dot(k1.xy, k1.xy), dot(k1.zw, k1.zw)), 0.0), v2 = max(texture(u_rough, a2).rg - vec2(dot(k2.xy, k2.xy), dot(k2.zw, k2.zw)), 0.0);
+  float in_ = 0.0, some = 0.35 + 1.3 * smoothstep(0.36, 0.64, texture(u_rip, p / 37.0 + 0.013 * u_time, 3.0).r); if (u_rings > 0.004) in_ = u_rings * hole(v_p, 0.9);
+  vec4 g = wat(p); vec2 s = g.xy + (texture(u_rip, p / 5.3 + vec2(0.011, 0.017) * u_time).rg + texture(u_rip, p.yx / 9.1 - vec2(0.013, 0.007) * u_time).rg - 1.0) * 0.0011
+    + some * (k1.xy * RA + 0.8 * (k2.xy * RB)), fall = in_ * (k1.zw * RA + 0.8 * (k2.zw * RB)); s += fall;
+  // (What is too small to draw from here blurs what is mirrored.)
+  float var = some * some * (v1.x + 0.64 * v2.x) + in_ * in_ * (v1.y + 0.64 * v2.y) + 0.000006 + 0.012 * dot(s, s); s *= min(1.0, 0.5 / max(length(s), 1e-4));
+  vec3 n = normalize(vec3(-s.x, 1.0, -s.y)); float sd = sqrt(0.5 * var), cn = clamp(1.0 - max(dot(-D, n), 0.0), 0.0, 1.0), F = 0.02 + 0.98 * pow(cn, 5.0 * exp(-2.69 * sd)) / (1.0 + 22.7 * sd * sqrt(sd));
+  // The room in it: near things barely move, far ones swim. How far off is what it shows there? Look, go there, look again.
+  vec2 uv = gl_FragCoord.xy / u_res, ev = normalize(D.xz + 1e-5), lo = max(uv - 0.24, vec2(0.0)), hi = min(uv + 0.24, vec2(1.0)); float dv = dot(D, u_fwd), away = clamp(lin(textureLod(u_rdep, uv, 0.0).r) / dv - d, 0.05, 90.0);
+  vec2 q = seen(D, s, away), qc = clamp(q, lo, hi); { vec3 r = refl(D, s); float there = lin(textureLod(u_rdep, qc, 0.0).r); away = clamp(mix(away, (there - dot(v_p - u_eye, u_fwd)) / max(dot(vec3(r.x, -r.y, r.z), u_fwd), 0.08), 0.75), 0.05, 90.0); q = seen(D, s, away); }
+  // Drawn out towards you, as ripples do: as many looks along that line as it takes, each as wide as the gap to the next.
+  vec2 al = seen(D, s + ev * sd * 1.5, away) - q, ac = seen(D, s + vec2(-ev.y, ev.x) * sd, away) - q; al *= min(1.0, 0.17 / max(length(al), 1e-5)); vec2 rz = vec2(textureSize(u_ref, 0));
+  float lod = max(0.0, log2(max(length(al * rz) * 2.0 / float(TAPS), length(ac * rz)) + 1e-3)); lod = max(lod, log2(1.0 + length(fwidth(s)) * 1.6 * away / ((d + away) * u_px) * rz.y / u_res.y) - 0.35); vec3 c = vec3(0.0);
+  for (int i = u_zero; i < TAPS; i++) { float x = (float(i) + 0.5) / float(TAPS) * 2.0 - 1.0; x *= 0.62 + 0.38 * x * x; c += textureLod(u_ref, clamp(q + al * x + ac * (float((i * 3) % TAPS) / float(TAPS - 1) - 0.5), lo, hi), lod).rgb; }
+  c *= F / float(TAPS);
   // Under it: no floor. The side goes down into black, and the light that falls in goes down with it until the water has taken it all.
   vec3 R = refract(D, n, 0.7502), Ls = refract(-u_sun, vec3(0.0, 1.0, 0.0), 0.7502), un = vec3(0.0); ${o.side}, rn = runAt(toPort(v_p)).x;
-  if (t < 26.0) {
+  if (t < 16.0) {
     vec3 f = v_p + R * t, at = f - Ls * (f.y / Ls.y); ${o.wall} vec3 al = texture(u_a2, fu).rgb; float ny = 0.6 * (texture(u_n2, fu).g - 0.5);
-    vec3 alb = mix(vec3(luma(al)), al, 0.5) / u_mean3.z * u_bottom * 1.5, nf = ${o.wallN}, l = (u_skyCol * u_skyF * 0.055 + u_sunCol * u_bnc * 0.0016) * ${o.side_};
+    vec3 alb = mix(vec3(luma(al)), al, 0.5) / u_mean3.z * u_bottom * 1.5, nf = ${o.wallN}, l = (u_skyCol * u_skyF * 0.055 + u_sunCol * u_bnc * 0.0016) * ${o.side_} * exp(0.55 * f.y);
     at.y = 0.0; float lit = ${o.inside} ? sunAt(at, 0.06 - 0.05 * f.y) : 0.0;
     if (lit > 0.002) l += u_sunCol * lit * rn * max(dot(nf, -Ls), 0.0) * 0.030 * exp(-DEEP * (f.y / Ls.y)); // (No ripple light down here: it would say swimming pool.)
     if (u_cutOn > 0.5) l += cutF(v_p + vec3(0.0, 0.04, 0.0)) * u_cutCol * 0.03;
@@ -323,9 +322,9 @@ ${o.span}${o.ends}      // (What the water leaves of it halves every few metres:
   }
   c += un * (1.0 - F);
   // Glitter: the opening's light off ripples too small to draw, in a path under it.
-  { vec3 hv = normalize(u_sun - D); float x = 1.0 - max(dot(hv, n), 0.0), sp = hole(v_p, 0.4); if (sp > 0.01) c += u_sunCol * sp * runAt(toPort(v_p)).x * 0.05 * exp(-x / 0.0016) * (0.3 + 2.2 * smoothstep(0.56, 0.78, texture(u_rip, p / 0.83 + vec2(0.07, -0.05) * u_time).r)); }
+  { vec3 hv = normalize(u_sun - D); float x = 1.0 - max(dot(hv, n), 0.0), sp = hole(v_p, 0.4), w = 0.0007 + 1.1 * var; if (sp > 0.01) c += u_sunCol * sp * runAt(toPort(v_p)).x * 0.05 * exp(-x / w) * min(1.0, 0.0016 / w); }
   // Where drops break it, it catches the light.
-  if (in_ > 0.01) c += u_sunCol * 0.012 * in_ * smoothstep(0.03, 0.10, length(s)) * near;
+  if (in_ > 0.01) c += u_sunCol * 0.012 * smoothstep(0.03, 0.12, length(fall)) / (1.0 + 0.02 * d * d);
   // Where it meets the stone: a dark line, and the skin of the water bending up to it.
   c *= 1.0 - 0.5 * ${o.shore};
   frag = vec4(c, 1.0);
@@ -338,7 +337,7 @@ const DRUM_WATER: WaterParts = {
   wall: `vec2 fu = vec2(atan(f.z, f.x) * 19.6, f.y) / 3.2;`,
   wallN: `normalize(vec3(-f.x / RIM, ny, -f.z / RIM))`,
   inside: `length(at.xz) < RIM`,
-  side_: `0.7`, deep: `0.0013`,
+  side_: `1.6`, deep: `0.0034`,
   port: `vec2 o = p + u_sun.xz * (u_op.z / u_sun.y), dd `,
   span: `    vec2 qa = o / u_op.x, qb = dd / u_op.x; float QA = dot(qb, qb), QB = dot(qa, qb), QC = dot(qa, qa) - 1.0, QD = QB * QB - QA * QC;
     if (QD > 0.0) {

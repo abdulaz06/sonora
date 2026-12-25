@@ -38,6 +38,8 @@ export interface ShowMusic {
   /** The pocket the camera faces (a place on the ring, 0 to 16). */ front: number;
   /** The setting. */ strobe: boolean;
   /** The song's four voices, low to high (0 to 1 each). */ voices?: ArrayLike<number>;
+  /** Drums are playing (0 to 1; not given: they are). Without them nothing flashes: one slow glow goes with the voice. */ kit?: number; /** Snares or hats roll (0 to 1): a build may roll the lights. Without that, or drums, it only gathers light. */ roll?: number;
+  /** How much voice or melody there is, and how high it lies (0 to 1). */ sing?: number; high?: number;
 }
 type Play = 'block' | 'rise' | 'fall' | 'toss' | 'grow' | 'level' | 'jump' | 'side' | 'cross' | 'trace';
 /** How the windows in the great beam go: to a new place on the beat; to and fro; apart and together; wide on the beat and narrow after it. */
@@ -62,6 +64,8 @@ const ease = (x: number): number => { x = sat(x); return x * x * (3 - 2 * x); },
 const fresh = (): Pocket => ({ x: 0, k: 0, tail: 0.1, hold: 0, rate: 0, at: 0, hue: 0, go: -1, next: null, play: 'block', span: 0.2, way: 1, t: 9, lev: 1, on: false, ext: 0, since: 9 });
 
 export class Show {
+  /** Where the glow is that goes with a voice, how strong, how high it stands. */
+  private song = { fill: { x: 0, v: 0 }, at: 0, to: 0, k: { x: 0, v: 0 }, y: { x: 0.4, v: 0 }, on: 0, since: 9 };
   /** How bright each pocket is in all, and what its lights do (EACH numbers a pocket). */
   readonly pockets = new Float32Array(POCKETS); readonly lights = new Float32Array(POCKETS * EACH); readonly bays = new Float32Array(BAYS); readonly beam = new Float32Array(BEAM).fill(1);
   /** How far the slit has the palette's colour; the whole room's strobe (1 but while it runs). */
@@ -238,15 +242,15 @@ export class Show {
     this.last = m.phase;
 
     // How wild: the song's level, a drop's rush on top, nothing where it is quiet.
-    const want = (1 - m.calm) * sat((m.level - 0.25) / 0.5) * 0.6; if (m.drop) this.heat = 1; this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 1.5 : 13)));
-    if (m.calm > 0.5) this.heat *= Math.exp(-dt / 1.2);
-    const quiet = m.calm > 0.55, wild = !quiet && this.heat > 0.6, hot = this.heat > 0.42;
+    const drums = m.kit ?? 1, want = drums * (1 - m.calm) * sat((m.level - 0.25) / 0.5) * 0.6; if (m.drop) this.heat = 1; this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 1.5 : 13)));
+    const soft = m.build && !m.drop && Math.max(drums, m.roll ?? 0) < 0.5, lone = drums < 0.5 && (!m.build || soft) && !m.drop && this.sinceDrop > 1.5, quiet = m.calm > 0.55 || lone || soft; if (m.calm > 0.5 || lone) this.heat *= Math.exp(-dt / 1.2);
+    const wild = !quiet && this.heat > 0.6, hot = this.heat > 0.42;
     this.bassAt += (m.bass - this.bassAt) * (1 - Math.exp(-dt / 0.09)); this.accent = Math.max(this.accent * Math.exp(-dt / 0.14), m.kick * (this.gentle ? 0.25 : 1));
 
     // A drop is the first beat of a first bar.
     if (m.drop) { this.drops++; this.pos = m.sure > 0.3 && m.phase < 0.5 ? m.phase : 0; this.deal(2, 0); this.pat = null; this.until = -1; this.play = 'toss'; for (let i = 0; i < 16; i++) { const e = Math.abs(mod(i - Math.round(this.front) + 8, 16) - 8); this.later(i, 0.001 + e * 0.042, { k: 2.2, tail: 0.32, hold: 0.05, hue: 1, span: 0.8, play: 'toss' }); } this.stroke(1.5); }
     const bar = Math.floor(this.pos / (wild ? 4 : 8));
-    if (m.build && !m.drop) {
+    if (m.build && !m.drop && !soft) {
       // A roll: twice as fast, and twice again; more and more lights in it, each shorter; then the held breath.
       if (!this.wasBuild) { this.deal(3, 0); this.roll = 0; this.rollN = this.int(16); this.pat = null; this.name = 'roll'; this.sway = null; this.swing = 0; this.play = 'level'; this.span = 0.2; }
       const w = sat(m.wound), div = w < 0.25 ? 1 : w < 0.5 ? 2 : w < 0.78 ? 4 : 8; this.roll += m.still ? 0 : dt * this.bps * div;
@@ -260,14 +264,14 @@ export class Show {
       if (!this.pat || bar !== this.until) { if (!(m.drop || (this.sinceDrop < 0.5 && !this.pat))) this.next(hot, wild); this.until = bar; }
       const p = this.pat; if (p) { const s = Math.floor(this.pos * p.div); for (let k = Math.max(this.stepAt + 1, s - 3); k <= s; k++) { this.deal(4, k); this.stress = mod(k, p.div) === 0 ? ON : wild ? OFF_WILD : OFF; if (this.play === 'side') this.way = k & 1 ? 1 : -1; p.step(k); this.stress = 1; if (this.slitJoins && mod(k, Math.max(1, p.div / 2)) === 0) { const q = Math.floor(k / Math.max(1, p.div / 2)); if (wild) { for (let i = q & 1; i < BAYS; i += 2) this.bay(i, 0.8, 0.05, 0, this.beat(0.2)); } else this.bay(mod(q * 3, 8), 0.5, 0.12); } } this.stepAt = Math.max(this.stepAt, s); }
       this.pat?.flow?.();
-    } else { this.pat = null; this.name = 'quiet'; this.sway = null; if (m.note) { this.deal(5, Math.round(this.pos * 2)); this.fire(this.near(1), 0.35 + 0.5 * m.note, 1.1, 0, 0, 0, this.of((['grow', 'side', 'trace'] as Play[]).concat('block')), this.of([-1, 1]), 0.9); } }
-    this.wasBuild = m.build;
+    } else { this.pat = null; this.name = soft ? 'gather' : lone && m.calm <= 0.55 ? 'voice' : 'quiet'; this.sway = null; this.sing(m, dt, soft && !m.still ? sat(m.wound) : 0); if (m.note && m.sing === undefined) { this.deal(5, Math.round(this.pos * 2)); this.fire(this.near(1), 0.35 + 0.5 * m.note, 1.1, 0, 0, 0, this.of((['grow', 'side', 'trace'] as Play[]).concat('block')), this.of([-1, 1]), 0.9); } }
+    if (!quiet) this.song.on *= Math.exp(-dt / 0.3); this.wasBuild = m.build && !soft;
 
     // Hits on top: a snare throws the palette's colour over what is lit, strokes the slit, and lights the lines; hats make what is lit twinkle.
     if (m.snare && !quiet) { this.deal(6, Math.round(this.pos * 2)); this.snared = 1; if (!m.build) { this.stroke(0.9 + 0.7 * m.snare); this.lineK = 1.2; } }
     if (m.hat && !quiet && !m.build && !this.gentle) { this.glint = 1; this.glintN++; } this.glint *= Math.exp(-dt / 0.035); this.lineK *= Math.exp(-dt / 0.16);
 
-    this.drift(m, dt);
+    this.drift(soft ? { ...m, build: false } : m, dt);
 
     // The whole room's strobe: only if asked for, for a bar at the drop and one in four after it.
     this.strobing = m.strobe && !this.gentle && !quiet && !m.build && this.heat > 0.6 && this.sinceDrop < 24 && this.sinceDrop > 0.1 && mod(Math.floor(this.pos / 4), 4) === 0;
@@ -292,6 +296,21 @@ export class Show {
     for (let i = 0; i < BAYS; i++) { const l = this.B[i]; l.t += dt; if (l.go >= 0) { l.go -= dt; if (l.go < 0 && l.next) { const [k, t, h] = l.next; if (k > l.x && !(this.gentle && l.t < REST)) { l.x = k; l.tail = t; l.hold = h; l.t = 0; } l.next = null; } } if (l.hold > 0) l.hold -= dt; else l.x *= Math.exp(-dt / l.tail); const v = this.strobing ? (lit ? 1.4 : 0) : l.x; this.bays[i] += (v - this.bays[i]) * fa; }
     this.slitHue += ((m.drop || this.snared > 0.5 ? 1 : 0.35) - this.slitHue) * (1 - Math.exp(-dt / (this.snared > 0.5 ? 0.02 : 0.5)));
 
+  }
+
+  /**
+   * A voice with no drums under it: one glow, two places wide, that fills with the voice and empties with its breath, and moves on along the
+   * room while there is none. Nothing comes on at once. If it builds (`gather`, 0 to 1), one place after another fills from the floor up, from
+   * the glow outwards.
+   */
+  private sing(m: ShowMusic, dt: number, gather = 0): void {
+    const s = this.song, v = sat(m.sing ?? 0); s.since += dt;
+    if (s.on < 0.02 && s.since > 1) { this.deal(9, Math.round(this.time)); s.at = s.to = this.near(1); s.since = 0; }
+    s.on += (1 - s.on) * (1 - Math.exp(-dt / 1.2)); spring(s.k, ease((v - 0.12) / 0.75), 2.6, dt); spring(s.y, 0.25 + 0.75 * sat(m.high ?? 0.5), 2.2, dt); spring(s.fill, gather, gather ? 2.4 : 1.6, dt);
+    // (It goes on when the voice breathes, or after a while anyway.)
+    if ((s.k.x < 0.12 && s.since > 3) || s.since > 11) { this.deal(9, Math.round(this.time)); s.to = s.at + this.of([-2, 2, 3, -3]); s.since = 0; } s.at += (s.to - s.at) * (1 - Math.exp(-dt / 2.2));
+    for (let i = 0; i < POCKETS; i++) for (const [o, w] of [[0, 1], [8, 0.35]] as const) { const d = mod(i - s.at - o + 8, 16) - 8, k = w * s.on * Math.max(0, s.k.x) * Math.exp(-((d / 1.15) ** 2)); if (k > 0.015) this.stand(i, 1.05 * k, 0.15 + 0.85 * s.y.x); }
+    if (s.fill.x > 0.02) for (let i = 0; i < POCKETS; i++) { const d = Math.abs(mod(i - s.at + 8, 16) - 8), k = ease(s.fill.x * 2.1 - d / 7.5) * s.on; if (k > 0.015) this.stand(i, k * (0.42 + 0.4 * Math.max(0, s.k.x)), 0.1 + 0.9 * k * s.fill.x); }
   }
 
   /** The great beam: its windows on their way. Every beat gives them somewhere to go; they set off at once and settle into it. */

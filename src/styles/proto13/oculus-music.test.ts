@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Melody } from './oculus-music';
+import { Drums, Melody } from './oculus-music';
 import { castRay, ROOM_IDS, ROOMS, triangles, type V3 } from './oculus-rooms';
 import { shotCam } from './oculus-shots';
 
@@ -66,5 +66,21 @@ describe.each(ROOM_IDS)('Oculus: the slabs of %s', (id) => {
       }
     }
     expect(looked).toBeGreaterThan(1000); expect(gaps.slice(0, 4), `${gaps.length} of ${sky} looks at the sky`).toEqual([]);
+  });
+});
+
+describe('drums, or only a voice', () => {
+  /** A song's bars: a kick twice a second (its low end up to 0.65), a voice's words three times a second (low end never over 0.36), hiss with the snares. */
+  const song = (t: number, kit: boolean): { b: Float32Array; kick: boolean; snare: boolean } => {
+    const k = t % 0.5, w = t % 0.33, b = new Float32Array(128).fill(0.15); for (let i = 8; i < 36; i++) b[i] = kit ? Math.max(0.3, 0.66 - k * 1.6) : 0.22 + 0.14 * Math.exp(-w / 0.08);
+    for (let i = 50; i < 70; i++) b[i] += 0.4 * Math.exp(-w / 0.1); if (kit && (t % 1) > 0.5) for (let i = 92; i < 122; i++) b[i] += 0.35 * Math.exp(-(t % 0.5) / 0.05);
+    return { b, kick: (kit ? k : w) < 1 / 61, snare: (kit ? k : w) < 1 / 61 };
+  };
+  it('goes by what this song has had: words are no drums, however loud they are against each other', () => {
+    const d = new Drums(); let thumps = 0, snaps = 0; const run = (from: number, to: number, kit: boolean): number[] => { const on: number[] = []; for (let i = Math.round(from * 60); i < to * 60; i++) { const s = song(i / 60, kit); d.update(s.b, 1, s.kick, s.snare); if (d.thump) thumps++; if (d.snap) snaps++; on.push(d.on); } return on; };
+    expect(Math.max(...run(0, 10, false))).toBeLessThan(0.01); expect(thumps + snaps).toBe(0);
+    const g = run(10, 30, true); expect(g[30]).toBe(1); expect(Math.min(...g.slice(30))).toBe(1); expect(thumps).toBeGreaterThan(36); expect(snaps).toBeGreaterThan(17);
+    const v = run(30, 60, false); expect(v[20]).toBeGreaterThan(0.9); expect(Math.max(...v.slice(180))).toBeLessThan(0.05);
+    expect(run(60, 62, true)[12]).toBe(1);
   });
 });

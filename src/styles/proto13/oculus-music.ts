@@ -58,3 +58,34 @@ export class Melody {
     this.started = true;
   }
 }
+
+/**
+ * Is there a drum kit playing, or only voices, pads and a bass (D140)? The hits the other styles go by are measured against the last
+ * few seconds, so in a verse with nothing but a voice every word is a hit. This one remembers how much low end the song's own drums
+ * have had: a thump counts only if it comes near that.
+ *
+ *   on       0..1  drums are playing: up with the first real thump, down a second after the last
+ *   thump    a real one this update;  snap  a snare: a burst of noise up high, not just a new note
+ *   roll     0..1  snares (or claps, or hats) come quicker than twice a second: a build's roll
+ */
+const LOW = [8, 36] as const, HISS = [92, 122] as const;   // 31 to 140 Hz; 2.9 to 14 kHz
+export class Drums {
+  on = 0; thump = false; snap = false; roll = 0;
+  private top = 0.5; private hiTop = 0.12; private hi: number[] = []; private snaps: number[] = []; private t = 0; private armed = 9; private asked = 9; private since = 9;
+  /** A drop: drums, whatever has been heard of them. */ start(): void { this.on = 1; this.since = 0; }
+  /** `kick`, `snare`: the drive heard one this update. */
+  update(bars: ArrayLike<number>, frames: number, kick: boolean, snare: boolean): void {
+    this.thump = this.snap = false; if (kick) this.armed = 0; if (snare) this.asked = 0;
+    for (let i = 0; i < Math.min(frames, 8); i++) this.step(bars);
+  }
+  private step(b: ArrayLike<number>): void {
+    if (b.length < 128) return;
+    const mean = ([a, z]: readonly [number, number]): number => { let m = 0; for (let i = a; i < z; i++) m += b[i]; return m / (z - a); }, p = mean(LOW), h = mean(HISS);
+    this.top = Math.max(p, this.top * Math.exp(-DT / 240), 0.48); this.armed += DT; this.asked += DT; this.since += DT;
+    this.t += DT; this.hi.push(h); if (this.hi.length > 5) this.hi.shift(); const up = h - Math.min(...this.hi); this.hiTop = Math.max(up, this.hiTop * Math.exp(-DT / 40), 0.08);
+    if (this.armed < 0.12 && p > 0.86 * this.top) { this.thump = true; this.since = 0; this.armed = 9; }
+    if (this.asked < 0.06 && up > 0.5 * this.hiTop) { this.snap = true; this.asked = 9; this.snaps.push(this.t); }
+    while (this.snaps.length && this.t - this.snaps[0] > 1.6) this.snaps.shift(); this.roll += ((this.snaps.length >= 5 ? 1 : 0) - this.roll) * (1 - Math.exp(-DT / 0.12));
+    if (this.since < 1.05) this.on = 1; else this.on *= Math.exp(-DT / 0.35);
+  }
+}
